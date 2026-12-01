@@ -329,7 +329,7 @@ main {
   flex: 1;
   min-height: 300px;
   aspect-ratio: 2.17;
-  background: #27304c url('art/winter-plaza.jpg') center/cover no-repeat;
+  background: #27304c url('art/winter-plaza-bare.png') center/cover no-repeat;
   overflow: hidden;
 }
 .stage canvas {
@@ -1083,6 +1083,31 @@ footer button {
   background: #141d2a;
   text-align: center;
 }
+
+.tree-palette {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+.tree-palette .modal-field { margin-top: 7px; }
+.tree-palette .choices { gap: 7px; }
+.tree-palette .choices button { min-height: 40px; padding: 7px 10px; }
+.tree-palette .swatches { gap: 9px; }
+.tree-placement {
+  display: block;
+  width: min(100%, 370px);
+  height: auto;
+  margin: 0 auto;
+  border: 1px solid #a1a38b66;
+  border-radius: 18px;
+  background: #142c35;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.tree-placement:focus-visible { outline: 3px solid #f5da8d; outline-offset: 3px; }
+.tree-placement-hint { text-align: center; color: #f6e8b8; line-height: 1.5; min-height: 2em; margin: 12px 0; }
+#hang:disabled { opacity: .5; cursor: default; }
 .ornament-display .lucide {
   width: 42px;
   height: 42px;

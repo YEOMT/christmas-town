@@ -2,12 +2,19 @@ import { festivalStations } from './festival-games.js';
 import { arcadeStations, ARCADE_GAMES } from './arcade-games.js';
 import { classicActionStations } from './classic-action-games.js';
 import { classicFieldStations } from './classic-field-games.js';
-import { ARCADE_SCORE_TARGETS, arcadeMastery } from './score-rules.js';
+import {
+  ARCADE_SCORE_TARGETS,
+  arcadeMastery,
+  ONE_BUTTON_VERSION,
+  formatRecord,
+} from './score-rules.js';
 import { drawAvatar } from './avatar.js';
 import { oneButtonActionStations } from './one-button-action.js';
 import { oneButtonFestivalStations } from './one-button-festival.js';
 import { oneButtonStoryStations } from './one-button-story.js';
 import { ONE_BUTTON_INFO } from './one-button-info.js';
+import { packingRushStation } from './packing-rush.js';
+import { starFlightStation } from './star-flight.js';
 
 // Christian Christmas game stations. Scripture translations are based on the public-domain WEB.
 const bible = (chapter, verse) => `https://ebible.org/engwebp/${chapter}.htm#V${verse}`;
@@ -191,6 +198,19 @@ export const GAMES = [
       '예수님은 자신이 세상의 빛이며, 따르는 사람은 생명의 빛을 얻는다고 말씀하셨어요. 그 말씀을 기억하며 마을의 길을 밝혀요.',
   },
   ...ARCADE_GAMES,
+  {
+    id: 'starlight',
+    title: '별빛 멀리 날리기',
+    category: '탄성 비행',
+    subtitle: '각도와 힘을 맞춰 별을 멀리 보내요',
+    ref: '마태복음 2:9–10',
+    source: bible('MAT02', 9),
+    accent: '#f2cf8a',
+    description:
+      '각도를 정하고 힘을 맞춰 별을 날려요. 언덕·바위·강물·지붕을 튕기고 굴러 멈춘 곳까지의 거리를 겨뤄요. 힘을 너무 넘기면 삐끗해요!',
+    story:
+      '동방박사들은 다시 나타난 별을 보고 매우 기뻐했어요. 이 놀이는 별의 안내를 기억하는 상상 속 여행이에요.',
+  },
 ].map((game) => ({
   ...game,
   ...ONE_BUTTON_INFO[game.id],
@@ -209,7 +229,14 @@ const safeName = (name) =>
     .slice(0, 16)
     .replace(
       /[&<>"']/g,
-      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+      (c) =>
+        ({
+          '&': '&amp;',
+          '<': '&lt;',
+          '>': '&gt;',
+          '"': '&quot;',
+          "'": '&#39;',
+        })[c],
     );
 const svgNode = (tag, attrs = {}) => {
   const el = document.createElementNS(NS, tag);
@@ -430,7 +457,12 @@ function terrainArt(p) {
 function navigationFor(id) {
   const solids = [];
   const add = (x, y, w, h) =>
-    solids.push({ left: x - 3, right: x + w + 3, top: Math.max(80, y - 3), bottom: y + h + 3 });
+    solids.push({
+      left: x - 3,
+      right: x + w + 3,
+      top: Math.max(80, y - 3),
+      bottom: y + h + 3,
+    });
   for (const [x, y, s] of dwellings) add(x - 32 * s, y - 23 * s, 65 * s, 25 * s);
   if (id !== 'escape') {
     const d = destinations[id];
@@ -622,8 +654,18 @@ const noteTitle = {
 const mailboxes = [
   { x: 137, y: 153, name: '종탑', clue: '높은 탑에서 종소리가 들려요.' },
   { x: 581, y: 207, name: '별 우물', clue: '두레박을 내려 물을 길어요.' },
-  { x: 296, y: 293, name: '빨간 다리', clue: '빨간 난간 사이로 시냇물을 건너요.' },
-  { x: 103, y: 295, name: '눈사람', clue: '당근 코를 단 하얀 친구가 서 있어요.' },
+  {
+    x: 296,
+    y: 293,
+    name: '빨간 다리',
+    clue: '빨간 난간 사이로 시냇물을 건너요.',
+  },
+  {
+    x: 103,
+    y: 295,
+    name: '눈사람',
+    clue: '당근 코를 단 하얀 친구가 서 있어요.',
+  },
   { x: 407, y: 196, name: '소나무', clue: '사계절 내내 초록 바늘잎이 자라요.' },
   { x: 610, y: 306, name: '풍차', clue: '바람이 불면 커다란 날개가 돌아가요.' },
 ];
@@ -653,6 +695,7 @@ export function openGame(options) {
   const game = GAMES.find((g) => g.id === id);
   if (!game) throw new Error('알 수 없는 미니게임입니다.');
   const festivalStation =
+    { preparation: packingRushStation, starlight: starFlightStation }[id] ||
     oneButtonActionStations[id] ||
     oneButtonFestivalStations[id] ||
     oneButtonStoryStations[id] ||
@@ -695,7 +738,12 @@ export function openGame(options) {
   const hints = new Set(),
     failedMail = new Set(),
     stamped = new Set();
-  const flock = objects.stars.map((p, i) => ({ ...p, homeX: p.x, homeY: p.y, phase: i * 2 }));
+  const flock = objects.stars.map((p, i) => ({
+    ...p,
+    homeX: p.x,
+    homeY: p.y,
+    phase: i * 2,
+  }));
   let stepsTaken = 0,
     cargoBumps = 0,
     retakes = 0,
@@ -969,8 +1017,8 @@ export function openGame(options) {
           'p',
           'ctg-skill-rule',
           '종목 순위는 획득 점수로 경쟁해요. ' +
-            ARCADE_SCORE_TARGETS[id].toLocaleString('ko-KR') +
-            '점 = 종합 숙련점 100점. 그 이후에도 종목 최고 기록은 계속 올라가요.',
+            formatRecord(ARCADE_SCORE_TARGETS[id], id) +
+            ' = 종합 숙련점 100점. 그 이후에도 종목 최고 기록은 계속 올라가요.',
         ),
       );
     if (id === 'escape' && !ONE_BUTTON_INFO[id]) {
@@ -1033,7 +1081,11 @@ export function openGame(options) {
       score = clamp(Math.round(award), 0, 100);
     const rawScore = Number.isFinite(metrics.rawScore) ? Math.round(metrics.rawScore) : undefined;
     if (official)
-      sendGame({ finished: true, caught: Boolean(taggedPlayerId), targetId: taggedPlayerId });
+      sendGame({
+        finished: true,
+        caught: Boolean(taggedPlayerId),
+        targetId: taggedPlayerId,
+      });
     if (closed) return;
     content.replaceChildren();
     const img = element('img', 'ctg-result-art');
@@ -1047,7 +1099,10 @@ export function openGame(options) {
     );
     const summaryRow = element('div', 'ctg-result-grid');
     for (const [name, value] of [
-      [ranked ? '획득 점수' : '연습 점수', (rawScore ?? score).toLocaleString('ko-KR') + '점'],
+      [
+        id === 'starlight' ? '최종 거리' : ranked ? '획득 점수' : '연습 점수',
+        formatRecord(rawScore ?? score, id),
+      ],
       ...(rawScore === undefined ? [] : [['종합 숙련점', score + ' / 100점']]),
       [
         id === 'verse' ? '탐색 시간' : id === 'pairs' ? '카드 선택 시간' : '플레이 시간',
@@ -1100,7 +1155,7 @@ export function openGame(options) {
             seconds,
             taggedPlayerId,
             ...(rawScore === undefined ? {} : { rawScore }),
-            ...(ONE_BUTTON_INFO[id] ? { rulesVersion: 2 } : {}),
+            ...(ONE_BUTTON_INFO[id] ? { rulesVersion: ONE_BUTTON_VERSION } : {}),
           });
           if (result?.ok === false)
             throw new Error(result.error || '서버 연결을 확인한 뒤 다시 저장해 주세요.');
@@ -1108,7 +1163,9 @@ export function openGame(options) {
           if (!closed) {
             receipt.textContent =
               (result?.improved ? '개인 최고 기록을 세웠어요!' : '경기 기록을 저장했어요.') +
-              (Number.isFinite(result?.bestScore) ? ' 종목 최고 ' + result.bestScore + '점' : '');
+              (Number.isFinite(result?.bestScore)
+                ? ' 종목 최고 ' + formatRecord(result.bestScore, id)
+                : '');
             if (retryRun) retryRun.disabled = false;
           }
         } catch (error) {
@@ -1412,9 +1469,11 @@ export function openGame(options) {
             const goal = mailRoute[carried],
               route = navigation.route(char, goal),
               points = [char, ...route];
-            const segments = points
-              .slice(1)
-              .map((p, i) => ({ a: points[i], b: p, length: distance(points[i], p) }));
+            const segments = points.slice(1).map((p, i) => ({
+              a: points[i],
+              b: p,
+              length: distance(points[i], p),
+            }));
             const total = segments.reduce((sum, s) => sum + s.length, 0);
             return [0.24, 0.52, 0.78].map((f, i) => {
               let d = total * f;
@@ -1937,9 +1996,12 @@ export function openGame(options) {
         id: p.id,
         name: p.name,
         role: p.game.role || round?.roles?.[p.id],
-        heading: { front: Math.PI / 2, back: -Math.PI / 2, left: Math.PI, right: 0 }[
-          p.game.direction || p.direction || 'front'
-        ],
+        heading: {
+          front: Math.PI / 2,
+          back: -Math.PI / 2,
+          left: Math.PI,
+          right: 0,
+        }[p.game.direction || p.direction || 'front'],
         x: p.game.x * W,
         y: p.game.y * H,
       })),
@@ -2561,7 +2623,9 @@ export function openGame(options) {
       [1766, 61],
       [2321, 54],
     ].map(([x, h], i) => {
-      const node = svgNode('g', { transform: 'translate(' + x + ' ' + (race.ground - h) + ')' });
+      const node = svgNode('g', {
+        transform: 'translate(' + x + ' ' + (race.ground - h) + ')',
+      });
       node.innerHTML = '<circle r="12" fill="#fae0a5" opacity=".22"/>' + starAt(0, 0, 1.2);
       race.terrain.append(node);
       return { x, h, node, i };

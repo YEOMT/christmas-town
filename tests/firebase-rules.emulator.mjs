@@ -1,6 +1,8 @@
 // Run against a LOCAL Realtime Database emulator only. Never contacts a live project.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { gameIds } from '../dist/room-core.js';
+import { ARCADE_SCORE_TARGETS } from '../dist/score-rules.js';
 const host = process.env.FIREBASE_DATABASE_EMULATOR_HOST || '127.0.0.1:9017';
 if (!/^(127\.0\.0\.1|localhost):\d+$/.test(host)) throw Error('Use a loopback emulator address.');
 const namespace = 'demo-christmas-town-rules';
@@ -248,6 +250,81 @@ await allow('own bounded record saved', `${room}/records/${bob}`, {
   method: 'PUT',
   body: score,
 });
+const upgraded = {
+  ...score,
+  games: { bells: { ...score.games.bells, rawScore: 8200, score: 82, rulesVersion: 3 } },
+  previousGames: { bells: score.games.bells },
+  total: 82,
+  latest: {
+    ...score.games.bells,
+    rawScore: 8200,
+    score: 82,
+    gameId: 'bells',
+    rulesVersion: 3,
+    improved: true,
+  },
+};
+await allow('v3 upgrades a v2 record and archives the old rules', `${room}/records/${bob}`, {
+  uid: bob,
+  method: 'PUT',
+  body: upgraded,
+});
+await deny('old v2 client cannot replace v3 with a larger raw score', `${room}/records/${bob}`, {
+  uid: bob,
+  method: 'PUT',
+  body: { ...score, games: { bells: { ...score.games.bells, rawScore: 999999 } } },
+});
+const unversioned = { ...score.games.bells };
+delete unversioned.rulesVersion;
+await deny('unversioned client cannot replace v3', `${room}/records/${bob}/games/bells`, {
+  uid: bob,
+  method: 'PUT',
+  body: unversioned,
+});
+for (const version of [0, 2, 2.5, 4])
+  await deny(
+    `invalid or lower rules version ${version} rejected`,
+    `${room}/records/${bob}/games/bells/rulesVersion`,
+    {
+      uid: bob,
+      method: 'PUT',
+      body: version,
+    },
+  );
+await allow(
+  'archived version 1 remains readable and writable',
+  `${room}/records/${bob}/previousGames/race`,
+  {
+    uid: bob,
+    method: 'PUT',
+    body: { ...score.games.bells, rulesVersion: 1 },
+  },
+);
+assert.equal(gameIds.length, 12);
+const allGames = Object.fromEntries(
+  gameIds.map((gameId) => [
+    gameId,
+    {
+      ...score.games.bells,
+      rawScore: ARCADE_SCORE_TARGETS[gameId],
+      ...(gameId === 'tower' ? { rulesVersion: 1 } : { rulesVersion: 3 }),
+    },
+  ]),
+);
+await allow(
+  'all twelve games including star distance save with total 1200',
+  `${room}/records/${bob}`,
+  {
+    uid: bob,
+    method: 'PUT',
+    body: { ...upgraded, total: 1200, games: allGames },
+  },
+);
+await deny('total above twelve-game cap rejected', `${room}/records/${bob}/total`, {
+  uid: bob,
+  method: 'PUT',
+  body: 1201,
+});
 await deny('another record cannot be changed', `${room}/records/${bob}/total`, {
   uid: alice,
   method: 'PUT',
@@ -270,5 +347,25 @@ await deny('finished round cannot accept new result', `${room}/finished/round1/$
   uid: alice,
   method: 'PUT',
   body: true,
+});
+await allow('host can start the star flight event', `${room}/control/round`, {
+  uid: alice,
+  method: 'PUT',
+  body: { ...round, id: 'star-round', gameId: 'starlight' },
+});
+await allow('player can independently attempt star flight', `${room}/players/${bob}/attempt`, {
+  uid: bob,
+  method: 'PUT',
+  body: { id: 'star-attempt', gameId: 'starlight', startedAt: now, finished: false },
+});
+await allow('star flight presence accepted', `${room}/players/${bob}/game`, {
+  uid: bob,
+  method: 'PUT',
+  body: { id: 'starlight', roundId: 'star-attempt', x: 0.5, y: 0.5, progress: 12345 },
+});
+await allow('twelve-game ceremony total accepted', `${room}/control/finalResults`, {
+  uid: alice,
+  method: 'PUT',
+  body: { time: now, scores: [{ id: bob, name: '마을 친구', total: 1200, rounds: 12 }] },
 });
 console.log(`Firebase emulator: ${passed} permission and schema assertions passed.`);

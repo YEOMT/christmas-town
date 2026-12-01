@@ -22,7 +22,7 @@
   height: clamp(94px, 22dvh, 175px);
   background:
     linear-gradient(0deg, #202b32, transparent 45%),
-    url('art/winter-plaza.jpg') center 50% / cover;
+    url('art/winter-plaza-bare.png') center 50% / cover;
 }
 .event-entry-body {
   padding: 3px clamp(16px, 5vw, 27px) 23px;

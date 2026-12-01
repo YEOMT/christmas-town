@@ -1,0 +1,841 @@
+import { createOneButtonKit, drawStar, drawAvatarAt, clamp } from './one-button-kit.js';
+import {
+  createStarWorld,
+  groundHeight,
+  launchStar,
+  stepStar,
+  objectPosition,
+  nearStarObjects,
+} from './star-physics.js';
+
+const TAU = Math.PI * 2;
+function ellipse(g, x, y, rx, ry, fill) {
+  g.beginPath();
+  g.ellipse(x, y, rx, ry, 0, 0, TAU);
+  g.fillStyle = fill;
+  g.fill();
+}
+function shape(g, points, fill, stroke, lineWidth = 1) {
+  g.beginPath();
+  points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+  if (fill) {
+    g.closePath();
+    g.fillStyle = fill;
+    g.fill();
+  }
+  if (stroke) {
+    g.strokeStyle = stroke;
+    g.lineWidth = lineWidth;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    g.stroke();
+  }
+}
+function box(g, x, y, w, h, fill, r = 0, stroke) {
+  g.beginPath();
+  g.roundRect(x, y, w, h, r);
+  g.fillStyle = fill;
+  g.fill();
+  if (stroke) {
+    g.strokeStyle = stroke;
+    g.lineWidth = 1;
+    g.stroke();
+  }
+}
+function text(g, value, x, y, size = 14, fill = '#fff2ce', align = 'center', weight = 700) {
+  g.fillStyle = fill;
+  g.font = `${weight} ${size}px Pretendard, system-ui, sans-serif`;
+  g.textAlign = align;
+  g.textBaseline = 'middle';
+  g.fillText(value, x, y);
+}
+function fir(g, x, y, size, shade = '#356b63') {
+  box(g, x - size * 0.08, y - size * 0.25, size * 0.16, size * 0.29, '#876b64', 1);
+  for (let i = 0; i < 3; i++) {
+    const top = y - size + i * size * 0.23,
+      width = size * (0.22 + i * 0.09);
+    shape(
+      g,
+      [
+        [x, top],
+        [x - width, top + size * 0.54],
+        [x + width, top + size * 0.54],
+      ],
+      shade,
+    );
+    shape(
+      g,
+      [
+        [x, top],
+        [x - width * 0.48, top + size * 0.27],
+        [x, top + size * 0.22],
+        [x + width * 0.48, top + size * 0.27],
+      ],
+      '#e7eff0',
+    );
+  }
+}
+function sceneObject(g, o, sx, sy, scale, time) {
+  const s = scale;
+  g.save();
+  g.translate(sx, sy);
+  g.scale(s, s);
+  if (o.type === 'rock') {
+    shape(
+      g,
+      [
+        [-o.r, 2],
+        [-o.r * 0.75, -o.r * 0.7],
+        [-1, -o.r],
+        [o.r * 0.7, -o.r * 0.75],
+        [o.r, 2],
+        [0, o.r * 0.45],
+      ],
+      '#7d8899',
+      '#4c6079',
+      0.6,
+    );
+    shape(
+      g,
+      [
+        [-o.r * 0.7, -o.r * 0.7],
+        [-1, -o.r],
+        [o.r * 0.7, -o.r * 0.75],
+        [2, -o.r * 0.45],
+      ],
+      '#dce6e8',
+    );
+  } else if (o.type === 'spring') {
+    ellipse(g, 0, 2, 8.8, 2.5, '#3c536577');
+    shape(
+      g,
+      [
+        [-5, 0],
+        [-3, -2],
+        [3, -3.4],
+        [-3, -4.4],
+        [3, -5.5],
+        [5, -7],
+      ],
+      null,
+      '#d0ab62',
+      1.4,
+    );
+    ellipse(g, 0, -7, 7.2, 2.7, '#f3cd77');
+    ellipse(g, 0, -7.5, 5.4, 1.8, '#fff3bc');
+    drawStar(g, 0, -7.8, 2.5, '#c08b43');
+  } else if (o.type === 'stable') {
+    box(g, -11, -12, 22, 13, '#93725e', 0.8);
+    for (let i = -9; i <= 9; i += 3)
+      shape(
+        g,
+        [
+          [i, -10],
+          [i, 0],
+        ],
+        null,
+        '#6b554b',
+        0.5,
+      );
+    box(g, -4, -9, 8, 10, '#3e424e', 2);
+    box(g, -9, -9, 3.5, 4, '#ffd58a', 0.6);
+    box(g, 5.5, -9, 3.5, 4, '#ffd58a', 0.6);
+    shape(
+      g,
+      [
+        [-14, -11],
+        [0, -23],
+        [14, -11],
+      ],
+      '#a76262',
+      '#493e4c',
+      0.8,
+    );
+    shape(
+      g,
+      [
+        [-14, -11.7],
+        [0, -23.7],
+        [14, -11.7],
+      ],
+      null,
+      '#f7eeee',
+      2.2,
+    );
+    for (let i = -10; i <= 10; i += 4) ellipse(g, i, -11.2, 0.7, 0.7, '#ffe3a0');
+    drawStar(g, 0, -17, 2, '#ffe0a5');
+  } else if (o.type === 'tree') {
+    fir(g, 0, 18, 31, '#46766b');
+  } else if (o.type === 'camel') {
+    ellipse(g, 0, 5.5, 13, 2, '#24334733');
+    shape(
+      g,
+      [
+        [-5, 0],
+        [-5.5, 6],
+        [-8, 6],
+        [-8, -1],
+        [8, -1],
+        [9, 6],
+        [6.5, 6],
+        [6, 0],
+      ],
+      '#b18b66',
+    );
+    ellipse(g, 0, -1.5, 10, 5.2, '#d4ae79');
+    ellipse(g, -3, -5, 3.8, 4.7, '#d4ae79');
+    ellipse(g, 3.5, -5, 3.8, 4.7, '#d4ae79');
+    shape(
+      g,
+      [
+        [7, -3],
+        [8, -11],
+        [11, -15],
+        [14, -14],
+        [14, -11],
+        [11, -10],
+        [11, -1],
+      ],
+      '#d4ae79',
+    );
+    ellipse(g, 12.5, -13.6, 0.55, 0.55, '#423e48');
+    shape(
+      g,
+      [
+        [-8, -4],
+        [-5, -9],
+        [0, -6.2],
+        [4, -9],
+        [8, -4],
+        [7, -1],
+        [-7, -1],
+      ],
+      '#82c6bf',
+      '#e5cc8c',
+      0.8,
+    );
+    drawStar(g, 0, -4, 1.6, '#fff1ba');
+  } else if (o.type === 'shepherd') {
+    g.translate(0, -5.5);
+    ellipse(g, 0, 1.5, 8, 3, '#4d7d88');
+    ellipse(g, 0, 0.3, 7.3, 2.7, '#a4ddd0');
+    shape(
+      g,
+      [
+        [-6, 1],
+        [6, -1],
+      ],
+      null,
+      '#ffe1a0',
+      0.6,
+    );
+    drawStar(g, 0, 0, 2, '#f2c877');
+    shape(
+      g,
+      [
+        [12, 1],
+        [13, -9],
+        [18, -9],
+        [21, 1],
+      ],
+      '#9a6b72',
+    );
+    ellipse(g, 15.5, -11.3, 2.4, 2.6, '#e6bf94');
+    shape(
+      g,
+      [
+        [12, -11],
+        [12.7, -14],
+        [17.5, -14],
+        [19, -8],
+      ],
+      null,
+      '#f3e1b9',
+      2,
+    );
+    shape(
+      g,
+      [
+        [22, 1],
+        [22, -14],
+        [24, -15],
+        [25.5, -13],
+      ],
+      null,
+      '#c79c65',
+      0.8,
+    );
+    ellipse(g, -14, 0, 4.5, 3, '#f4edde');
+    ellipse(g, -10.5, -1, 1.6, 2, '#655d64');
+    shape(
+      g,
+      [
+        [-17, 1],
+        [-17, 4],
+        [-13, 1],
+        [-13, 4],
+      ],
+      null,
+      '#655d64',
+      0.7,
+    );
+  } else if (o.type === 'bird') {
+    const wing = Math.sin(time * 11 + o.phase) * 4;
+    shape(
+      g,
+      [
+        [-8, -3 + wing],
+        [-3, -1],
+        [0, 2],
+        [3, -1],
+        [8, -3 + wing],
+      ],
+      null,
+      '#f3efd8',
+      1.5,
+    );
+    ellipse(g, 0, 1, 2.6, 1.5, '#f2d99b');
+    shape(
+      g,
+      [
+        [-6, 7],
+        [0, 8],
+        [6, 6],
+      ],
+      null,
+      '#9fded688',
+      0.7,
+    );
+  }
+  g.restore();
+}
+
+export function starFlightStation(ctx) {
+  const k = createOneButtonKit(ctx, {
+    id: 'starlight',
+    title: '별빛 멀리 날리기',
+    total: 1,
+    instruction: '각도를 고른 뒤, 힘이 금빛 구간에 왔을 때 날려요.',
+    buttonLabel: '이 각도로 고정',
+  });
+  ctx.field.classList.add('star-flight-field');
+  const g = k.g,
+    world = createStarWorld(ctx.seed ?? 37);
+  const scoreEl = ctx.field.querySelector('.ob-score');
+  const comboEl = ctx.field.querySelector('.ob-combo');
+  const instructionEl = ctx.field.querySelector('.ob-instruction');
+  const action = ctx.footer.querySelector('button');
+  const controls = ctx.element('div', 'sf-angle-controls');
+  const angleLabel = ctx.element('label', '', '정밀 각도');
+  const slider = ctx.element('input', 'sf-angle-slider');
+  slider.type = 'range';
+  slider.min = '12';
+  slider.max = '78';
+  slider.step = '0.1';
+  slider.value = '42';
+  slider.setAttribute('aria-label', '별을 날릴 각도, 12도부터 78도까지');
+  const angleValue = ctx.element('output', '', '42.0°');
+  angleLabel.append(slider, angleValue);
+  controls.append(angleLabel);
+  ctx.footer.append(controls);
+  const note = ctx.footer.querySelector('.ob-control-note');
+  note.textContent = '큰 버튼으로 각도 고정 → 발사 · 각도 막대로 0.1°씩 조절';
+  let phase = 'angle',
+    angle = 42,
+    manualAngle = false,
+    phaseTime = 0,
+    power = 0;
+  let body = null,
+    cameraX = -25,
+    zoom = 3.2,
+    lastEvent = 0,
+    stopAge = 0;
+  let flash = 0,
+    shake = 0,
+    cloudAge = 0,
+    slowSpark = 0,
+    disposed = false;
+  const trail = [],
+    particles = [];
+  const reduced =
+    typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const screen = (x, y) => ({ x: (x - cameraX) * zoom, y: 302 - y * zoom });
+  function chooseAngle() {
+    angle = clamp(Number(slider.value), 12, 78);
+    manualAngle = true;
+    angleValue.textContent = angle.toFixed(1) + '°';
+    k.setHint('조준 각도 ' + angle.toFixed(1) + '° · 준비되면 큰 버튼을 누르세요.');
+  }
+  slider.addEventListener('input', chooseAngle);
+  ctx.onCleanup(() => {
+    disposed = true;
+    ctx.field.classList.remove('star-flight-field');
+    slider.removeEventListener('input', chooseAngle);
+    particles.length = trail.length = 0;
+  });
+  k.onStart = () => {
+    k.setStage('1 · 각도 고르기');
+    k.setHint(
+      '낮게 쏘면 빠르게, 높게 쏘면 멀리 넘어가요. 각도 막대를 움직이면 자동 조준이 멈춰요.',
+    );
+  };
+  function fire() {
+    phase = 'flight';
+    phaseTime = 0;
+    body = launchStar(angle, power);
+    k.setStage('3 · 별의 여행');
+    k.setButton('별이 멈출 때까지 지켜봐요');
+    action.disabled = true;
+    instructionEl.textContent = '별이 튕기고 구르다 멈춘 곳까지의 거리를 기록해요.';
+    k.feedback(
+      body.overhit
+        ? '힘을 너무 줬어요! 삐끗… 그래도 별은 여행을 떠나요.'
+        : power >= 0.96
+          ? '완벽한 힘! 별을 멀리 보내요!'
+          : '출발! 지붕과 담요를 만나면 다시 튕겨요.',
+      body.overhit ? 'miss' : power >= 0.96 ? 'perfect' : 'good',
+    );
+    k.tone(body.overhit ? 55 : 79, 0.28);
+    shake = reduced ? 0 : body.overhit ? 0.12 : 0.22;
+    const p = screen(body.x, body.y);
+    k.burst(p.x, p.y, '#ffe2a1');
+  }
+  k.onPress = () => {
+    if (phase === 'angle') {
+      phase = 'power';
+      phaseTime = 0;
+      power = 0;
+      controls.hidden = true;
+      k.setStage('2 · 힘 맞추기');
+      k.setButton('지금 날리기');
+      instructionEl.textContent = '힘 96~104%가 금빛 구간! 빨강까지 넘기면 삐끗해요.';
+      k.setHint('힘이 차오릅니다. 원하는 힘에 한 번 눌러요.');
+      k.tone(67);
+    } else if (phase === 'power') fire();
+  };
+  function effect(e) {
+    if (e.kind === 'rest') return;
+    k.feedback(e.text, e.kind === 'boost' ? 'perfect' : e.kind === 'slow' ? 'miss' : 'good');
+    k.tone(e.kind === 'boost' ? 81 : e.kind === 'splash' ? 60 : 70, 0.08);
+    flash = e.kind === 'boost' ? 0.25 : 0;
+    shake = reduced ? 0 : e.kind === 'boost' ? 0.2 : 0.07;
+    if (!reduced)
+      for (let i = 0; i < 9; i++)
+        particles.push({
+          x: e.x,
+          y: e.y,
+          vx: Math.cos(i * 2.4) * (7 + i),
+          vy: Math.sin(i * 2.4) * 9 + 6,
+          life: 0.7,
+          color: e.kind === 'splash' ? '#98dce5' : e.kind === 'slow' ? '#cce4db' : '#ffe4a3',
+        });
+  }
+  function finish() {
+    k.score = Math.round(body.distance * 10);
+    k.progress(1);
+    k.finish('별이 ' + body.distance.toFixed(1) + 'm를 여행했어요', [
+      ['최종 거리', body.distance.toFixed(1) + 'm'],
+      [
+        '선택한 각도 · 힘',
+        angle.toFixed(1) +
+          '° · ' +
+          Math.round(power * 100) +
+          '%' +
+          (body.overhit ? ' (힘 초과)' : ''),
+      ],
+      ['통통 튄 횟수', body.bounces + '회'],
+      ['가속 오브젝트', body.boosts + '개'],
+      ['점수 환산', '거리 0.1m = 1점'],
+    ]);
+  }
+  function sky() {
+    const grad = g.createLinearGradient(0, 0, 0, 360);
+    grad.addColorStop(0, '#172640');
+    grad.addColorStop(0.62, '#435974');
+    grad.addColorStop(1, '#8296a5');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 640, 360);
+    for (let i = 0; i < 58; i++) {
+      const x = ((((i * 137.71 - cameraX * 0.07) % 670) + 670) % 670) - 15;
+      const y = 12 + ((i * 71.9) % 175);
+      g.globalAlpha = 0.3 + 0.28 * Math.sin(i + cloudAge * 1.5);
+      ellipse(g, x, y, i % 8 === 0 ? 1.5 : 0.75, i % 8 === 0 ? 1.5 : 0.75, '#fff0ca');
+    }
+    g.globalAlpha = 1;
+    ellipse(g, 545, 66, 26, 26, '#f3e4b5');
+    ellipse(g, 554, 57, 23, 23, '#203149');
+    for (let layer = 0; layer < 3; layer++) {
+      const base = 240 + layer * 22,
+        par = 0.14 + layer * 0.17;
+      const points = [[0, 360]];
+      for (let x = -20; x <= 660; x += 12)
+        points.push([
+          x,
+          base -
+            Math.sin((x + cameraX * par) / (105 - layer * 20)) * (26 - layer * 5) -
+            Math.cos((x + cameraX * par) / 43) * 12,
+        ]);
+      points.push([660, 360]);
+      shape(g, points, ['#50677d', '#6b8295', '#8da0af'][layer]);
+    }
+    for (let i = 0; i < 16; i++) {
+      const x = ((((i * 91 - cameraX * 0.3) % 740) + 740) % 740) - 40;
+      const y = 268 + Math.sin(i * 2) * 12;
+      if (i % 4 === 1) {
+        box(g, x - 10, y - 17, 20, 20, '#536a7d', 1);
+        shape(
+          g,
+          [
+            [x - 15, y - 17],
+            [x, y - 30],
+            [x + 15, y - 17],
+          ],
+          '#b7c7cd',
+        );
+        box(g, x - 2, y - 12, 4, 6, '#e2c98f', 0.5);
+      } else fir(g, x, y, 30 + (i % 3) * 8, '#5c7984');
+    }
+  }
+  function land() {
+    const points = [[-4, 370]];
+    for (let sx = -4; sx <= 648; sx += 6) {
+      const x = cameraX + sx / zoom;
+      points.push([sx, screen(x, groundHeight(x)).y]);
+    }
+    points.push([648, 370]);
+    shape(g, points, '#b3c7d2');
+    shape(g, points.slice(1, -1), null, '#f3f2e4', 5.5);
+    for (let sx = -30; sx < 680; sx += 27) {
+      const x = cameraX + sx / zoom,
+        y = screen(x, groundHeight(x)).y;
+      shape(
+        g,
+        [
+          [sx, y + 11],
+          [sx + 7, y + 9],
+          [sx + 12, y + 11],
+        ],
+        null,
+        '#eef0e288',
+        1,
+      );
+    }
+    const all = nearStarObjects(world, cameraX + 320 / zoom, 400 / zoom + 100);
+    for (const o of all) {
+      if (!['river', 'ice'].includes(o.type)) continue;
+      const start = o.x - o.width / 2,
+        end = o.x + o.width / 2,
+        patch = [];
+      for (let x = start; x <= end; x += 2)
+        patch.push([screen(x, 0).x, screen(x, groundHeight(x)).y - 1]);
+      for (let x = end; x >= start; x -= 2)
+        patch.push([screen(x, 0).x, screen(x, groundHeight(x)).y + 12]);
+      shape(g, patch, o.type === 'river' ? '#548fa4' : '#a2dce3');
+      for (let x = start + 4; x < end; x += 11) {
+        const p = screen(x, groundHeight(x));
+        shape(
+          g,
+          [
+            [p.x - 7, p.y + 4],
+            [p.x + 7, p.y + (o.type === 'river' ? 4 + Math.sin(cloudAge * 3 + x) : 1)],
+          ],
+          null,
+          '#d6f2eb',
+          1.4,
+        );
+      }
+      const p = screen(o.x, groundHeight(o.x));
+      text(g, o.type === 'river' ? '강 · 감속' : '얼음 · 미끄럼', p.x, p.y + 25, 10, '#254961');
+    }
+    for (const o of all) {
+      if (['river', 'ice'].includes(o.type)) continue;
+      const position = objectPosition(o, body?.time || 0),
+        p = screen(position.x, position.y);
+      if (p.x < -90 || p.x > 730) continue;
+      sceneObject(g, o, p.x, p.y, zoom, body?.time || cloudAge);
+      if (o.type === 'spring' || o.type === 'shepherd' || o.type === 'camel') {
+        const markerY = p.y - (o.type === 'camel' ? 19 : 14) * zoom;
+        drawStar(g, p.x, markerY, 4.5 + Math.sin(cloudAge * 3 + o.x) * 0.6, '#ffe4a0');
+      }
+    }
+    const first = Math.ceil(cameraX / 100) * 100;
+    for (let m = Math.max(100, first); m < cameraX + 640 / zoom; m += 100) {
+      const p = screen(m + 15, groundHeight(m + 15));
+      shape(
+        g,
+        [
+          [p.x, p.y],
+          [p.x, p.y - 15],
+        ],
+        null,
+        '#8c7769',
+        1.5,
+      );
+      box(g, p.x - 17, p.y - 26, 34, 14, '#eee1bf', 3);
+      text(g, m + 'm', p.x, p.y - 19, 9, '#5a5963');
+    }
+  }
+  function launcher() {
+    const p = screen(15, 0);
+    drawAvatarAt(g, ctx.profile, p.x - 31, p.y + 3, 0.72, 0, 'right');
+    shape(
+      g,
+      [
+        [p.x, p.y - 7],
+        [p.x, p.y - 31],
+        [p.x - 12, p.y - 45],
+      ],
+      null,
+      '#725e55',
+      6,
+    );
+    shape(
+      g,
+      [
+        [p.x, p.y - 31],
+        [p.x + 12, p.y - 45],
+      ],
+      null,
+      '#725e55',
+      6,
+    );
+    const star = screen(15, 8);
+    shape(
+      g,
+      [
+        [p.x - 12, p.y - 45],
+        [star.x - 7, star.y],
+        [p.x + 12, p.y - 45],
+      ],
+      null,
+      '#e9ca88',
+      2.2,
+    );
+    if (!body) {
+      drawStar(g, star.x, star.y, 10, '#ffdf85');
+      const a = (angle * Math.PI) / 180,
+        preview = launchStar(angle, phase === 'power' ? power : 0.78);
+      for (let t = 0.15; t < 1.65; t += 0.15) {
+        const x = 15 + preview.vx * t;
+        const y = 8 + preview.vy * t - 9 * t * t;
+        const dot = screen(x, y);
+        ellipse(g, dot.x, dot.y, 2.2, 2.2, '#ffe5a5b3');
+      }
+      const arrowX = star.x + Math.cos(a) * 42,
+        arrowY = star.y - Math.sin(a) * 42;
+      shape(
+        g,
+        [
+          [star.x, star.y],
+          [arrowX, arrowY],
+        ],
+        null,
+        '#ffe8b6',
+        2.5,
+      );
+      text(g, angle.toFixed(1) + '°', star.x + 20, star.y + 23, 14, '#36485e');
+    }
+  }
+  function hud() {
+    box(g, 16, 14, 164, 50, '#18283fdd', 10, '#ffffff20');
+    text(
+      g,
+      body ? body.distance.toFixed(1) + 'm' : angle.toFixed(1) + '°',
+      30,
+      45,
+      23,
+      '#fff0c4',
+      'left',
+      800,
+    );
+    text(g, body ? '현재 거리' : '발사 각도', 30, 24, 10, '#bbccda', 'left');
+    if (phase === 'angle' && k.started) {
+      box(g, 190, 15, 275, 40, '#233c53dd', 10);
+      text(g, '금빛 물체는 가속 · 바위와 지붕은 튕김', 327, 35, 13, '#ede8d2');
+    }
+    if (phase === 'power') {
+      box(g, 178, 72, 286, 86, '#18283ff2', 12, '#f1dba455');
+      text(
+        g,
+        '힘 ' + Math.round(power * 100) + '%',
+        320,
+        92,
+        22,
+        power > 1.04 ? '#ffa3a0' : '#ffecb6',
+      );
+      const x = 198,
+        y = 116,
+        w = 244;
+      box(g, x, y, w, 17, '#3e5368', 5);
+      box(g, x + (w * 0.96) / 1.22, y, (w * 0.08) / 1.22, 17, '#ffdf83', 1);
+      box(g, x + (w * 1.04) / 1.22, y, (w * 0.18) / 1.22, 17, '#aa5d63', 1);
+      box(
+        g,
+        x,
+        y + 4,
+        (w * Math.min(power, 1.22)) / 1.22,
+        9,
+        power > 1.04 ? '#ff9190' : '#a7dfc9',
+        3,
+      );
+      shape(
+        g,
+        [
+          [x + (w * power) / 1.22, y - 4],
+          [x + (w * power) / 1.22, y + 21],
+        ],
+        null,
+        '#fff4ce',
+        3,
+      );
+      text(g, '96–104%', x + w * 0.83, y + 31, 10, '#ffdc86');
+      text(g, '초과!', x + w - 1, y + 31, 10, '#ffabab');
+    }
+    if (body) {
+      box(g, 183, 15, 207, 40, '#18283fbb', 9);
+      text(
+        g,
+        `${Math.round(Math.hypot(body.vx, body.vy))}m/s · 통통 ${body.bounces} · 가속 ${body.boosts}`,
+        286,
+        35,
+        13,
+        '#d9e8e8',
+      );
+      const y = 344;
+      box(g, 20, y - 3, 600, 7, '#3c5264aa', 4);
+      const chartRange = Math.max(1500, Math.ceil(body.maxX / 1000) * 1000);
+      const starX = 20 + clamp(body.distance / chartRange, 0, 1) * 600;
+      box(g, 20, y - 3, Math.max(1, starX - 20), 7, '#edcf87', 4);
+      drawStar(g, starX, y, 7, '#fff1bd');
+      text(g, chartRange + 'm', 618, y - 14, 10, '#e9e9dd', 'right');
+    }
+  }
+  function paint() {
+    if (!g || disposed) return;
+    g.save();
+    if (shake > 0)
+      g.translate(Math.sin(cloudAge * 70) * shake * 9, Math.cos(cloudAge * 58) * shake * 7);
+    sky();
+    land();
+    if (cameraX < 70) launcher();
+    for (const p of trail) {
+      const s = screen(p.x, p.y);
+      g.globalAlpha = p.life * 0.6;
+      ellipse(g, s.x, s.y, 2.5 + p.life * 2.5, 2.5 + p.life * 2.5, '#ffe3a0');
+    }
+    for (const p of particles) {
+      const s = screen(p.x, p.y);
+      g.globalAlpha = Math.min(1, p.life * 2);
+      drawStar(g, s.x, s.y, 2.4, p.color);
+    }
+    g.globalAlpha = 1;
+    if (body) {
+      const p = screen(body.x, body.y);
+      const ground = screen(body.x, groundHeight(body.x));
+      ellipse(
+        g,
+        ground.x,
+        ground.y + 1,
+        Math.max(7, 13 - (ground.y - p.y) * 0.035),
+        2.3,
+        '#3c536544',
+      );
+      g.save();
+      g.translate(p.x, p.y);
+      g.rotate(body.rotation);
+      g.shadowColor = '#ffe4a7';
+      g.shadowBlur = reduced ? 0 : 16;
+      drawStar(g, 0, 0, Math.max(11, body.r * zoom * 1.55), '#ffe4a4');
+      g.shadowBlur = 0;
+      drawStar(g, -1.2, -1.3, Math.max(4.5, body.r * zoom * 0.75), '#fff8d9');
+      g.restore();
+      if (body.stopped) {
+        box(g, 166, 108, 308, 97, '#1b304bec', 17, '#e3cf8e');
+        text(g, '별이 도착했어요!', 320, 133, 17, '#dbe4e8');
+        text(g, body.distance.toFixed(1) + 'm', 320, 172, 36, '#ffe3a0', 'center', 800);
+      }
+    }
+    if (flash > 0) {
+      g.fillStyle = `rgba(255,225,150,${flash * 0.19})`;
+      g.fillRect(0, 0, 640, 360);
+    }
+    hud();
+    k.paintEffects();
+    g.restore();
+  }
+  paint();
+  return (dt) => {
+    if (!k.step(dt)) {
+      paint();
+      return;
+    }
+    const d = Math.min(dt, 0.25);
+    cloudAge += d;
+    phaseTime += d;
+    flash = Math.max(0, flash - d);
+    shake = Math.max(0, shake - d);
+    if (phase === 'angle') {
+      if (!manualAngle) {
+        angle = 45 + Math.sin(phaseTime * 0.65 - 0.09) * 33;
+        slider.value = angle.toFixed(1);
+        angleValue.textContent = angle.toFixed(1) + '°';
+      }
+      scoreEl.textContent = angle.toFixed(1) + '°';
+      comboEl.textContent = manualAngle ? '정밀 조준 고정' : '자동 조준 · 막대로 직접 조절 가능';
+    } else if (phase === 'power') {
+      power = Math.min(1.22, phaseTime * 0.31);
+      scoreEl.textContent = Math.round(power * 100) + '%';
+      comboEl.textContent =
+        power > 1.04
+          ? '빨강 · 힘이 너무 강해요!'
+          : power >= 0.96
+            ? '금빛 · 지금!'
+            : '금빛 구간을 기다려요';
+      if (power > 1.04 && !slowSpark) {
+        slowSpark = 1;
+        k.tone(55, 0.1);
+      }
+      if (phaseTime > 4.2) fire();
+    } else if (phase === 'flight') {
+      stepStar(body, world, d);
+      const desiredZoom = clamp(218 / Math.max(68, body.y + 20), 0.55, 3.2);
+      zoom += (desiredZoom - zoom) * (1 - Math.exp(-d * 3));
+      const desiredX = Math.max(-25, body.x - 210 / zoom);
+      cameraX += (desiredX - cameraX) * (1 - Math.exp(-d * 5));
+      if (!reduced && !body.stopped) trail.push({ x: body.x, y: body.y, life: 0.9 });
+      for (const e of body.events)
+        if (e.id > lastEvent) {
+          lastEvent = e.id;
+          effect(e);
+        }
+      for (const p of trail) p.life -= d;
+      while (trail[0]?.life <= 0) trail.shift();
+      for (const p of particles) {
+        p.life -= d;
+        p.x += p.vx * d;
+        p.y += p.vy * d;
+        p.vy -= 12 * d;
+      }
+      for (let i = particles.length - 1; i >= 0; i--)
+        if (particles[i].life <= 0) particles.splice(i, 1);
+      scoreEl.textContent = body.distance.toFixed(1) + 'm';
+      comboEl.textContent = '각도 ' + angle.toFixed(1) + '° · 힘 ' + Math.round(power * 100) + '%';
+      if (body.stopped) {
+        stopAge += d;
+        if (stopAge > 1.4) finish();
+      }
+      k.canvas.setAttribute(
+        'aria-label',
+        '날아가는 별. 현재 거리 ' +
+          body.distance.toFixed(1) +
+          '미터, 튕김 ' +
+          body.bounces +
+          '회, 가속 ' +
+          body.boosts +
+          '회.',
+      );
+    }
+    paint();
+  };
+}
+export const starFlightStations = { starlight: starFlightStation };

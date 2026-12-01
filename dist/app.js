@@ -9,7 +9,8 @@ import { standings } from './standings.js';
 import { SANCTUARY_PEWS, SANCTUARY_SEATS } from './sanctuary-layout.js';
 import { chooseRoom, extractRoom, inviteTargets } from './room-entry.js';
 import { createCarolAudio, carolTitle } from './carol-audio.js';
-import { recordPoints, isBetterRecord, ARCADE_SCORE_TARGETS } from './score-rules.js';
+import { createTreeEditor } from './tree-decorations.js';
+import { recordPoints, isBetterRecord, ARCADE_SCORE_TARGETS, ONE_BUTTON_VERSION, formatRecord } from './score-rules.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (value) =>
@@ -37,6 +38,7 @@ let room = '',
   inviteChoice = 0,
   lastCarolTime = -1,
   lastCarolPlayer = '';
+let treeEditor = null;
 const eventName = () => state.event?.name || room;
 const winterNames = ['눈꽃', '별빛', '은빛', '겨울', '솔잎', '달빛', '초롱', '새벽'];
 const friendlyNames = [
@@ -397,6 +399,8 @@ function nav(key) {
     .forEach((b) => b.classList.toggle('active', b.dataset.nav === key));
 }
 function show(key, title, mark, html) {
+  treeEditor?.destroy();
+  treeEditor = null;
   screenVersion++;
   currentModal = key;
   $('dialog-title').textContent = title;
@@ -411,6 +415,8 @@ function dismiss() {
   if (dialog.open) dialog.close();
 }
 dialog.addEventListener('close', () => {
+  treeEditor?.destroy();
+  treeEditor = null;
   currentModal = '';
   nav('plaza');
 });
@@ -493,24 +499,32 @@ async function showProfile(first = false) {
   }
 }
 function showTree() {
-  const selection = { type: 'star', color: paints[0][0] },
-    marks = { star: 'star', ball: 'circle', heart: 'heart', bell: 'bell' };
+  const selection = { type: 'star', color: paints[0][0] };
+  let location = null, hanging = false;
   show(
     'tree',
     '우리 마을 트리',
     'tree-pine',
     '<p class="modal-desc">함께 달아 놓은 장식 <b id="tree-count">' +
       state.ornaments.length +
-      '</b>개. 나만의 장식을 골라 광장의 트리에 걸어 보세요.</p><div class="ornament-display" id="ornament-preview">' +
-      icon('star') +
-      '</div><div class="modal-field">장식 모양</div>' +
+      '</b>개. 모양과 색을 고르고, <strong>아래 나무의 가지를 직접 눌러</strong> 자리를 정해요.</p><div class="tree-palette"><div><div class="modal-field">장식 모양</div>' +
       buttons(Object.entries(labels), selection.type, 'type') +
-      '<div class="modal-field">장식 색깔</div>' +
+      '</div><div><div class="modal-field">장식 색깔</div>' +
       swatches(paints, selection.color, 'color') +
-      '<div class="modal-actions"><button class="btn gold" id="hang">' +
+      '</div></div><canvas id="tree-placement" class="tree-placement" tabindex="0" role="img" aria-label="장식할 초록 가지를 눌러 선택하세요. 키보드는 방향키로 위치를 정할 수 있어요."></canvas><p class="tree-placement-hint" id="tree-placement-hint" role="status">초록 가지를 눌러 장식할 자리를 골라요.</p><div class="modal-actions"><button class="btn gold" id="hang" disabled>' +
       icon('plus') +
-      '트리에 달기</button></div>',
+      '이 가지에 달기</button><button class="btn soft" id="tree-done">광장에서 보기</button></div>',
   );
+  treeEditor = createTreeEditor($('tree-placement'), {
+    decorations: state.ornaments,
+    selection,
+    onPick(point, message) {
+      if (point) location = point;
+      $('tree-placement-hint').textContent = message;
+      $('hang').disabled = hanging || !location;
+    },
+  });
+  $('tree-done').onclick = dismiss;
   $('dialog-body')
     .querySelectorAll('[data-key]')
     .forEach(
@@ -520,16 +534,27 @@ function showTree() {
           $('dialog-body')
             .querySelectorAll('[data-key="' + b.dataset.key + '"]')
             .forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-          $('ornament-preview').innerHTML = icon(marks[selection.type]);
-          icons();
-          $('ornament-preview').querySelector('svg').style.color = selection.color;
+          treeEditor?.setSelection(selection);
         }),
     );
   $('hang').onclick = async () => {
-    if (await send('ornament', selection)) {
-      dismiss();
-      toast(labels[selection.type] + ' 장식을 트리에 달았어요.');
+    if (!location || hanging) return;
+    hanging = true;
+    const button = $('hang');
+    button.disabled = true;
+    const placed = { ...selection, ...location };
+    if (await send('ornament', placed)) {
+      location = null;
+      if (button.isConnected) {
+        treeEditor?.clear();
+        $('tree-placement-hint').textContent = '장식을 달았어요! 다음 장식도 원하는 가지에 달아 보세요.';
+      }
+      toast(labels[placed.type] + ' 장식을 선택한 가지에 달았어요.');
+    } else if (button.isConnected) {
+      button.disabled = false;
     }
+    hanging = false;
+    if (button.isConnected) button.disabled = !location;
   };
 }
 function showDaily() {
@@ -595,7 +620,7 @@ function showHelp(credits = false) {
     [
       'trophy',
       '결과를 확인해요',
-      '종목 순위는 실제 획득 점수로, 종합 순위는 11종목의 최고 숙련점 합계로 정해요. 원버튼 종목을 처음 완주하면 이전 기록을 보관하고 새 방식의 개인 최고 기록을 시작해요. 말씀 쪽지는 이 기기의 수첩에 모여요.',
+      '종목 순위는 실제 획득 점수로, 종합 순위는 12종목의 최고 숙련점 합계로 정해요. 개편된 종목을 처음 완주하면 이전 기록을 보관하고 새 방식의 개인 최고 기록을 시작해요. 말씀 쪽지는 이 기기의 수첩에 모여요.',
     ],
   ];
   show(
@@ -800,8 +825,7 @@ function scoreRows(filter, limit = Infinity) {
           esc(row.name) +
           (mine ? ' · 나' : '') +
           '</span><strong>' +
-          row.points.toLocaleString('ko-KR') +
-          '점' +
+          formatRecord(row.points, filter) +
           (row.seconds == null ? '' : '<span class="score-time">' + row.seconds + '초</span>') +
           '</strong></li>'
         );
@@ -841,7 +865,7 @@ function renderPassport() {
       '" aria-label="' +
       esc(g.title) +
       ' ' +
-      (best ? recordPoints(best, g.id).toLocaleString('ko-KR') + '점, 다시 도전' : '첫 도전') +
+      (best ? formatRecord(recordPoints(best, g.id), g.id) + ', 다시 도전' : '첫 도전') +
       '">' +
       '<span class="stamp-art"><img src="' +
       esc(g.image) +
@@ -849,8 +873,8 @@ function renderPassport() {
       esc(g.title) +
       '</b><span>' +
       (best
-        ? recordPoints(best, g.id).toLocaleString('ko-KR') +
-          '점 · ' +
+        ? formatRecord(recordPoints(best, g.id), g.id) +
+          ' · ' +
           (ARCADE_SCORE_TARGETS[g.id] ? '숙련 ' + best.score + '/100' : best.seconds + '초')
         : '첫 도전 하기') +
       '</span></button>'
@@ -885,8 +909,8 @@ function rankRows() {
         : '종목별 최고 점수 → 같은 점수면 더 짧은 기록순. 둘 다 같으면 공동 순위예요.' +
           (ARCADE_SCORE_TARGETS[rankFilter]
             ? ' ' +
-              ARCADE_SCORE_TARGETS[rankFilter].toLocaleString('ko-KR') +
-              '점부터 종합 숙련점 100점이며, 이후에도 종목 기록은 계속 경신할 수 있어요.'
+              formatRecord(ARCADE_SCORE_TARGETS[rankFilter], rankFilter) +
+              '부터 종합 숙련점 100점이며, 이후에도 종목 기록은 계속 경신할 수 있어요.'
             : '');
 }
 function showRanking(filter = 'total') {
@@ -1073,13 +1097,13 @@ function gameInfo(id) {
       '</b><p class="modal-note">' +
       (best
         ? '나의 최고 기록 ' +
-          recordPoints(best, id).toLocaleString('ko-KR') +
-          '점 · ' +
+          formatRecord(recordPoints(best, id), id) +
+          ' · ' +
           best.seconds +
           '초' +
           (ARCADE_SCORE_TARGETS[id] ? ' · 종합 숙련점 ' + best.score + '/100' : '') +
-          (id !== 'tower' && best.rulesVersion !== 2
-            ? ' · 이전 방식 기록. 새 도전부터 원버튼 기록으로 갱신해요.'
+          (id !== 'tower' && best.rulesVersion !== ONE_BUTTON_VERSION
+            ? ' · 이전 방식 기록. 새 도전부터 개편된 기록으로 갱신해요.'
             : '') +
           (best.legacyConverted || !Number.isFinite(best.rawScore) ? ' · 이전 기록 환산' : '')
         : '아직 기록이 없어요. 첫 도전을 시작해 보세요.') +
@@ -1257,6 +1281,7 @@ function onState(next) {
     decorVersion = ornaments;
   }
   if ($('tree-count')) $('tree-count').textContent = next.ornaments.length;
+  treeEditor?.setDecorations(next.ornaments);
   const inside = next.players.filter((p) => p.area === 'church').length;
   $('area-door').title = inChurch()
     ? '교회 마당으로 나가기'

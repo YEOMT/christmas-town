@@ -133,7 +133,7 @@
                 ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
               },
               "gameId": {
-                ".validate": "newData.isString() && (newData.val() === 'verse' || newData.val() === 'race' || newData.val() === 'gifts' || newData.val() === 'escape' || newData.val() === 'bells' || newData.val() === 'stars' || newData.val() === 'pairs' || newData.val() === 'lanterns' || newData.val() === 'snowball' || newData.val() === 'tower' || newData.val() === 'preparation')"
+                ".validate": "newData.isString() && (newData.val() === 'verse' || newData.val() === 'race' || newData.val() === 'gifts' || newData.val() === 'escape' || newData.val() === 'bells' || newData.val() === 'stars' || newData.val() === 'pairs' || newData.val() === 'lanterns' || newData.val() === 'snowball' || newData.val() === 'tower' || newData.val() === 'preparation' || newData.val() === 'starlight')"
               },
               "startedAt": {
                 ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= now + 60000"
@@ -148,7 +148,7 @@
             "game": {
               ".validate": "newData.hasChildren(['id', 'roundId', 'x', 'y'])",
               "id": {
-                ".validate": "newData.isString() && (newData.val() === 'verse' || newData.val() === 'race' || newData.val() === 'gifts' || newData.val() === 'escape' || newData.val() === 'bells' || newData.val() === 'stars' || newData.val() === 'pairs' || newData.val() === 'lanterns' || newData.val() === 'snowball' || newData.val() === 'tower' || newData.val() === 'preparation')"
+                ".validate": "newData.isString() && (newData.val() === 'verse' || newData.val() === 'race' || newData.val() === 'gifts' || newData.val() === 'escape' || newData.val() === 'bells' || newData.val() === 'stars' || newData.val() === 'pairs' || newData.val() === 'lanterns' || newData.val() === 'snowball' || newData.val() === 'tower' || newData.val() === 'preparation' || newData.val() === 'starlight')"
               },
               "roundId": {
                 ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
@@ -252,11 +252,11 @@
               ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000 && newData.val() % 1 === 0"
             },
             "total": {
-              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1100 && newData.val() % 1 === 0"
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1200 && newData.val() % 1 === 0"
             },
             "games": {
               "$game": {
-                ".validate": "($game === 'verse' || $game === 'race' || $game === 'gifts' || $game === 'escape' || $game === 'bells' || $game === 'stars' || $game === 'pairs' || $game === 'lanterns' || $game === 'snowball' || $game === 'tower' || $game === 'preparation') && newData.hasChildren(['score', 'seconds', 'roundId', 'at'])",
+                ".validate": "($game === 'verse' || $game === 'race' || $game === 'gifts' || $game === 'escape' || $game === 'bells' || $game === 'stars' || $game === 'pairs' || $game === 'lanterns' || $game === 'snowball' || $game === 'tower' || $game === 'preparation' || $game === 'starlight') && newData.hasChildren(['score', 'seconds', 'roundId', 'at']) && (newData.child('rulesVersion').isNumber() ? newData.child('rulesVersion').val() : 1) >= (data.child('rulesVersion').isNumber() ? data.child('rulesVersion').val() : 1)",
                 "score": {
                   ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100 && newData.val() % 1 === 0"
                 },
@@ -273,7 +273,7 @@
                   ".validate": "newData.isNumber() && newData.val() >= -100000 && newData.val() <= 1000000 && newData.val() % 1 === 0"
                 },
                 "rulesVersion": {
-                  ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 2 && newData.val() % 1 === 0"
+                  ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 3 && newData.val() % 1 === 0"
                 },
                 "legacyConverted": {
                   ".validate": "newData.isBoolean()"
@@ -285,7 +285,7 @@
             },
             "previousGames": {
               "$game": {
-                ".validate": "($game === 'verse' || $game === 'race' || $game === 'gifts' || $game === 'escape' || $game === 'bells' || $game === 'stars' || $game === 'pairs' || $game === 'lanterns' || $game === 'snowball' || $game === 'tower' || $game === 'preparation') && newData.hasChildren(['score', 'seconds', 'roundId', 'at'])",
+                ".validate": "($game === 'verse' || $game === 'race' || $game === 'gifts' || $game === 'escape' || $game === 'bells' || $game === 'stars' || $game === 'pairs' || $game === 'lanterns' || $game === 'snowball' || $game === 'tower' || $game === 'preparation' || $game === 'starlight') && newData.hasChildren(['score', 'seconds', 'roundId', 'at'])",
                 "score": {
                   ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100 && newData.val() % 1 === 0"
                 },
@@ -302,7 +302,7 @@
                   ".validate": "newData.isNumber() && newData.val() >= -100000 && newData.val() <= 1000000 && newData.val() % 1 === 0"
                 },
                 "rulesVersion": {
-                  ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 2 && newData.val() % 1 === 0"
+                  ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 3 && newData.val() % 1 === 0"
                 },
                 "legacyConverted": {
                   ".validate": "newData.isBoolean()"
@@ -330,7 +330,7 @@
                 ".validate": "newData.isNumber() && newData.val() >= -100000 && newData.val() <= 1000000 && newData.val() % 1 === 0"
               },
               "rulesVersion": {
-                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 2 && newData.val() % 1 === 0"
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 3 && newData.val() % 1 === 0"
               },
               "legacyConverted": {
                 ".validate": "newData.isBoolean()"
@@ -339,7 +339,7 @@
                 ".validate": false
               },
               "gameId": {
-                ".validate": "newData.isString() && (newData.val() === 'verse' || newData.val() === 'race' || newData.val() === 'gifts' || newData.val() === 'escape' || newData.val() === 'bells' || newData.val() === 'stars' || newData.val() === 'pairs' || newData.val() === 'lanterns' || newData.val() === 'snowball' || newData.val() === 'tower' || newData.val() === 'preparation')"
+                ".validate": "newData.isString() && (newData.val() === 'verse' || newData.val() === 'race' || newData.val() === 'gifts' || newData.val() === 'escape' || newData.val() === 'bells' || newData.val() === 'stars' || newData.val() === 'pairs' || newData.val() === 'lanterns' || newData.val() === 'snowball' || newData.val() === 'tower' || newData.val() === 'preparation' || newData.val() === 'starlight')"
               },
               "improved": {
                 ".validate": "newData.isBoolean()"
@@ -364,7 +364,7 @@
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
             },
             "gameId": {
-              ".validate": "newData.isString() && (newData.val() === 'verse' || newData.val() === 'race' || newData.val() === 'gifts' || newData.val() === 'escape' || newData.val() === 'bells' || newData.val() === 'stars' || newData.val() === 'pairs' || newData.val() === 'lanterns' || newData.val() === 'snowball' || newData.val() === 'tower' || newData.val() === 'preparation')"
+              ".validate": "newData.isString() && (newData.val() === 'verse' || newData.val() === 'race' || newData.val() === 'gifts' || newData.val() === 'escape' || newData.val() === 'bells' || newData.val() === 'stars' || newData.val() === 'pairs' || newData.val() === 'lanterns' || newData.val() === 'snowball' || newData.val() === 'tower' || newData.val() === 'preparation' || newData.val() === 'starlight')"
             },
             "startedAt": {
               ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= now + 60000"
@@ -408,7 +408,7 @@
                   ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16"
                 },
                 "total": {
-                  ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1100 && newData.val() % 1 === 0"
+                  ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1200 && newData.val() % 1 === 0"
                 },
                 "rounds": {
                   ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000 && newData.val() % 1 === 0"
@@ -464,7 +464,7 @@
           ".read": "auth != null && root.child('towns').child($room).child('members').child(auth.uid).val() === true",
           "$ornament": {
             ".write": "auth != null && root.child('towns').child($room).child('members').child(auth.uid).val() === true && !data.exists() && newData.child('playerId').val() === auth.uid",
-            ".validate": "newData.hasChildren(['id','playerId','type','color','by','time'])",
+            ".validate": "newData.hasChildren(['id','playerId','type','color','by','time']) && ((!newData.child('x').exists() && !newData.child('y').exists()) || (newData.child('x').isNumber() && newData.child('y').isNumber() && newData.child('y').val() >= 0.145 && newData.child('y').val() <= 0.576 && newData.child('x').val() >= 0.668 - (0.009 + (newData.child('y').val() - 0.12) * 0.21) && newData.child('x').val() <= 0.668 + (0.009 + (newData.child('y').val() - 0.12) * 0.21)))",
             "id": {
               ".validate": "newData.val() === $ornament"
             },
@@ -479,6 +479,12 @@
             },
             "by": {
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16"
+            },
+            "x": {
+              ".validate": "newData.isNumber()"
+            },
+            "y": {
+              ".validate": "newData.isNumber()"
             },
             "time": {
               ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= now + 60000"

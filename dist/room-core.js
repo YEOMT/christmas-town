@@ -1,5 +1,6 @@
 // Shared rules for the Node server and single-browser rehearsal.
 import { SANCTUARY_ENTRY, SANCTUARY_SEATS } from './sanctuary-layout.js';
+import { isTreeBranch } from './tree-layout.js';
 import {
   arcadeMastery,
   isArcade,
@@ -21,6 +22,7 @@ export const gameIds = [
   'snowball',
   'tower',
   'preparation',
+  'starlight',
 ];
 export const CHURCH_CAPACITY = 30;
 export const peerLifetime = 45000;
@@ -110,8 +112,11 @@ export function updateBestRecord(state, player, payload, recordId, now) {
     seconds,
     roundId: recordId,
     at: now,
-    ...(usesOneButton(payload.gameId) && payload.rulesVersion === ONE_BUTTON_VERSION
-      ? { rulesVersion: ONE_BUTTON_VERSION }
+    ...(usesOneButton(payload.gameId) &&
+    Number.isInteger(payload.rulesVersion) &&
+    payload.rulesVersion >= 1 &&
+    payload.rulesVersion <= ONE_BUTTON_VERSION
+      ? { rulesVersion: payload.rulesVersion }
       : {}),
     ...(arcade
       ? { rawScore, ...(!Object.hasOwn(payload, 'rawScore') ? { legacyConverted: true } : {}) }
@@ -136,8 +141,7 @@ export function updateBestRecord(state, player, payload, recordId, now) {
   if (
     previous &&
     usesOneButton(payload.gameId) &&
-    record.rulesVersion === ONE_BUTTON_VERSION &&
-    previous.rulesVersion !== ONE_BUTTON_VERSION
+    (record.rulesVersion || 1) > (previous.rulesVersion || 1)
   ) {
     entry.previousGames ||= {};
     entry.previousGames[payload.gameId] = { ...previous };
@@ -286,7 +290,11 @@ export function applyAction(state, playerId, type, payload = {}, now = Date.now(
     }
     case 'ornament': {
       const type = cleanText(payload.type, 16);
-      if (!type) throw Error('트리 장식을 골라 주세요.');
+      if (!['star', 'ball', 'heart', 'bell'].includes(type))
+        throw Error('트리 장식을 골라 주세요.');
+      const hasLocation = payload.x !== undefined || payload.y !== undefined;
+      if (hasLocation && !isTreeBranch(payload.x, payload.y))
+        throw Error('초록 가지 위에 장식을 달아 주세요.');
       const last = state.ornaments.findLast((o) => o.playerId === playerId);
       if (last && now - last.time < 450) throw Error('잠시 뒤 다시 달아 주세요.');
       state.ornaments.push({
@@ -296,6 +304,7 @@ export function applyAction(state, playerId, type, payload = {}, now = Date.now(
         by: player.name,
         playerId,
         time: now,
+        ...(hasLocation ? { x: payload.x, y: payload.y } : {}),
       });
       state.ornaments = state.ornaments.slice(-120);
       break;

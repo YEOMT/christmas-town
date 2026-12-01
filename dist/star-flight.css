@@ -1,0 +1,45 @@
+.sf-angle-controls {
+  width: 100%;
+  padding: 14px 18px;
+  background: #243747;
+  border: 1px solid #e6d6ab33;
+  border-radius: 13px;
+  color: #f3e8cc;
+}
+.sf-angle-controls[hidden] {
+  display: none !important;
+}
+.sf-angle-controls label {
+  display: grid;
+  grid-template-columns: auto minmax(70px, 1fr) 62px;
+  align-items: center;
+  gap: 14px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.sf-angle-slider {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  accent-color: #efce81;
+  touch-action: pan-y;
+  cursor: ew-resize;
+}
+.sf-angle-controls output {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: #ffe2a0;
+}
+.star-flight-field .ob-canvas {
+  background: #203348;
+}
+@media (max-width: 440px) {
+  .sf-angle-controls {
+    padding: 10px 12px;
+  }
+  .sf-angle-controls label {
+    gap: 9px;
+    font-size: 14px;
+    grid-template-columns: auto minmax(50px, 1fr) 57px;
+  }
+}

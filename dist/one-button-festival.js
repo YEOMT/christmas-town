@@ -55,7 +55,7 @@ function words(g, text, x, y, size, color, align = 'center', weight = 700) {
   g.fillStyle = color;
   g.fillText(text, x, y);
 }
-function gift(g, type, x, y, scale = 1) {
+export function gift(g, type, x, y, scale = 1) {
   // One recognizable silhouette per gift, as on the request card.
   g.save();
   g.translate(x, y);
@@ -66,7 +66,12 @@ function gift(g, type, x, y, scale = 1) {
     path(g, [-15, -12, -10, -21, 6, -24, 15, -18, 11, -10, -5, -6], '#f9d789', '#735346');
     path(g, [-10, -20, 6, -22, 11, -19, -5, -16], '#fff0b7');
   } else if (type === 1) {
-    path(g, [-21, -12, -15, -19, 15, -19, 21, -12, 17, -2, 8, 6, -8, 6, -17, -2], '#b6c9ba', '#4e675f');
+    path(
+      g,
+      [-21, -12, -15, -19, 15, -19, 21, -12, 17, -2, 8, 6, -8, 6, -17, -2],
+      '#b6c9ba',
+      '#4e675f',
+    );
     path(g, [-22, -13, -16, -20, -6, -24, 6, -24, 16, -20, 22, -13], '#d9bb79', '#615d50');
     ellipse(g, 0, -24, 4, 4, '#f3d291');
     rect(g, -11, 5, 22, 3, '#ccb17e', 1);
@@ -129,7 +134,16 @@ function holly(g, x, y, side = 1, scale = 1) {
 // during its short result animation so players can see why a tap succeeded or missed.
 function turnStation(ctx, spec) {
   const k = createOneButtonKit(ctx, spec);
-  const s = { turn: 0, stage: 0, opened: 0, age: 0, result: null, clears: 0, perfect: 0, late: 0 };
+  const s = {
+    turn: 0,
+    stage: 0,
+    opened: 0,
+    age: 0,
+    result: null,
+    clears: 0,
+    perfect: 0,
+    late: 0,
+  };
   function next() {
     s.result = null;
     s.opened = k.time;
@@ -199,7 +213,7 @@ const clawTrays = [
   [2, 1, 0],
 ];
 function hookX(s, age) {
-  const period = [7, 6.6, 6.1][s.stage],
+  const period = [5.6, 4.1, 2.85][s.stage],
     phase = (age / period + (s.turn % 2 ? 0.52 : 0.02)) % 1;
   return 110 + 420 * (phase < 0.5 ? 2 * phase : 2 - 2 * phase);
 }
@@ -219,7 +233,10 @@ function booth(g, stage) {
     drawStar(g, 72 + ((i * 101) % 495), 66 + ((i * 37) % 112), i % 5 ? 1.8 : 3.4, '#efe1aa');
   path(
     g,
-    [55, 193, 141, 156, 217, 175, 273, 147, 359, 174, 428, 149, 503, 166, 585, 143, 585, 267, 55, 267],
+    [
+      55, 193, 141, 156, 217, 175, 273, 147, 359, 174, 428, 149, 503, 166, 585, 143, 585, 267, 55,
+      267,
+    ],
     '#51666b',
   );
   for (let i = 0; i < 8; i++) {
@@ -328,7 +345,7 @@ function gifts(ctx) {
     },
     hint: (s) => '별이 붙은 ' + giftNames[clawOrders[s.turn]] + ' 위에서 한 번 눌러요.',
     tick(k, s, resolve) {
-      if (s.age > 9.1) {
+      if (s.age > [8, 6.5, 5.5][s.stage]) {
         s.lockedX = hookX(s, s.age);
         s.late++;
         resolve(0, 'miss', '다음 예물을 찾아봐요');
@@ -340,7 +357,8 @@ function gifts(ctx) {
         off = Math.abs(s.lockedX - px);
       const quality = off <= 16 ? 'perfect' : off <= 52 ? 'good' : 'miss';
       resolve(
-        quality === 'perfect' ? 930 : quality === 'good' ? Math.round(750 - (off - 16) * 4) : 0,
+        (quality === 'perfect' ? 930 : quality === 'good' ? Math.round(750 - (off - 16) * 4) : 0) +
+          (quality === 'miss' ? 0 : Math.min(k.combo, 8) * 12),
         quality,
         quality === 'perfect'
           ? '중심에 착! ' + giftNames[clawOrders[s.turn]]
@@ -393,6 +411,9 @@ function bellBody(g, x, y, s, angle) {
   drawStar(g, 3, 24, 7.6, '#a77952');
   g.restore();
 }
+const bellPerfectWindow = 0.105,
+  bellGoodWindow = 0.23,
+  bellNoteSpeed = 150;
 function bellScene(k, s, beats) {
   const g = k.g,
     t = k.time,
@@ -425,7 +446,15 @@ function bellScene(k, s, beats) {
   const active = k.started && !k.ended;
   if (active && d > -0.36 && d < 1.0) {
     const r = 58 + Math.max(0, d) * 32;
-    ellipse(g, 320, 128, r, r * 0.83, '#eed7a008', d < 0.13 ? '#ffe5a4' : '#c3bda455');
+    ellipse(
+      g,
+      320,
+      128,
+      r,
+      r * 0.83,
+      '#eed7a008',
+      Math.abs(d) <= bellPerfectWindow ? '#ffe5a4' : '#c3bda455',
+    );
   }
   const swing =
     active && t - s.lastHit < 0.58
@@ -442,16 +471,31 @@ function bellScene(k, s, beats) {
     }
     if (grade === 'perfect') drawStar(g, x, 205, 8.2, '#ffe2a1');
     else if (grade === 'good') ellipse(g, x, 205, 6.5, 6.5, '#aaceb3');
-    else path(g, [x - 3.5, 202, x + 3.5, 209, x, 205, x - 3.5, 209, x + 3.5, 202], null, '#c89187', 2.3);
+    else
+      path(
+        g,
+        [x - 3.5, 202, x + 3.5, 209, x, 205, x - 3.5, 209, x + 3.5, 202],
+        null,
+        '#c89187',
+        2.3,
+      );
   }
   rect(g, 54, 231, 532, 102, '#2c3948', 16, '#bca47b');
   rect(g, 82, 268, 476, 6, '#8f978e', 3);
-  rect(g, 268, 247, 104, 44, '#f0cc7626', 7);
+  rect(
+    g,
+    320 - bellGoodWindow * bellNoteSpeed,
+    247,
+    bellGoodWindow * bellNoteSpeed * 2,
+    44,
+    '#f0cc7626',
+    7,
+  );
   path(g, [320, 242, 320, 299], null, '#ffe6a5', 3);
   for (let j = Math.max(0, i - 2); j < Math.min(24, i + 4); j++) {
     const delta = beats[j] - t;
     if (!k.started && j !== 0) continue;
-    const x = k.started ? 320 + delta * 150 : 440;
+    const x = k.started ? 320 + delta * bellNoteSpeed : 440;
     if (x < 88 || x > 552) continue;
     const hue = s.grades[j] ? (s.grades[j] === 'miss' ? '#a78381' : '#a7cbae') : '#efc97f';
     path(g, [x, 255, x + 12, 270, x, 285, x - 12, 270], hue, '#645b54');
@@ -459,9 +503,9 @@ function bellScene(k, s, beats) {
   }
   const label = !active
     ? '금빛 음표가 가운데 선에 오면 눌러요'
-    : Math.abs(d) <= 0.28
+    : Math.abs(d) <= bellGoodWindow
       ? '지금 · 종 울리기'
-      : d > 0.28
+      : d > bellGoodWindow
         ? '음표가 선으로 다가와요'
         : '다음 음표를 보세요';
   words(g, label, 320, 310, 20, '#f7e4b8');
@@ -478,7 +522,9 @@ function bells(ctx) {
   let at = 1.55;
   for (let i = 0; i < 24; i++) {
     beats.push(at);
-    at += [1.07, 1.0, 0.94][Math.floor(i / 8)] + (i % 8 === 7 ? 0.74 : 0);
+    at +=
+      [0.92, 0.76, 0.64][Math.floor(i / 8)] * [1, 1, 0.75, 1.25, 1, 0.75, 0.75, 1.5][i % 8] +
+      (i % 8 === 7 ? 0.74 : 0);
   }
   const s = {
     index: 0,
@@ -500,10 +546,17 @@ function bells(ctx) {
       grade === 'perfect'
         ? 475
         : grade === 'good'
-          ? Math.round(360 - 170 * Math.min(1, (Math.abs(delta) - 0.105) / 0.245))
+          ? Math.round(
+              360 -
+                170 *
+                  Math.min(
+                    1,
+                    (Math.abs(delta) - bellPerfectWindow) / (bellGoodWindow - bellPerfectWindow),
+                  ),
+            )
           : 0;
     k.award(
-      points,
+      points + (grade === 'miss' ? 0 : Math.min(k.combo, 10) * 7),
       grade === 'perfect'
         ? '맑은 종소리 · 정박'
         : grade === 'good'
@@ -536,11 +589,18 @@ function bells(ctx) {
       k.feedback('음표가 가운데로 올 때까지 기다려요', 'good');
       return;
     }
-    put(Math.abs(d) <= 0.105 ? 'perfect' : Math.abs(d) <= 0.35 ? 'good' : 'miss', d);
+    put(
+      Math.abs(d) <= bellPerfectWindow
+        ? 'perfect'
+        : Math.abs(d) <= bellGoodWindow
+          ? 'good'
+          : 'miss',
+      d,
+    );
   };
   const update = (dt) => {
     if (k.step(dt)) {
-      while (s.index < 24 && k.time > beats[s.index] + 0.35) put('miss', 0);
+      while (s.index < 24 && k.time > beats[s.index] + bellGoodWindow) put('miss', 0);
       if (k.time >= s.endAt) {
         k.finish('세 악절의 성탄 종을 연주했어요', [
           ['맑은 정박', s.perfect + ' / 24'],
@@ -567,7 +627,11 @@ const ringCounts = [4, 5, 6],
     [1, 4, 6, 10],
   ];
 function dial(s, at) {
-  return s.startAngle + at * [0.78, 0.84, 0.9][s.stage] * (s.stage === 1 ? -1 : 1);
+  // Smooth acceleration is predictable; occupied sockets add pressure each turn.
+  return (
+    s.startAngle +
+    (at * [0.88, 1.2, 1.55][s.stage] + 0.12 * Math.sin(at * 1.3)) * (s.stage === 1 ? -1 : 1)
+  );
 }
 function socketAt(s, angle) {
   const fractional = (Math.PI / 2 - angle) / slotAngle;
@@ -856,7 +920,10 @@ function preparation(ctx) {
           (correctFirst ? 50 : 0);
       s.packed = i;
       s.lockedAge = s.age;
-      resolve(award, quality, '포장 완료 · ' + giftNames[s.line[i]], { x: 326, y: 216 });
+      resolve(award, quality, '포장 완료 · ' + giftNames[s.line[i]], {
+        x: 326,
+        y: 216,
+      });
     },
     draw: packingDraw,
     recap: (s) => [
@@ -867,4 +934,9 @@ function preparation(ctx) {
     ending: '성탄 예물 공방의 주문을 마쳤어요',
   });
 }
-export const oneButtonFestivalStations = { gifts, bells, lanterns, preparation };
+export const oneButtonFestivalStations = {
+  gifts,
+  bells,
+  lanterns,
+  preparation,
+};

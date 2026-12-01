@@ -10,11 +10,19 @@ export const ARCADE_SCORE_TARGETS = Object.freeze({
   lanterns: 10000,
   snowball: 23500,
   tower: 5000,
-  preparation: 8000,
+  preparation: 33000,
+  starlight: 12000,
 });
 export const isArcade = (gameId) => Object.hasOwn(ARCADE_SCORE_TARGETS, gameId);
-export const ONE_BUTTON_VERSION = 2;
+export const ONE_BUTTON_VERSION = 3;
 export const usesOneButton = (gameId) => isArcade(gameId) && gameId !== 'tower';
+export const formatRecord = (points, gameId) =>
+  gameId === 'starlight'
+    ? (points / 10).toLocaleString('ko-KR', {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1,
+      }) + 'm'
+    : points.toLocaleString('ko-KR') + '점';
 export function arcadeMastery(gameId, rawScore) {
   return Math.max(0, Math.min(100, Math.round((rawScore / ARCADE_SCORE_TARGETS[gameId]) * 100)));
 }
@@ -38,8 +46,14 @@ export function recordPoints(record, gameId) {
 }
 export function isBetterRecord(candidate, previous, gameId) {
   if (usesOneButton(gameId) && previous) {
-    const nextVersion = candidate?.rulesVersion === ONE_BUTTON_VERSION ? 2 : 1;
-    const oldVersion = previous?.rulesVersion === ONE_BUTTON_VERSION ? 2 : 1;
+    const version = (r) =>
+      Number.isInteger(r?.rulesVersion) &&
+      r.rulesVersion >= 1 &&
+      r.rulesVersion <= ONE_BUTTON_VERSION
+        ? r.rulesVersion
+        : 1;
+    const nextVersion = version(candidate);
+    const oldVersion = version(previous);
     if (nextVersion !== oldVersion) return nextVersion > oldVersion;
   }
   return (

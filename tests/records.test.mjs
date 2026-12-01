@@ -9,7 +9,7 @@ import {
   gameIds,
 } from '../dist/room-core.js';
 import { standings } from '../dist/standings.js';
-import { ARCADE_SCORE_TARGETS, LEGACY_GAME_IDS } from '../dist/score-rules.js';
+import { ARCADE_SCORE_TARGETS, LEGACY_GAME_IDS, ONE_BUTTON_VERSION } from '../dist/score-rules.js';
 function room(count = 2) {
   const state = freshState();
   for (let i = 0; i < count; i++)
@@ -47,7 +47,8 @@ test('non-host can improve a record, retries are idempotent, ties use faster tim
   );
 });
 
-test('one-button records preserve the old result and start a fair new personal best', () => {
+test('v2 and v3 records preserve the previous result; older tabs cannot replace newer rules', () => {
+  assert.equal(ONE_BUTTON_VERSION, 3);
   for (const gameId of gameIds.filter((id) => id !== 'tower')) {
     const s = room(),
       who = s.players[1].id;
@@ -62,6 +63,19 @@ test('one-button records preserve the old result and start a fair new personal b
     complete(s, who, gameId, 80, 2, { rawScore: 8000, rulesVersion: 2 });
     assert.equal(entry.games[gameId].rawScore, 8000);
     assert.equal(entry.previousGames[gameId].rawScore, 99999);
+    complete(s, who, gameId, 60, 2, { rawScore: 6000, rulesVersion: 3 });
+    assert.equal(entry.games[gameId].rulesVersion, 3);
+    assert.equal(entry.games[gameId].rawScore, 6000);
+    assert.equal(entry.previousGames[gameId].rawScore, 8000);
+    assert.equal(entry.previousGames[gameId].rulesVersion, 2);
+    for (const rulesVersion of [undefined, 1, 2]) {
+      complete(s, who, gameId, 100, 1, { rawScore: 999999, rulesVersion });
+      assert.equal(entry.games[gameId].rawScore, 6000, 'v1/v2 must not replace a v3 record');
+      assert.equal(entry.previousGames[gameId].rawScore, 8000);
+    }
+    complete(s, who, gameId, 70, 2, { rawScore: 7000, rulesVersion: 3 });
+    assert.equal(entry.games[gameId].rawScore, 7000);
+    assert.equal(entry.previousGames[gameId].rawScore, 8000);
   }
 });
 
@@ -73,16 +87,17 @@ test('gift tower scoring and its records remain unchanged', () => {
   assert.equal(s.scores[0].games.tower.rawScore, 5500);
   assert.equal(s.scores[0].previousGames, undefined);
 });
-test('eleven personal bests count toward the cap while the ceremony keeps the announced total', () => {
+test('twelve personal bests count toward 1200 while the ceremony keeps the announced total', () => {
   const s = room(),
     id = s.players[1].id;
-  assert.equal(gameIds.length, 11);
+  assert.equal(gameIds.length, 12);
   assert.deepEqual(Object.keys(ARCADE_SCORE_TARGETS).sort(), [...gameIds].sort());
   assert.equal(new Set(LEGACY_GAME_IDS).size, 8);
   for (const legacyGame of LEGACY_GAME_IDS) assert.equal(ARCADE_SCORE_TARGETS[legacyGame], 10000);
   assert.deepEqual(gameIds.filter((id) => !LEGACY_GAME_IDS.includes(id)).sort(), [
     'preparation',
     'snowball',
+    'starlight',
     'tower',
   ]);
   for (const g of gameIds) complete(s, id, g, 90);

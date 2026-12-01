@@ -16,7 +16,7 @@ const games = {
     button: '점프',
     total: 18,
     zones: ['별빛 장터', '바람 부는 언덕', '베들레헴 성문'],
-    time: [3.25, 3.1, 2.97],
+    time: [2.7, 2.18, 1.78],
     perfect: [570, 595, 625],
     good: [355, 380, 410],
     bonus: 12,
@@ -28,7 +28,7 @@ const games = {
     button: '한 걸음',
     total: 15,
     zones: ['잠든 성문', '올리브 숲길', '이집트로 가는 길'],
-    time: [3.26, 3.14, 3.02],
+    time: [3.1, 2.6, 2.24],
     perfect: [680, 715, 760],
     good: [435, 465, 510],
     bonus: 13,
@@ -40,7 +40,7 @@ const games = {
     button: '양 부르기',
     total: 15,
     zones: ['별빛 풀밭', '달빛 시냇가', '구유 곁의 우리'],
-    time: [3.42, 3.22, 3.08],
+    time: [3.0, 2.55, 2.2],
     perfect: [685, 720, 765],
     good: [445, 475, 510],
     bonus: 12,
@@ -52,7 +52,7 @@ const games = {
     button: '눈덩이 던지기',
     total: 15,
     zones: ['눈사람 골목', '펭귄의 썰매장', '별빛 겨울 축제'],
-    time: [3.25, 3.12, 3.0],
+    time: [2.9, 2.4, 1.98],
     perfect: [1440, 1510, 1630],
     good: [875, 960, 1040],
     bonus: 25,
@@ -62,11 +62,12 @@ const games = {
 const animals = ['솜이', '보리', '구름', '초롱', '별이'];
 const rocks = ['crate', 'hay', 'stream', 'pot', 'stone', 'plank'];
 const phases = [0.02, -0.13, 0.14, 0.06, -0.06, 0.12, -0.09];
+const raceJumpDurations = [1.15, 0.95, 0.78];
 const arrowGold = '#ffe19b',
   pale = '#fff4d9';
 const fraction = (a, b) => clamp(a / b, 0, 1);
 const blend = (a, b, t) => a + (b - a) * t;
-function courseFor(id, seed) {
+export function courseFor(id, seed) {
   const config = games[id],
     course = [];
   let start = 0;
@@ -74,14 +75,23 @@ function courseFor(id, seed) {
   for (let i = 0; i < config.total; i++) {
     const stage = Math.floor(i / (config.total / 3)),
       phase = phases[(i + offset) % phases.length];
-    const duration = config.time[stage] + phase * 0.38;
+    const duration = config.time[stage] + phase * 0.9;
     let centre = duration * 0.48 + phase;
     if (id === 'escape') centre = duration * 0.56 + phase * 1.9;
     if (id === 'stars') centre = duration * 0.56 + phase;
     if (id === 'snowball') centre = duration * [0.41, 0.59, 0.5, 0.64, 0.39][(i + offset) % 5];
-    const great = id === 'snowball' ? 0.36 : 0.35,
-      wide = id === 'escape' ? 0.68 : 0.61;
-    course.push({ i, start, stage, duration, centre, great, wide, dir: (i + offset) % 2 ? 1 : -1 });
+    const great = (id === 'snowball' ? [0.23, 0.18, 0.14] : [0.24, 0.19, 0.14])[stage],
+      wide = (id === 'escape' ? [0.55, 0.43, 0.34] : [0.47, 0.38, 0.29])[stage];
+    course.push({
+      i,
+      start,
+      stage,
+      duration,
+      centre,
+      great,
+      wide,
+      dir: (i + offset) % 2 ? 1 : -1,
+    });
     start += duration;
   }
   return course;
@@ -582,11 +592,25 @@ function camel(g, x, y, t, air, reduced) {
   });
 }
 function obstacle(g, x, y, type) {
-  sprite(g, x, y, 1, (c) => {
+  sprite(g, x, y, type === 'stream' ? 1.55 : 1.4, (c) => {
+    oval(c, 0, 2, 30, 5, 'rgba(38,33,42,.32)');
     if (type === 'stream') {
-      oval(c, 0, 1, 36, 8, '#8da3ae');
-      oval(c, -2, -1, 29, 4, '#b1ced1');
-      line(c, -18, -1, -4, -2, '#f1e9d3', 2);
+      oval(c, 0, 1, 36, 11, '#665751');
+      oval(c, -2, 0, 30, 7, '#387c99');
+      line(c, -20, -2, -5, -3, '#d0edf0', 2);
+      line(c, 4, 2, 21, 1, '#a8dce9', 2);
+      for (const side of [-1, 1]) {
+        line(c, side * 36, 0, side * 36, -26, '#9e7358', 3);
+        shape(
+          c,
+          [
+            [side * 36, -26],
+            [side * 36 + 14, -21],
+            [side * 36, -16],
+          ],
+          '#e4a54d',
+        );
+      }
       return;
     }
     if (type === 'stone') {
@@ -640,6 +664,8 @@ function obstacle(g, x, y, type) {
       line(c, -21, 0, -18, -26, '#8d756a', 5);
       line(c, 21, 0, 18, -26, '#8d756a', 5);
       line(c, -22, -21, 22, -21, '#c59e7d', 7);
+      line(c, -23, -31, 23, -31, '#e8b765', 9);
+      for (const px of [-16, 0, 16]) line(c, px - 3, -34, px + 3, -28, '#785645', 4);
     } else {
       rounded(c, -23, -29, 46, 29, 2, '#af816b');
       line(c, -20, -26, 20, -3, '#d4ad87', 4);
@@ -870,7 +896,7 @@ function drawRunner(k, s, ctx) {
     t = s.local,
     x = 149,
     base = 270,
-    spd = [153, 161, 170][w.stage];
+    spd = [205, 275, 355][w.stage];
   const reduced = s.reduced;
   for (let i = 0; i < 15; i++) {
     const lx = i * 59 - ((reduced ? 0 : k.time * spd) % 59) - 9;
@@ -878,9 +904,9 @@ function drawRunner(k, s, ctx) {
   }
   for (const n of [w, s.course[w.i + 1]].filter(Boolean)) {
     const relative = k.time - n.start,
-      ns = [153, 161, 170][n.stage],
+      ns = [205, 275, 355][n.stage],
       launch = x + (n.centre - relative) * ns;
-    const objectX = launch + ns * 0.67;
+    const objectX = launch + (ns * raceJumpDurations[n.stage]) / 2;
     if (launch < 670 && launch > -130) {
       oval(g, launch, base + 2, ns * n.wide, 8, 'rgba(188,164,107,.28)');
       oval(g, launch, base + 2, ns * n.great, 6, 'rgba(255,220,135,.77)');
@@ -889,13 +915,18 @@ function drawRunner(k, s, ctx) {
     if (objectX > -58 && objectX < 704)
       obstacle(g, objectX, base, rocks[(n.i + n.stage) % rocks.length]);
   }
-  const age = s.pressAt === null ? -1 : t - s.pressAt;
-  const airborne = age >= 0 && age < 1.34 ? Math.sin((age / 1.34) * Math.PI) : 0;
+  // Keep an absolute animation clock: changing obstacle never cancels a landing.
+  const age = s.jump ? k.time - s.jump.at : -1;
+  const jumpDuration = s.jump?.duration || raceJumpDurations[w.stage];
+  const arc =
+    age >= 0 && age < jumpDuration ? Math.max(0, Math.sin((age / jumpDuration) * Math.PI)) : 0;
+  // A forgiving successful jump rises quickly and stays clear at both timing edges.
+  const airborne = s.jump?.quality === 'good' || s.jump?.quality === 'perfect' ? arc ** 0.3 : arc;
   const lift = airborne * 86,
     bob = reduced ? 0 : Math.abs(Math.sin(k.time * 10)) * (1 - airborne) * 1.8;
   oval(g, x, base + 2, 38 - 6 * airborne, 7 - 2 * airborne, 'rgba(65,55,65,.22)');
   g.save();
-  const impact = t - w.centre - 0.67;
+  const impact = t - w.centre - raceJumpDurations[w.stage] / 2;
   if (!reduced && s.result === 'miss' && impact >= 0 && impact < 0.34) {
     const recoil = Math.sin((impact / 0.34) * Math.PI);
     g.translate(x, base);
@@ -908,7 +939,15 @@ function drawRunner(k, s, ctx) {
   if (s.portrait) g.drawImage(s.portrait, x - 44, base - lift - bob - 136, 88, 102);
   else drawAvatarAt(g, ctx.profile, x - 2, base - lift - bob - 38, 0.8, 0, 'right');
   g.restore();
-  if (s.result === 'perfect' && age >= 0 && age < 0.7)
+  if (!reduced) {
+    for (let i = 0; i < 8 + w.stage * 4; i++) {
+      const px = 640 - ((k.time * spd * 1.35 + i * 93) % 720);
+      const py = 305 + (i % 4) * 13;
+      line(g, px, py, px + 13 + w.stage * 7, py, '#d5bc9c', 1.5);
+    }
+  }
+  plate(g, 550, 31, ['산책 속도', '빠른 질주', '전력 질주'][w.stage], pale, 134);
+  if (s.jump?.quality === 'perfect' && age >= 0 && age < 0.7)
     drawStar(g, x + 53, base - 80 - lift, 7, arrowGold);
 }
 function drawEscape(k, s, ctx) {
@@ -990,12 +1029,12 @@ function drawFlock(k, s, ctx) {
     w = s.wave,
     t = s.local,
     gateX = 443,
-    spd = [154, 164, 170][w.stage];
+    spd = [160, 205, 255][w.stage];
   const x = gateX + (t - w.centre) * spd;
   const good = s.result === 'good' || s.result === 'perfect';
   const ringY = 272,
     age = s.pressAt === null ? -1 : t - s.pressAt,
-    far = good ? fraction(age, 1.13) : 0;
+    far = good ? fraction(age, [1.0, 0.86, 0.72][w.stage]) : 0;
   signalHalo(g, gateX, ringY, spd * w.wide, 18, 'rgba(220,201,143,.48)');
   oval(g, gateX, ringY, spd * w.great, 10, 'rgba(255,227,153,.78)');
   for (let i = 0; i < s.safeInStage - (good ? 1 : 0); i++)
@@ -1031,8 +1070,16 @@ function aimInfo(s) {
   const targetX =
     startX +
     w.dir * speed * w.centre +
-    (kind === 'penguin' || kind === 'deer' ? Math.sin((t - w.centre) * 1.55) * 8 : 0);
-  return { sightX: startX + w.dir * speed * t, targetX, y: 222 - (w.i % 3) * 5, speed, kind };
+    (kind === 'penguin' || kind === 'deer'
+      ? Math.sin((t - w.centre) * (2.6 + w.stage)) * (12 + w.stage * 6)
+      : 0);
+  return {
+    sightX: startX + w.dir * speed * t,
+    targetX,
+    y: 222 - (w.i % 3) * 5,
+    speed,
+    kind,
+  };
 }
 function drawSnow(k, s) {
   const g = k.g,
@@ -1167,6 +1214,7 @@ function createStation(ctx, id) {
     cue: null,
     result: null,
     pressAt: null,
+    jump: null,
     shot: null,
     portrait: null,
     perfect: 0,
@@ -1224,6 +1272,8 @@ function createStation(ctx, id) {
     if (tapped) {
       s.taps++;
       s.pressAt = s.local;
+      if (id === 'race' && (!s.jump || k.time >= s.jump.at + s.jump.duration))
+        s.jump = { at: k.time, duration: raceJumpDurations[w.stage], quality };
       if (id === 'snowball') {
         const aim = aimInfo(s);
         s.shot = { x: aim.sightX };

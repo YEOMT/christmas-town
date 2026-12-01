@@ -1,6 +1,8 @@
 import { drawAvatar } from './avatar.js';
+import { BARE_PLAZA_URL, drawTreeOrnament } from './tree-decorations.js';
+import { treeOrnamentPoint } from './tree-layout.js';
 export { drawPortrait } from './avatar.js';
-const ART_URL = new URL('./art/winter-plaza.jpg', import.meta.url).href;
+const ART_URL = BARE_PLAZA_URL;
 const ASPECT = 1837 / 856;
 const TAU = 2 * Math.PI;
 const FONT = '"Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
@@ -509,52 +511,9 @@ function bubble(ctx, x, y, text, fontSize, viewportWidth) {
   ctx.restore();
 }
 function ornament(ctx, item, index, worldW, worldH, offsetX, offsetY, clock) {
-  let hash = 5381;
-  for (const ch of String(item.id || index)) hash = Math.imul(hash, 33) ^ ch.charCodeAt(0);
-  const rng = seeded(hash),
-    n = rng(),
-    v = 0.18 + 0.7 * Math.sqrt(n),
-    center = 0.67;
-  const x = offsetX + worldW * (center + (rng() * 2 - 1) * (0.01 + v * 0.094));
-  const y = offsetY + worldH * (0.119 + v * 0.478);
-  const r = clamp(worldH * 0.009, 2.8, 7.5),
-    color = item.color || '#e3b45c';
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.shadowBlur = 5 + Math.sin(clock + index) * 1.3;
-  ctx.shadowColor = color;
-  const type = String(item.type || '').toLowerCase();
-  if (type.includes('star') || type.includes('별')) star(ctx, 0, 0, r * 1.65, color);
-  else if (type.includes('heart') || type.includes('하트')) {
-    ctx.beginPath();
-    ctx.moveTo(0, r);
-    ctx.bezierCurveTo(-r * 2, -r * 0.4, -r, -r * 1.8, 0, -r * 0.7);
-    ctx.bezierCurveTo(r, -r * 1.8, r * 2, -r * 0.4, 0, r);
-    ctx.fillStyle = color;
-    ctx.fill();
-  } else if (type.includes('bell') || type.includes('종')) {
-    face(ctx, color, [
-      [-r, r * 0.5],
-      [-r * 0.6, -r * 0.8],
-      [0, -r * 1.2],
-      [r * 0.6, -r * 0.8],
-      [r, r * 0.5],
-    ]);
-    ellipse(ctx, 0, r * 0.7, r * 0.32, r * 0.32, '#ffe7a5');
-  } else {
-    ellipse(ctx, 0, 0, r, r, gradient(ctx, -r, -r, r, r, tint(color, 0.52), tint(color, -0.22)));
-    ellipse(ctx, -r * 0.32, -r * 0.33, r * 0.19, r * 0.19, '#fff1c3');
-    line(
-      ctx,
-      [
-        [0, -r],
-        [-r * 0.14, -r * 1.3],
-      ],
-      '#f5d498',
-      0.8,
-    );
-  }
-  ctx.restore();
+  const p = treeOrnamentPoint(item, index);
+  drawTreeOrnament(ctx, item, offsetX + p.x * worldW, offsetY + p.y * worldH,
+    clamp(worldH * 0.016, 4.5, 11), clock);
 }
 function walkable(x, y) {
   const fringe = Math.pow(Math.abs(x - 0.5) * 2, 3);
