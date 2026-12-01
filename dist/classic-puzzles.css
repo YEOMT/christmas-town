@@ -1,0 +1,396 @@
+.ctg-field.cp-book {
+  aspect-ratio: auto;
+  padding: clamp(12px, 2.9vw, 23px);
+  background:
+    radial-gradient(ellipse at 50% 28%, #5d6154 0%, transparent 65%),
+    repeating-linear-gradient(104deg, #ffffff03 0 1px, transparent 1px 6px), #303f3c;
+}
+.cp-book .ctg-open-book {
+  --binding: #475e55;
+  --binding-dark: #334b44;
+  --foil: #d6bd8a;
+  max-width: 530px;
+  padding: 13px clamp(9px, 2.4vw, 19px) 15px;
+  border: 1px solid #bead873d;
+  border-radius: 8px 11px 11px 8px;
+  background: linear-gradient(
+    95deg,
+    #262e2e 0%,
+    #34403d 4%,
+    #303b39 49%,
+    #252e2c 50%,
+    #343d37 52%,
+    #35403a
+  );
+  box-shadow:
+    0 3px 0 #938675,
+    0 5px 0 #4e4d45,
+    0 8px 17px #1827286b;
+}
+.cp-book .ctg-open-book[data-chapter='2'] {
+  --binding: #4f6181;
+  --binding-dark: #313d58;
+  --foil: #e4cb91;
+}
+.cp-book .ctg-open-book[data-chapter='3'] {
+  --binding: #826054;
+  --binding-dark: #594338;
+  --foil: #eac897;
+}
+.cp-book .ctg-open-book[data-chapter='4'] {
+  --binding: #725772;
+  --binding-dark: #49394f;
+  --foil: #edcbad;
+}
+.cp-book .ctg-book-heading {
+  margin: 0 0 6px;
+}
+.cp-book .ctg-book-stats {
+  color: #f1d39c;
+  font-weight: 700;
+}
+.cp-tabs {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+.cp-tabs span {
+  color: #a5aaa0;
+  background: #14222262;
+  padding: 3px 7px;
+  border: 1px solid #ffffff12;
+  border-radius: 3px;
+  font-size: 0.68rem;
+  line-height: 1.25;
+}
+.cp-tabs [data-page='open'] {
+  color: #493c31;
+  background: #f0d7a4;
+  border-color: #f0d7a4;
+  font-weight: 750;
+}
+.cp-tabs [data-page='done'] {
+  color: #bfdbba;
+}
+.cp-book .ctg-card-grid {
+  row-gap: clamp(5px, 1.1vw, 8px);
+  column-gap: clamp(2px, 0.48vw, 5px);
+}
+.ct-game-dialog .cp-book .ctg-story-tile {
+  min-height: 55px;
+  max-height: 90px;
+  aspect-ratio: 1.3;
+  border-radius: 7px;
+  touch-action: manipulation;
+}
+.ct-game-dialog .cp-book .ctg-story-tile[data-side='back'] {
+  border-color: var(--foil);
+  background:
+    repeating-linear-gradient(45deg, #ffffff05 0 1px, transparent 1px 5px),
+    linear-gradient(150deg, var(--binding), var(--binding-dark));
+  box-shadow:
+    inset 0 0 0 3px var(--binding-dark),
+    inset 0 0 0 4px #d9bb885c,
+    0 2px 0 #171e21;
+}
+.cp-book .ctg-story-tile[data-side='back'] svg {
+  opacity: 0.26;
+}
+.cp-card-motif {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -52%);
+  color: var(--foil);
+  font:
+    800 clamp(1.1rem, 3.8vw, 1.7rem) / 1 Georgia,
+    serif;
+}
+.cp-book .ctg-story-tile[data-side='front'] {
+  animation: cp-card-turn 0.18s ease-out;
+}
+.cp-book .ctg-story-tile[data-side='matched'] {
+  animation: cp-pair-settle 0.3s ease-out;
+}
+.cp-book .ctg-clue-text {
+  line-height: 1.23;
+  font-size: clamp(0.69rem, 2.5vw, 0.87rem);
+}
+.cp-book .ctg-clue-mark {
+  line-height: 1.2;
+}
+.cp-match-flourish {
+  position: absolute;
+  pointer-events: none;
+  right: 2px;
+  bottom: 1px;
+  z-index: 3;
+  padding: 1px 3px;
+  border-radius: 4px;
+  background: #335449;
+  color: #fcebc0;
+  font-size: 0.64rem;
+  font-weight: 800;
+  animation: cp-foil 0.84s ease-out forwards;
+}
+@keyframes cp-card-turn {
+  from {
+    transform: perspective(260px) rotateY(-36deg);
+  }
+}
+@keyframes cp-pair-settle {
+  48% {
+    transform: translateY(-2px) scale(1.03);
+  }
+}
+@keyframes cp-foil {
+  65% {
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-13px);
+    opacity: 0;
+  }
+}
+.ctg-field.cp-rhythm-field {
+  display: block;
+  aspect-ratio: 540/310;
+  overflow: hidden;
+  background: #243544;
+}
+.cp-road-heading {
+  position: absolute;
+  top: 9px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 5px;
+  color: #fff2cf;
+  text-shadow: 0 1px 3px #142334;
+  font-size: clamp(0.76rem, 2.5vw, 1rem);
+}
+.cp-road-heading span {
+  color: #fae1a4;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.cp-districts {
+  display: flex;
+  position: absolute;
+  left: 13px;
+  top: 34px;
+  gap: 4px;
+}
+.cp-lamp-stamp {
+  width: 16px;
+  height: 16px;
+  border-radius: 45% 45% 38% 38%;
+  display: grid;
+  place-items: center;
+  background: #253344;
+  border: 1px solid #7e8690;
+  color: #a7b4b7;
+  font-size: 9px;
+}
+.cp-lamp-stamp[data-light='current'] {
+  border-color: #f5d286;
+  color: #ffe4a2;
+}
+.cp-lamp-stamp[data-light='lit'] {
+  background: #f2c477;
+  color: #44372a;
+  border-color: #fff1b4;
+  box-shadow: 0 0 5px #f5c66980;
+}
+.cp-road-guide {
+  position: absolute;
+  top: 20%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #172634b0;
+  border: 1px solid #b2c0b333;
+  border-radius: 5px;
+  padding: 2px 7px;
+  color: #fff0c4;
+  font-weight: 650;
+  font-size: clamp(0.64rem, 2vw, 0.84rem);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cp-note-strip {
+  position: absolute;
+  bottom: 3px;
+  inset-inline: 0;
+  justify-content: center;
+  display: flex;
+  gap: 4px;
+}
+.cp-upcoming {
+  color: #e4e3d1;
+  background: #26343fe6;
+  border-radius: 3px;
+  padding: 1px 4px;
+  font-size: clamp(0.59rem, 1.8vw, 0.7rem);
+}
+.cp-upcoming:first-child {
+  color: #fce0a0;
+  box-shadow: inset 0 0 0 1px #bd9b60;
+}
+.cp-landmark {
+  display: none;
+}
+.cp-rhythm-field[data-district='0'] .cp-meadow,
+.cp-rhythm-field[data-district='1'] .cp-market,
+.cp-rhythm-field[data-district='2'] .cp-gate,
+.cp-rhythm-field[data-district='3'] .cp-chapel {
+  display: inline;
+}
+.ctg-controls.cp-rhythm-footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-block: 10px;
+  gap: 8px 9px;
+  align-items: center;
+}
+.cp-lane-buttons {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+.ct-game-dialog .cp-lane-key {
+  --lane: #74cbbf;
+  position: relative;
+  min-height: 46px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  color: var(--lane);
+  border: 1px solid color-mix(in srgb, var(--lane) 70%, #384454);
+  border-bottom-width: 3px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #354350, #28323d);
+  font-size: 0.82rem;
+  font-weight: 700;
+  touch-action: none;
+  user-select: none;
+}
+.cp-lane-key[data-lane='1'] {
+  --lane: #efbd74;
+}
+.cp-lane-key[data-lane='2'] {
+  --lane: #d4a6d4;
+}
+.cp-lane-key b {
+  font-size: 1.07rem;
+  line-height: 1;
+}
+.cp-lane-key kbd {
+  font:
+    600 0.66rem/1.2 system-ui,
+    sans-serif;
+  color: #cad0cb;
+  border: 1px solid #ffffff38;
+  border-radius: 3px;
+  padding: 1px 3px;
+}
+.cp-lane-key[data-ready='true'] {
+  background: linear-gradient(180deg, #4c5962, #38444c);
+  box-shadow: inset 0 0 0 1px var(--lane);
+}
+.cp-lane-key:active {
+  transform: translateY(1px);
+}
+.cp-lane-key:focus-visible {
+  outline: 2px solid #fff0be;
+  outline-offset: 2px;
+}
+.cp-hit-spark {
+  position: absolute;
+  top: 1px;
+  right: 7px;
+  pointer-events: none;
+  animation: cp-foil 0.4s ease-out forwards;
+}
+.cp-road-burst {
+  pointer-events: none;
+}
+.cp-road-burst > g {
+  animation: cp-hit 0.36s ease-out forwards;
+}
+@keyframes cp-hit {
+  from {
+    opacity: 0.9;
+    transform: scale(0.75);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+.cp-rhythm-field[data-static='true'] .cp-road-burst {
+  display: none;
+}
+.cp-road-feedback {
+  grid-column: 1/-1;
+  min-height: 1.45em;
+  color: #e7d1a2;
+  font-size: 0.83rem;
+}
+.cp-road-settings {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  grid-column: 1/-1;
+}
+.ct-game-dialog .cp-road-settings button {
+  font-size: 0.72rem;
+  padding: 5px 8px;
+}
+.cp-road-source {
+  justify-self: end;
+  font-size: 0.75rem;
+}
+@media (max-width: 500px) {
+  .ct-game-dialog .cp-book .ctg-story-tile {
+    padding: 4px 2px;
+    min-height: 60px;
+  }
+  .cp-book .ctg-tile-name {
+    font-size: 0.67rem;
+    line-height: 1.14;
+  }
+  .cp-book .ctg-clue-mark {
+    font-size: 0.56rem;
+  }
+  .cp-book .ctg-clue-text {
+    font-size: 0.66rem;
+  }
+  .cp-road-heading {
+    left: 8px;
+    right: 8px;
+    top: 5px;
+  }
+  .cp-districts {
+    left: 8px;
+    top: 26px;
+  }
+  .cp-road-guide {
+    top: 20%;
+  }
+  .cp-lane-buttons {
+    gap: 5px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cp-book *,
+  .cp-rhythm-field *,
+  .cp-rhythm-footer * {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}

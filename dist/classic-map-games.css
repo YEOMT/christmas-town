@@ -1,0 +1,132 @@
+.ctg-map-chapter {
+  margin: 0;
+  padding: 9px 16px 0;
+  font-size: 0.73rem;
+  font-weight: 800;
+  letter-spacing: 0.045em;
+  color: #d4b68d;
+  background: #292d40;
+}
+.ctg-map-chapter[data-chapter='1'] {
+  color: #abd8cb;
+}
+.ctg-map-chapter[data-chapter='2'] {
+  color: #c9b8ed;
+}
+.ctg-map-chapter[data-chapter='3'] {
+  color: #ffe2a5;
+}
+.ctg-map-scorebar {
+  display: flex;
+  align-items: baseline;
+  gap: 15px;
+  padding: 5px 16px 10px;
+  background: #292d40;
+  color: #eadcca;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.78rem;
+}
+.ctg-map-scorebar strong {
+  font-size: 1.28rem;
+  color: #ffe0a0;
+  letter-spacing: -0.04em;
+}
+.ctg-map-scorebar span:last-child {
+  margin-left: auto;
+  color: #bcd8c7;
+}
+.ctg-map-legend {
+  padding: 0 16px 12px;
+  margin: 0;
+  color: #c9ccd5;
+  font-size: 0.72rem;
+  text-align: center;
+  line-height: 1.55;
+}
+.ctg-classic-map {
+  border-top: 1px solid #bbaa7d55;
+  border-bottom: 1px solid #bbaa7d55;
+}
+.ctg-classic-map .ctg-map-guide {
+  background: #273747e8;
+  color: #fff0d2;
+  border: 1px solid #e3c99d40;
+  border-radius: 9px;
+  padding: 7px 9px;
+  max-width: calc(100% - 105px);
+  box-shadow: 0 3px 14px #1a213340;
+  line-height: 1.45;
+}
+.ctg-classic-map .ctg-map-guide[data-warning='true'] {
+  background: #753f40ef;
+  color: #fff1dc;
+}
+.ctg-map-burst {
+  animation: ctg-map-pop 0.8s ease-out both;
+  pointer-events: none;
+}
+.ct-game-dialog .ctg-dash {
+  background: #487b77;
+  border: 1px solid #9bc4ad;
+  color: #fff5d9;
+  min-width: 111px;
+  font-size: 0.8rem;
+}
+.ct-game-dialog .ctg-dash:disabled {
+  opacity: 0.65;
+  background: #3e4c58;
+  color: #d4d6dc;
+}
+.ctg-classic-map ~ .ctg-controls {
+  flex-wrap: wrap;
+  gap: 7px;
+}
+@keyframes ctg-map-pop {
+  0% {
+    filter: brightness(1.6);
+  }
+  100% {
+    filter: brightness(1);
+  }
+}
+@media (max-width: 540px) {
+  .ctg-classic-map {
+    aspect-ratio: 1.35;
+    min-height: 250px;
+  }
+  .ctg-map-scorebar {
+    padding-inline: 12px;
+  }
+  .ctg-map-chapter {
+    padding-inline: 12px;
+  }
+  .ctg-classic-map .ctg-map-guide {
+    font-size: 0.72rem;
+    max-width: calc(100% - 89px);
+  }
+  .ctg-classic-map ~ .ctg-controls {
+    padding: 9px;
+    gap: 6px;
+  }
+  .ctg-classic-map ~ .ctg-controls .ctg-action {
+    padding: 9px;
+    min-width: 90px;
+    font-size: 0.75rem;
+  }
+  .ctg-classic-map ~ .ctg-controls .ctg-pad {
+    gap: 3px;
+  }
+  .ctg-classic-map ~ .ctg-controls .ctg-pad-key {
+    width: 36px;
+    height: 44px;
+  }
+  .ctg-map-legend {
+    font-size: 0.68rem;
+    padding-inline: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ctg-map-burst {
+    animation: none;
+  }
+}

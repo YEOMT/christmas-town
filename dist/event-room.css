@@ -1,0 +1,261 @@
+.event-entry,
+.event-projector {
+  box-sizing: border-box;
+  color: #f8f1df;
+  border: 1px solid #666b6c;
+  background: #202b32;
+  box-shadow: 0 24px 110px #040910bf;
+  padding: 0;
+  margin: auto;
+}
+.event-entry {
+  width: min(435px, calc(100vw - 24px));
+  max-height: 92dvh;
+  overflow: auto;
+  border-radius: 18px;
+}
+.event-entry::backdrop,
+.event-projector::backdrop {
+  background: #0c1522ba;
+}
+.event-entry-art {
+  height: clamp(94px, 22dvh, 175px);
+  background:
+    linear-gradient(0deg, #202b32, transparent 45%),
+    url('art/winter-plaza.jpg') center 50% / cover;
+}
+.event-entry-body {
+  padding: 3px clamp(16px, 5vw, 27px) 23px;
+}
+.event-kicker {
+  font-size: 0.69rem;
+  font-weight: 720;
+  letter-spacing: 0.13em;
+  color: #e7cd97;
+}
+.event-entry h1 {
+  font-size: clamp(1.27rem, 5.7vw, 1.63rem);
+  margin: 7px 0 8px;
+  color: #fff4db;
+  letter-spacing: -0.045em;
+}
+.event-entry p {
+  margin: 0 0 16px;
+  color: #cbd6d4;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+.event-entry-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+.event-entry-choices[hidden],
+.town-connection-note[hidden],
+.intro-actions [hidden] {
+  display: none !important;
+}
+.event-entry button.event-solo {
+  width: 100%;
+  margin-top: 17px;
+  min-height: 48px;
+}
+.event-entry p.event-preview-note {
+  margin: 9px 0 0;
+  font-size: 0.79rem;
+  color: #c6d0ca;
+}
+.town-connection-note {
+  padding: 12px 15px;
+  margin: -6px 0 19px;
+  color: #f0dfbd;
+  background: #29343e;
+  border: 1px solid #686451;
+  border-radius: 10px;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+.event-entry button,
+.event-projector button {
+  border: 1px solid #78837a;
+  border-radius: 8px;
+  min-height: 44px;
+  padding: 8px 9px;
+  background: #34443f;
+  color: #f4ecd8;
+  font: inherit;
+  font-size: 0.87rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.event-entry-choices small {
+  color: #ddc897;
+  font-size: 0.72rem;
+}
+.event-entry-choices [aria-pressed='true'] {
+  border-color: #edce90;
+  box-shadow: inset 0 -2px #d4b77e;
+}
+.event-entry-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 17px;
+}
+.event-entry-form[hidden] {
+  display: none;
+}
+.event-entry-form label {
+  font-size: 0.87rem;
+  color: #eaddc3;
+  font-weight: 650;
+}
+.event-entry-form input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 11px;
+  border: 1px solid #69736e;
+  border-radius: 7px;
+  background: #18232a;
+  color: #faf0d9;
+  font: inherit;
+  font-size: 16px;
+}
+.event-entry button.event-submit {
+  background: #e5c58b;
+  color: #372d21;
+  border-color: #d2b378;
+}
+.event-error {
+  font-size: 0.79rem;
+  line-height: 1.4;
+  color: #ffd19d;
+}
+.event-error:empty {
+  display: none;
+}
+.event-qr-card {
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  margin: 0 0 16px;
+  padding: 15px 13px;
+  border: 1px solid #586259;
+  border-radius: 13px;
+  background: linear-gradient(125deg, #293734, #202b32);
+}
+.event-qr-heading {
+  display: grid;
+  gap: 5px;
+  text-align: center;
+}
+.event-qr-heading strong {
+  font-size: 1.1rem;
+  color: #ffefca;
+  overflow-wrap: anywhere;
+}
+.event-qr-image {
+  box-sizing: content-box;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  border-radius: 6px;
+  background: #fff;
+  color: #17222d;
+  font-size: 12px;
+}
+.event-qr-image:empty {
+  display: none;
+}
+.event-qr-image canvas,
+.event-qr-image img {
+  display: block;
+  max-width: 100%;
+  width: min(180px, 62vw);
+  height: auto;
+  image-rendering: pixelated;
+}
+.event-qr-large .event-qr-image canvas,
+.event-qr-large .event-qr-image img {
+  width: min(265px, 58vw);
+}
+.event-code,
+.event-qr-note {
+  margin: 0;
+  text-align: center;
+}
+.event-code {
+  font-size: 0.85rem;
+  color: #d0d9d5;
+}
+.event-code b {
+  color: #ffe9b5;
+  font:
+    700 0.98rem/1.4 ui-monospace,
+    monospace;
+  letter-spacing: 0.07em;
+}
+.event-qr-note {
+  color: #d0d9d5;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  word-break: keep-all;
+}
+.event-invite-field {
+  display: block;
+  width: 100%;
+  font-size: 0.76rem;
+  color: #c8d1ce;
+}
+.event-invite-field input {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 4px;
+  font-size: 0.85rem;
+}
+.event-qr-card .event-addresses[hidden] {
+  display: none;
+}
+.event-projector {
+  width: min(94vw, 890px);
+  max-height: 97dvh;
+  overflow: auto;
+  border-radius: 16px;
+}
+.event-projector-body {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: clamp(12px, 3vw, 25px);
+}
+.event-projector h2 {
+  margin: 0;
+  font-size: clamp(1.15rem, 3vw, 2rem);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.event-projector p {
+  margin: 0;
+  color: #f4dcaf;
+  font-size: clamp(0.9rem, 2.7vw, 1.35rem);
+}
+.event-projector .event-qr-image {
+  padding: clamp(17px, 3vw, 35px);
+}
+.event-projector .event-qr-image canvas,
+.event-projector .event-qr-image img {
+  width: min(67dvh, 72vw, 620px);
+}
+.event-projector-body button {
+  min-width: 120px;
+}
+.instrument-key small {
+  display: block;
+  font-size: 0.73rem;
+  line-height: 1.4;
+  color: #d5cbb7;
+  font-weight: 500;
+}

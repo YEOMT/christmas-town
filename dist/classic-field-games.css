@@ -1,0 +1,191 @@
+.ctg-field.cf-field {
+  display: block;
+  aspect-ratio: auto;
+  min-height: 0;
+  overflow: hidden;
+  background: #303e42;
+}
+.cf-mapbook {
+  width: min(100%, 562px);
+  position: relative;
+  margin: 0 auto;
+  overflow: hidden;
+  background: #d1b797;
+  box-shadow: 0 0 22px #131f284a;
+}
+.cf-map-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 31px;
+  padding: 5px 12px;
+  background: #394c4a;
+  color: #fff0d5;
+}
+.cf-place {
+  font-size: clamp(0.8rem, 3.7vw, 1rem);
+}
+.cf-points {
+  margin-left: auto;
+  flex: none;
+  color: #f3d78f;
+  font-size: 0.85rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.ct-game-dialog .cf-zoom {
+  min-height: 32px;
+  padding: 2px 8px;
+  border: 1px solid #829187;
+  border-radius: 6px;
+  background: #4b605a;
+  color: #f9ecd5;
+  font-size: 0.73rem;
+  font-weight: 650;
+}
+.cf-objective {
+  margin: 0;
+  padding: 5px 12px;
+  background: #e8d7b6;
+  color: #594c47;
+  font-size: clamp(0.77rem, 3.5vw, 0.92rem);
+  font-weight: 675;
+  line-height: 1.35;
+  word-break: keep-all;
+}
+.cf-canvas {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 376 / 303;
+  display: block;
+  touch-action: none;
+  cursor: crosshair;
+}
+.cf-canvas:focus-visible {
+  outline: 3px solid #fff0b5;
+  outline-offset: -3px;
+}
+.ctg-controls.cf-footer {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+.cf-control-row,
+.cf-pad {
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+}
+.cf-control-row {
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+}
+.ct-game-dialog .cf-direction,
+.ct-game-dialog .cf-action,
+.ct-game-dialog .cf-mark,
+.ct-game-dialog .cf-next {
+  color: #f5ebda;
+  border: 1px solid #66766c;
+  border-bottom: 3px solid #536357;
+  background: #414f4c;
+  border-radius: 9px;
+  min-height: 44px;
+  padding: 6px 11px;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  touch-action: manipulation;
+}
+.ct-game-dialog .cf-direction {
+  width: clamp(39px, 10.6vw, 50px);
+  padding: 4px;
+  font:
+    700 1.15rem system-ui,
+    sans-serif;
+  user-select: none;
+  touch-action: none;
+}
+.ct-game-dialog .cf-action,
+.ct-game-dialog .cf-next {
+  min-width: 83px;
+  color: #403a36;
+  background: #e8cb94;
+  border-color: #baa172;
+}
+.cf-footer button:active,
+.cf-next:active {
+  filter: brightness(1.15);
+}
+.cf-guide {
+  color: #d5dfd9;
+  font-size: 0.8rem;
+}
+.cf-guide summary {
+  padding: 6px 3px;
+  cursor: pointer;
+  font-weight: 650;
+}
+.cf-help {
+  margin: 2px 0 8px;
+  color: #aebdbb;
+  line-height: 1.5;
+}
+.cf-landmarks {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.ct-game-dialog .cf-mark {
+  min-height: 39px;
+  padding: 5px 8px;
+  font-size: 0.78rem;
+}
+.cf-intermission {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: #28373182;
+}
+.cf-arrival {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  max-width: 320px;
+  padding: 16px 18px;
+  border: 1px solid #cfb68b;
+  border-radius: 12px;
+  color: #423c36;
+  background: #f1e3c9;
+  box-shadow: 0 10px 26px #28352d55;
+}
+.cf-arrival strong {
+  font-size: 1.06rem;
+}
+.cf-arrival small,
+.cf-arrival span {
+  font-weight: 700;
+  color: #776345;
+}
+.cf-arrival p {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+@media (max-width: 360px) {
+  .cf-control-row,
+  .cf-pad {
+    gap: 3px;
+  }
+  .ct-game-dialog .cf-direction {
+    width: 37px;
+  }
+  .cf-map-heading,
+  .cf-objective {
+    padding-inline: 9px;
+  }
+}

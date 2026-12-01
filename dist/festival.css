@@ -1,0 +1,547 @@
+.world-tools [hidden],
+.rank-panels [hidden] {
+  display: none !important;
+}
+.world-tools .area-door {
+  background: #413a2e;
+  color: #f5da9f;
+  margin-left: auto;
+  border: 1px solid #65563a;
+}
+.world-tools .help-action {
+  margin-left: 2px;
+}
+.world-tools .area-door .lucide,
+#greet .lucide {
+  color: #efd28d;
+}
+#seats .lucide {
+  color: #abd5b9;
+}
+#instruments .lucide {
+  color: #caafe3;
+}
+.festival-ranks {
+  margin: 24px 0 0;
+  scroll-margin-top: 20px;
+}
+.rank-all {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #d2c4a8;
+  font-size: 13px;
+  font-weight: 650;
+  padding: 6px 4px;
+}
+.rank-all .lucide {
+  width: 15px;
+  height: 15px;
+}
+.rank-panels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.score-panel {
+  padding: 15px 18px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: #1b2231;
+}
+.final-panel {
+  border-color: #534939;
+  background: linear-gradient(115deg, #322e2c, #202633 85%);
+}
+.score-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 29px;
+  margin-bottom: 8px;
+}
+.score-head h3 {
+  font-size: 16px;
+  letter-spacing: -0.04em;
+}
+.score-symbol .lucide {
+  width: 19px;
+  height: 19px;
+  color: #b8b2e7;
+}
+.final-panel .score-symbol .lucide {
+  color: var(--gold);
+}
+.award-state,
+.rank-select {
+  margin-left: auto;
+  border: 1px solid #4b4c58;
+  border-radius: 7px;
+  color: #c0c6d6;
+  font-size: 12px;
+  background: #262d3c;
+}
+.award-state {
+  padding: 3px 9px;
+  color: #dcc391;
+  background: #433b2f;
+  border-color: #574b39;
+}
+.rank-select {
+  padding: 5px 7px;
+  max-width: 53%;
+  font-family: inherit;
+}
+.rank-wait {
+  font-size: 13px;
+  padding: 12px 0 5px;
+  color: #bac2d0;
+  border-top: 1px solid #ffffff12;
+}
+.score-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.score-lines li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 0;
+  font-size: 14px;
+  border-top: 1px solid #ffffff13;
+}
+.score-lines li > strong {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.score-lines .rank-digit {
+  min-width: 29px;
+  display: inline-flex;
+  justify-content: center;
+  border-radius: 6px;
+  background: #353b48;
+  color: #cbd2e2;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 4px;
+}
+.score-lines .rank-digit.gold-place {
+  color: #f5d692;
+  background: #484032;
+}
+.score-lines .score-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.score-lines .own-row .score-name {
+  color: #f2d294;
+}
+.score-lines .score-time {
+  font-size: 12px;
+  color: #b2bacc;
+  margin-left: 4px;
+}
+.emotion-grid,
+.instrument-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+.emotion-option,
+.instrument-key {
+  min-height: 75px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 11px;
+  border: 1px solid #485169;
+  background: #293244;
+  color: #e7e8ec;
+  font-size: 14px;
+  font-weight: 650;
+}
+.emotion-option .lucide,
+.instrument-key .lucide {
+  width: 23px;
+  height: 23px;
+  color: var(--gold);
+}
+.emotion-option:nth-child(2) .lucide {
+  color: #a7dcbf;
+}
+.emotion-option:nth-child(3) .lucide {
+  color: #f1a8ae;
+}
+.emotion-option:nth-child(4) .lucide {
+  color: #a5c9f1;
+}
+.emotion-option:nth-child(5) .lucide {
+  color: #c9a9e5;
+}
+.instrument-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.instrument-key:active {
+  background: #5b4934;
+}
+.seat-map {
+  padding: 12px;
+  border-radius: 12px;
+  background: #141c29;
+}
+.seat-front {
+  width: 55%;
+  margin: 0 auto 18px;
+  border: 1px solid #695e49;
+  border-radius: 40% 40% 7px 7px;
+  background: #393329;
+  text-align: center;
+  padding: 5px;
+  color: #e6cb97;
+  font-size: 13px;
+  font-weight: 650;
+}
+.seat-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr) 12px repeat(3, 1fr);
+  gap: 5px;
+  margin: 6px 0;
+}
+.seat-row button {
+  min-height: 40px;
+  border: 1px solid #52604f;
+  border-bottom: 3px solid #64765d;
+  border-radius: 8px;
+  background: #344335;
+  color: #d9edcf;
+  font-weight: 750;
+  font-size: 14px;
+}
+.seat-row button:nth-child(4) {
+  grid-column: 5;
+}
+.seat-row button:disabled {
+  opacity: 0.7;
+  color: #c0c4cd;
+  background: #373c47;
+  border-color: #4e5662;
+}
+.seat-row button.own-seat {
+  background: #5c4a2f;
+  color: #ffe3a1;
+  border-color: #d6b065;
+  opacity: 1;
+}
+.seat-legend {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  margin-top: 12px;
+  font-size: 12px;
+  color: #bfc6d4;
+}
+.seat-legend span:before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  margin-right: 4px;
+  background: #718766;
+}
+.seat-legend span:nth-child(2):before {
+  background: #676e7c;
+}
+.seat-legend span:nth-child(3):before {
+  background: #d8b270;
+}
+.seat-status {
+  color: #d6dded;
+  font-size: 14px;
+  margin: 0 0 12px;
+}
+.host-award {
+  margin-top: 18px;
+  padding-top: 13px;
+  border-top: 1px solid #3b4356;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+.host-award p {
+  color: #b6bdd0;
+  font-size: 13px;
+}
+.host-award .btn {
+  flex: none;
+}
+.stage.is-sanctuary {
+  background-color: #342a2a;
+  aspect-ratio: 1.9;
+}
+@media (max-width: 1080px) {
+  .world-tools {
+    padding-inline: 7px;
+  }
+  .world-tools .tool-line {
+    margin-inline: 2px;
+  }
+  .world-tools button {
+    gap: 4px;
+    padding-inline: 6px;
+  }
+  .world-tools .help-action {
+    display: none;
+  }
+}
+@media (max-width: 780px) {
+  .world-tools {
+    height: auto;
+    min-height: 54px;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
+    padding: 3px;
+  }
+  .world-tools button {
+    min-height: 45px;
+    flex-direction: column;
+    gap: 3px;
+    white-space: nowrap;
+    font-size: 11px;
+    padding: 3px 0;
+    line-height: 1.2;
+  }
+  .world-tools .area-door {
+    margin: 0;
+  }
+  .world-tools .tool-line,
+  .world-tools .help-action {
+    display: none;
+  }
+  .rank-select {
+    font-size: 11px;
+  }
+  .score-panel {
+    padding: 12px;
+  }
+  .score-head h3 {
+    font-size: 15px;
+  }
+  .score-head {
+    gap: 5px;
+  }
+}
+@media (max-width: 610px) {
+  .rank-panels {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .festival-ranks {
+    margin-top: 20px;
+  }
+  .stage.is-sanctuary {
+    aspect-ratio: 0.99;
+    min-height: 320px;
+  }
+  .rank-select {
+    font-size: 13px;
+  }
+  .seat-row button {
+    min-height: 44px;
+  }
+  .stage.is-sanctuary .map-tip {
+    max-width: 68%;
+  }
+  .chat-card:focus-within {
+    scroll-margin-bottom: 75px;
+  }
+  .world-card.enlarged .stage.is-sanctuary {
+    aspect-ratio: auto;
+    min-height: 0;
+  }
+}
+.game-entry {
+  position: relative;
+  scroll-snap-align: start;
+  min-width: 0;
+}
+.game-entry > .game-tile {
+  width: 100%;
+  height: 100%;
+}
+.game-entry:not(:first-child) .genre {
+  background: #1b1c29cf;
+  color: #fff5df;
+  border-color: #ffffff25;
+}
+.game-rank-link {
+  position: absolute;
+  right: 2px;
+  top: 1px;
+  width: 43px;
+  height: 43px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+}
+.game-rank-link .lucide {
+  width: 25px;
+  height: 25px;
+  padding: 5px;
+  color: #f5dda2;
+  background: #232535dd;
+  border: 1px solid #ffffff26;
+  border-radius: 7px;
+}
+.challenge-caption {
+  color: #b4b9c5;
+  font-size: 13px;
+  margin: 0 0 16px;
+  line-height: 1.7;
+}
+.town-passport {
+  margin: 26px 0;
+  padding: 24px;
+  border: 1px solid #ffffff16;
+  border-radius: 18px;
+  background: linear-gradient(130deg, #202631, #18212b);
+}
+.passport-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.passport-heading small {
+  color: #d4b480;
+  letter-spacing: 2px;
+  font-size: 9px;
+}
+.passport-heading h2 {
+  font-size: 19px;
+  margin: 6px 0 0;
+}
+.passport-heading p,
+.passport-note {
+  font-size: 12px;
+  color: #aeb9c8;
+  line-height: 1.6;
+}
+.passport-stamps {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+.passport-stamp {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 4px;
+  border: 1px dashed #ffffff21;
+  border-radius: 12px;
+  background: #161d2680;
+  color: #c2c8d2;
+  min-width: 0;
+  cursor: pointer;
+  transition:
+    transform 0.18s,
+    background 0.18s;
+}
+.passport-stamp:hover {
+  transform: translateY(-3px);
+  background: #303b49;
+}
+.passport-stamp:focus-visible {
+  outline: 2px solid #edca85;
+  outline-offset: 3px;
+}
+.stamp-art {
+  display: block;
+  width: 58px;
+  height: 58px;
+  border: 2px solid #ffffff1a;
+  border-radius: 50%;
+  padding: 4px;
+  opacity: 0.56;
+}
+.stamp-art img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.passport-stamp b {
+  font-size: 11px;
+  font-weight: 650;
+  text-align: center;
+  line-height: 1.4;
+}
+.passport-stamp > span:last-child {
+  font-size: 10px;
+  color: #99a5b4;
+}
+.passport-stamp.gold {
+  border-color: #bda164;
+  background: #9e7d2b15;
+}
+.passport-stamp.gold .stamp-art {
+  border-color: #e2bc67;
+}
+.passport-stamp.silver .stamp-art {
+  border-color: #b5ccdb;
+}
+.passport-stamp.bronze .stamp-art {
+  border-color: #c38b65;
+}
+.passport-stamp:is(.gold, .silver, .bronze, .started) .stamp-art {
+  opacity: 1;
+}
+.passport-note {
+  margin: 16px 0 0;
+  text-align: center;
+  font-size: 10px;
+}
+@media (max-width: 900px) {
+  .passport-stamps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 520px) {
+  .town-passport {
+    padding: 18px 12px;
+  }
+  .passport-heading {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .passport-heading p {
+    margin: 4px 0;
+  }
+  .passport-stamps {
+    gap: 6px;
+  }
+  .passport-stamp b {
+    font-size: 10px;
+  }
+  .passport-stamp > span:last-child {
+    font-size: 9px;
+  }
+  .stamp-art {
+    width: 48px;
+    height: 48px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .passport-stamp {
+    transition: none;
+  }
+}
