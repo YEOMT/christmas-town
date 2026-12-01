@@ -1,0 +1,274 @@
+// Run against a LOCAL Realtime Database emulator only. Never contacts a live project.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+const host = process.env.FIREBASE_DATABASE_EMULATOR_HOST || '127.0.0.1:9017';
+if (!/^(127\.0\.0\.1|localhost):\d+$/.test(host)) throw Error('Use a loopback emulator address.');
+const namespace = 'demo-christmas-town-rules';
+const root = `http://${host}`;
+const rules = await readFile(new URL('../database.rules.json', import.meta.url), 'utf8');
+const b64 = (x) => Buffer.from(JSON.stringify(x)).toString('base64url');
+const token = (uid) =>
+  `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ iss: `https://securetoken.google.com/${namespace}`, aud: namespace, auth_time: Math.floor(Date.now() / 1000), iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 3600, sub: uid, user_id: uid, firebase: { sign_in_provider: 'anonymous', identities: {} } })}.`;
+async function request(path, { uid = null, method = 'GET', body, admin = false } = {}) {
+  const url = new URL(`${root}/${path}.json`);
+  url.searchParams.set('ns', namespace);
+  if (uid) url.searchParams.set('auth', token(uid));
+  const response = await fetch(url, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(admin ? { Authorization: 'Bearer owner' } : {}),
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+  const text = await response.text();
+  return { status: response.status, text, json: () => JSON.parse(text) };
+}
+const adminReset = await request('', { method: 'PUT', body: null, admin: true });
+assert.equal(adminReset.status, 200, adminReset.text);
+const install = await request('.settings/rules', {
+  method: 'PUT',
+  body: JSON.parse(rules),
+  admin: true,
+});
+assert.equal(install.status, 200, install.text);
+let passed = 0;
+async function allow(label, path, options = {}) {
+  const r = await request(path, options);
+  assert.equal(r.status, 200, `${label}: ${r.text}`);
+  passed++;
+  return r;
+}
+async function deny(label, path, options = {}) {
+  const r = await request(path, options);
+  assert.ok([400, 401, 403].includes(r.status), `${label}: unexpectedly ${r.status} ${r.text}`);
+  passed++;
+}
+const room = 'towns/CT-ABCD-2345';
+const alice = 'host-alice',
+  bob = 'guest-bob',
+  eve = 'outsider-eve',
+  now = Date.now();
+const meta = { creatorId: alice, name: '성탄 마을 규칙 검사', createdAt: now };
+const player = (uid) => ({
+  id: uid,
+  name: '마을 친구',
+  joinedAt: now,
+  x: 0.5,
+  y: 0.8,
+  area: 'plaza',
+  direction: 'front',
+  color: '#B95756',
+  species: 'rabbit',
+});
+await deny('anonymous cannot read metadata', `${room}/meta`);
+await deny('cannot join a nonexistent room', `${room}/members/${bob}`, {
+  uid: bob,
+  method: 'PUT',
+  body: true,
+});
+await deny('cannot claim another owner', `${room}/meta`, { uid: bob, method: 'PUT', body: meta });
+await allow('host creates room', `${room}/meta`, { uid: alice, method: 'PUT', body: meta });
+await allow('host safely retries identical create', `${room}/meta`, {
+  uid: alice,
+  method: 'PUT',
+  body: meta,
+});
+await deny('creator metadata immutable', `${room}/meta`, {
+  uid: alice,
+  method: 'PATCH',
+  body: { name: 'changed' },
+});
+await deny('metadata cannot be deleted', `${room}/meta`, { uid: alice, method: 'DELETE' });
+await allow('authenticated invitation lookup', `${room}/meta`, { uid: bob });
+await deny('cannot enumerate all rooms', 'towns', { uid: bob });
+await deny('cannot read member data before join', `${room}/players`, { uid: bob });
+for (const uid of [alice, bob])
+  await allow('join self', `${room}/members/${uid}`, { uid, method: 'PUT', body: true });
+await deny('cannot join for somebody else', `${room}/members/${eve}`, {
+  uid: bob,
+  method: 'PUT',
+  body: true,
+});
+await allow('write own player', `${room}/players/${bob}`, {
+  uid: bob,
+  method: 'PUT',
+  body: player(bob),
+});
+await allow('read fellow players', `${room}/players`, { uid: alice });
+await deny('cannot write another player', `${room}/players/${bob}/x`, {
+  uid: alice,
+  method: 'PUT',
+  body: 0.4,
+});
+await deny('cannot write invalid coordinates', `${room}/players/${bob}/x`, {
+  uid: bob,
+  method: 'PUT',
+  body: 7,
+});
+await deny('cannot add hidden player fields', `${room}/players/${bob}/admin`, {
+  uid: bob,
+  method: 'PUT',
+  body: true,
+});
+await deny('cannot enter church without a slot', `${room}/players/${bob}`, {
+  uid: bob,
+  method: 'PATCH',
+  body: { area: 'church', churchSlot: 0 },
+});
+await allow('reserve capacity slot', `${room}/churchSlots/0`, {
+  uid: bob,
+  method: 'PUT',
+  body: bob,
+});
+await deny('capacity slot cannot be stolen', `${room}/churchSlots/0`, {
+  uid: alice,
+  method: 'PUT',
+  body: alice,
+});
+await deny('capacity limited to slots 0..29', `${room}/churchSlots/30`, {
+  uid: alice,
+  method: 'PUT',
+  body: alice,
+});
+await allow('enter with owned slot', `${room}/players/${bob}`, {
+  uid: bob,
+  method: 'PATCH',
+  body: { area: 'church', churchSlot: 0 },
+});
+await allow('claim a seat', `${room}/seats/2`, { uid: bob, method: 'PUT', body: bob });
+await allow('sit in claimed seat', `${room}/players/${bob}/seat`, {
+  uid: bob,
+  method: 'PUT',
+  body: 2,
+});
+await deny('seat cannot be stolen', `${room}/seats/2`, { uid: alice, method: 'PUT', body: alice });
+await deny('seat cannot be released by others', `${room}/seats/2`, {
+  uid: alice,
+  method: 'DELETE',
+});
+await deny('invalid seat rejected', `${room}/seats/99`, { uid: bob, method: 'PUT', body: bob });
+await allow('stand', `${room}/players/${bob}/seat`, { uid: bob, method: 'DELETE' });
+await allow('release own seat', `${room}/seats/2`, { uid: bob, method: 'DELETE' });
+await allow('presence connect', `${room}/presence/${bob}/connection1`, {
+  uid: bob,
+  method: 'PUT',
+  body: true,
+});
+await deny('presence cannot impersonate', `${room}/presence/${alice}/connection1`, {
+  uid: bob,
+  method: 'PUT',
+  body: true,
+});
+await allow('presence disconnect', `${room}/presence/${bob}/connection1`, {
+  uid: bob,
+  method: 'DELETE',
+});
+const chat = {
+  id: 'message1',
+  playerId: bob,
+  name: '마을 친구',
+  text: '성탄을 축하해요!',
+  time: now,
+};
+await allow('append chat', `${room}/chat/message1`, { uid: bob, method: 'PUT', body: chat });
+await deny('chat sender immutable', `${room}/chat/message1/text`, {
+  uid: bob,
+  method: 'PUT',
+  body: 'replacement',
+});
+await deny('chat cannot impersonate', `${room}/chat/message2`, {
+  uid: alice,
+  method: 'PUT',
+  body: { ...chat, id: 'message2' },
+});
+await deny('chat text bounded', `${room}/chat/message3`, {
+  uid: bob,
+  method: 'PUT',
+  body: { ...chat, id: 'message3', text: 'x'.repeat(181) },
+});
+const round = {
+  id: 'round1',
+  gameId: 'bells',
+  startedAt: now,
+  members: [alice, bob],
+  memberIds: { [alice]: true, [bob]: true },
+};
+await deny('guests cannot start a round', `${room}/control`, {
+  uid: bob,
+  method: 'PUT',
+  body: { round },
+});
+await allow('host starts round', `${room}/control`, { uid: alice, method: 'PUT', body: { round } });
+await allow('member finishes own result', `${room}/finished/round1/${bob}`, {
+  uid: bob,
+  method: 'PUT',
+  body: true,
+});
+await deny('cannot finish for another user', `${room}/finished/round1/${alice}`, {
+  uid: bob,
+  method: 'PUT',
+  body: true,
+});
+await allow('late participant joins', `${room}/members/${eve}`, {
+  uid: eve,
+  method: 'PUT',
+  body: true,
+});
+await deny('late participant cannot finish existing round', `${room}/finished/round1/${eve}`, {
+  uid: eve,
+  method: 'PUT',
+  body: true,
+});
+await deny('wrong round result rejected', `${room}/finished/other-round/${bob}`, {
+  uid: bob,
+  method: 'PUT',
+  body: true,
+});
+const score = {
+  id: bob,
+  name: '마을 친구',
+  color: '#B95756',
+  rounds: 1,
+  total: 100,
+  games: {
+    bells: {
+      score: 100,
+      rawScore: 11400,
+      seconds: 27.2,
+      roundId: 'round1',
+      at: now,
+      rulesVersion: 2,
+    },
+  },
+  completed: { round1: true },
+};
+await allow('own bounded record saved', `${room}/records/${bob}`, {
+  uid: bob,
+  method: 'PUT',
+  body: score,
+});
+await deny('another record cannot be changed', `${room}/records/${bob}/total`, {
+  uid: alice,
+  method: 'PUT',
+  body: 3,
+});
+await deny('invalid mastery rejected', `${room}/records/${bob}/games/bells/score`, {
+  uid: bob,
+  method: 'PUT',
+  body: 500,
+});
+await deny('unknown game rejected', `${room}/records/${bob}/games/unknown`, {
+  uid: bob,
+  method: 'PUT',
+  body: score.games.bells,
+});
+await deny('whole-room overwrite denied', room, { uid: alice, method: 'PUT', body: { meta } });
+await deny('cross-room read denied', 'towns/CT-WXYZ-6789/players', { uid: bob });
+await allow('host ends round', `${room}/control/round`, { uid: alice, method: 'DELETE' });
+await deny('finished round cannot accept new result', `${room}/finished/round1/${alice}`, {
+  uid: alice,
+  method: 'PUT',
+  body: true,
+});
+console.log(`Firebase emulator: ${passed} permission and schema assertions passed.`);
