@@ -1,0 +1,123 @@
+.ctg-field.party-game-field {
+  display: block;
+  width: 100%;
+  aspect-ratio: auto;
+  height: auto;
+  min-height: 0;
+  background: #283641;
+}
+.party-game-frame {
+  width: 100%;
+  position: relative;
+  margin: 0;
+  isolation: isolate;
+}
+.party-game-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 40/21;
+  touch-action: none;
+  user-select: none;
+  outline-offset: -3px;
+}
+.party-game-canvas:focus-visible {
+  outline: 3px solid #ffe0a0;
+}
+.party-game-badge {
+  position: absolute;
+  left: 12px;
+  top: 11px;
+  color: #fff1cd;
+  background: #263848e8;
+  border: 1px solid #ccb68b;
+  border-radius: 14px;
+  padding: 6px 10px;
+  line-height: 1;
+  font-size: clamp(0.8rem, 1.7vw, 1rem);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  box-shadow: 0 2px 8px #151e3236;
+}
+.party-game-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.party-game-controls button {
+  font-family: inherit;
+  font-weight: 750;
+  min-height: 45px;
+  line-height: 1.15;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+.party-crane-pad {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.party-key,
+.party-primary {
+  border-radius: 11px;
+  padding: 9px 13px;
+  cursor: pointer;
+}
+.party-key {
+  color: #e5eeeb;
+  background: #354c56;
+  border: 1px solid #69818a;
+}
+.party-key:active {
+  background: #557873;
+}
+.party-primary {
+  background: linear-gradient(#f6d79b, #e5bd7d);
+  border: 1px solid #ffe3a5;
+  color: #443629;
+  box-shadow: 0 2px 0 #8f754c;
+}
+.party-primary:active,
+.party-primary[aria-pressed='true'] {
+  background: #cda36e;
+  transform: translateY(1px);
+  box-shadow: none;
+}
+.party-primary:disabled {
+  opacity: 0.55;
+}
+.party-help {
+  color: #c4d2d5;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+.party-run {
+  min-width: 145px;
+}
+.party-game-dialog .ctg-notice {
+  min-height: 2.8em;
+}
+@media (max-width: 560px) {
+  .party-crane-pad {
+    flex: 1 1 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .party-game-controls .party-primary {
+    flex: 1 1 auto;
+  }
+  .party-game-dialog .ctg-controls {
+    padding: 9px 10px;
+  }
+  .party-key {
+    padding: 8px 4px;
+  }
+  .party-game-badge {
+    top: 6px;
+    left: 7px;
+    padding: 4px 7px;
+  }
+}

@@ -5,7 +5,7 @@ import { classicFieldStations } from './classic-field-games.js';
 import {
   ARCADE_SCORE_TARGETS,
   arcadeMastery,
-  ONE_BUTTON_VERSION,
+  gameRulesVersion,
   formatRecord,
 } from './score-rules.js';
 import { drawAvatar } from './avatar.js';
@@ -15,6 +15,10 @@ import { oneButtonStoryStations } from './one-button-story.js';
 import { ONE_BUTTON_INFO } from './one-button-info.js';
 import { packingRushStation } from './packing-rush.js';
 import { starFlightStation } from './star-flight.js';
+import { partyArcadeStations } from './party-arcade.js';
+import { nativityQuestStation } from './nativity-quest.js';
+import { NATIVITY_VERSES } from './nativity-model.js';
+import { NATIVITY_TEXTS, NATIVITY_TRANSLATION } from './nativity-texts.js';
 
 // Christian Christmas game stations. Scripture translations are based on the public-domain WEB.
 const bible = (chapter, verse) => `https://ebible.org/engwebp/${chapter}.htm#V${verse}`;
@@ -76,7 +80,14 @@ const collectionKey = 'christmas-town:verses:v1';
 export function getCollectedVerses() {
   try {
     const saved = JSON.parse(localStorage.getItem(collectionKey) || '[]');
-    return VERSES.filter((v) => Array.isArray(saved) && saved.includes(v.id));
+    return [
+      ...VERSES,
+      ...NATIVITY_VERSES.map((v, i) => ({
+        ...v,
+        text: NATIVITY_TEXTS[i],
+        translation: NATIVITY_TRANSLATION,
+      })),
+    ].filter((v) => Array.isArray(saved) && saved.includes(v.id));
   } catch {
     return [];
   }
@@ -95,14 +106,15 @@ function rememberVerse(verse) {
 export const GAMES = [
   {
     id: 'verse',
-    title: '말씀찾기 퀴즈',
-    subtitle: '별빛 아래 숨겨진 말씀 쪽지를 찾아요.',
-    category: '말씀 탐험',
-    ref: '누가복음 2:11 외',
+    title: '함께 완성하는 성탄 이야기',
+    subtitle: '다섯 조각과 말씀으로 완성하는 우리의 성탄.',
+    category: '협동 말씀 여정',
+    cooperative: true,
+    ref: '이사야 9:6 · 누가복음 2:11 외',
     accent: '#a997ef',
     source: bible('LUK02', 11),
     description:
-      '세 구간의 장소 단서를 풀어 쪽지를 찾아요. 바람길을 살피고 별빛 책갈피와 경로 보너스를 모은 뒤 예배당에서 세 말씀 퀴즈를 풀어요. 본문과 퀴즈를 읽는 시간은 기록에서 제외돼요.',
+      '넓은 마을을 걸으며 다섯 그림 조각을 함께 찾으세요. 성탄 그림을 맞추고 다섯 말씀을 순서대로 소리 내어 읽으면 여정이 완성돼요. 점수나 시간 제한 없이 서로 도와주세요.',
     story:
       '천사는 다윗의 성에 구주가 태어나셨다는 소식을 전했어요. 복음서와 서신서에는 이 아기가 누구신지 알려 주는 말씀이 더 있어요.',
   },
@@ -122,26 +134,26 @@ export const GAMES = [
   {
     id: 'gifts',
     title: '동방박사의 경배',
-    subtitle: '세 가지 예물을 찾아 아기 예수님께 드려요.',
-    category: '보물찾기',
+    subtitle: '집게로 황금·유향·몰약을 들어 올려요.',
+    category: '예물 크레인',
     ref: '마태복음 2:11',
     accent: '#84cbb1',
     source: bible('MAT02', 11),
     description:
-      '금빛 시장·향료 뜰·베들레헴 골목에서 무늬 단서에 맞는 상점을 찾아요. 짐낙타를 피하고 별 조각을 연속으로 모아 황금·유향·몰약을 집에 계신 아기 예수님께 드리세요.',
+      '집게를 좌우·앞뒤로 움직여 예물 위에 맞춘 뒤 내리세요. 세 갈래 집게로 집은 물건을 배출구로 옮기면 획득해요. 60초 동안 황금·유향·몰약을 모두 모아 보세요.',
     story:
       '동방박사들은 아기 예수님과 어머니 마리아를 보고 엎드려 경배했어요. 보물함을 열어 황금과 유향과 몰약을 드렸어요.',
   },
   {
     id: 'escape',
     title: '헤롯을 피해라',
-    subtitle: '예수님 가족과 군사로 나뉘어 길을 찾아요.',
-    category: '역할 놀이',
+    subtitle: '군사가 돌아보기 전에 멈추고, 이집트로 향해요.',
+    category: '멈춰! 달려!',
     ref: '마태복음 2:13–15',
     accent: '#b0a3cf',
     source: bible('MAT02', 13),
     description:
-      '성문 거리·올리브 길·사막을 지나 등불 세 곳을 밝혀요. 순찰 경로와 시야를 읽고 그늘에 숨거나 짧게 빠르게 걸어요. 물병과 조용한 통과 보너스를 모아 이집트로 향하세요. 단체 경기는 가족·군사로 나뉘어요.',
+      '버튼을 누르는 동안 달리고, 떼면 바로 멈춰요. 군사의 고개와 횃불을 살피세요. 바위 뒤에서는 안전해요. 들켜도 조금만 뒤로 돌아가 다시 도전할 수 있어요.',
     story:
       '주의 천사가 꿈에 나타나 요셉에게 피하라고 일렀어요. 요셉은 밤에 아기와 마리아를 데리고 이집트로 떠났어요.',
   },
@@ -214,7 +226,7 @@ export const GAMES = [
 ].map((game) => ({
   ...game,
   ...ONE_BUTTON_INFO[game.id],
-  image: `art/game-${game.id}.svg`,
+  image: game.id === 'verse' ? 'art/nativity-puzzle.webp' : `art/game-${game.id}.svg`,
   label: ONE_BUTTON_INFO[game.id]?.category || game.category,
 }));
 
@@ -695,7 +707,10 @@ export function openGame(options) {
   const game = GAMES.find((g) => g.id === id);
   if (!game) throw new Error('알 수 없는 미니게임입니다.');
   const festivalStation =
-    { preparation: packingRushStation, starlight: starFlightStation }[id] ||
+    { verse: nativityQuestStation, preparation: packingRushStation, starlight: starFlightStation }[
+      id
+    ] ||
+    partyArcadeStations[id] ||
     oneButtonActionStations[id] ||
     oneButtonFestivalStations[id] ||
     oneButtonStoryStations[id] ||
@@ -705,12 +720,14 @@ export function openGame(options) {
     arcadeStations[id];
   let updateStation,
     stationPosition = {};
+  const cooperative = id === 'verse';
   const official = mode === 'official',
-    ranked = official || mode === 'challenge',
+    ranked = !cooperative && (official || mode === 'challenge' || mode === 'party'),
     previousFocus = document.activeElement;
   let peers = Array.isArray(options.players) ? options.players : [],
     currentRound = round,
     closed = false,
+    externallyPaused = false,
     stage = 'intro',
     frame = 0,
     lastTime = 0,
@@ -878,7 +895,19 @@ export function openGame(options) {
   modal.append(shell);
   const header = element('header', 'ctg-head'),
     heading = element('div', 'ctg-heading'),
-    modeTag = element('span', 'ctg-tag', official ? '본경기' : ranked ? '개인 도전' : '연습 경기');
+    modeTag = element(
+      'span',
+      'ctg-tag',
+      cooperative
+        ? '협동 말씀 여정'
+        : mode === 'party'
+          ? '팀 대항전'
+          : official
+            ? '본경기'
+            : ranked
+              ? '개인 도전'
+              : '연습 경기',
+    );
   heading.append(modeTag, element('h2', '', game.title));
   header.append(heading);
   const closeButton = button('닫기', () => close(), 'ctg-close');
@@ -909,6 +938,31 @@ export function openGame(options) {
   shell.append(header);
   const content = element('div', 'ctg-content');
   shell.append(content);
+  const pauseBanner = element(
+    'p',
+    'ctg-party-pause',
+    '진행자가 잠깐 쉬는 시간을 열었어요. 게임은 그대로 기다립니다.',
+  );
+  pauseBanner.hidden = true;
+  header.after(pauseBanner);
+  if (options.onPauseToggle)
+    headerActions.prepend(button('잠깐 쉬기 / 계속', options.onPauseToggle, 'ctg-audio-toggle'));
+  for (const type of ['keydown', 'pointerdown', 'click'])
+    listen(
+      window,
+      type,
+      (e) => {
+        if (
+          externallyPaused &&
+          (content.contains(e.target) || type === 'keydown') &&
+          e.code !== 'Escape'
+        ) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+        }
+      },
+      true,
+    );
   modal.addEventListener('cancel', (e) => {
     e.preventDefault();
     close();
@@ -1010,8 +1064,9 @@ export function openGame(options) {
         escape: '등불 3곳 · 조용한 통과 · 물병 · 피난 경로',
         bells: '18음·4악절 · 연속 정답 · 박자·긴 음 정확도',
       }[id];
-    if (skillRule) box.append(element('p', 'ctg-skill-rule', '점수 기준　' + skillRule));
-    if (ARCADE_SCORE_TARGETS[id])
+    if (skillRule && !cooperative)
+      box.append(element('p', 'ctg-skill-rule', '점수 기준　' + skillRule));
+    if (ARCADE_SCORE_TARGETS[id] && !cooperative)
       box.append(
         element(
           'p',
@@ -1050,7 +1105,15 @@ export function openGame(options) {
     }
     box.append(
       button(
-        official ? '본경기 시작' : ranked ? '개인 도전 시작' : '연습 시작',
+        cooperative
+          ? '함께 말씀 여정 시작'
+          : mode === 'party'
+            ? '팀 대항전 시작'
+            : official
+              ? '본경기 시작'
+              : ranked
+                ? '개인 도전 시작'
+                : '연습 시작',
         start,
         'ctg-primary',
       ),
@@ -1155,7 +1218,7 @@ export function openGame(options) {
             seconds,
             taggedPlayerId,
             ...(rawScore === undefined ? {} : { rawScore }),
-            ...(ONE_BUTTON_INFO[id] ? { rulesVersion: ONE_BUTTON_VERSION } : {}),
+            ...(ONE_BUTTON_INFO[id] ? { rulesVersion: gameRulesVersion(id) } : {}),
           });
           if (result?.ok === false)
             throw new Error(result.error || '서버 연결을 확인한 뒤 다시 저장해 주세요.');
@@ -1227,6 +1290,7 @@ export function openGame(options) {
     progressEl = element('span');
     timerEl = element('span', 'ctg-clock', '0초');
     hud.append(status, progressEl, timerEl);
+    if (cooperative) hud.hidden = true;
     content.append(hud);
     fieldArea = element('div', 'ctg-field');
     content.append(fieldArea);
@@ -1260,6 +1324,11 @@ export function openGame(options) {
         profile,
         verses: VERSES,
         rememberVerse,
+        licensedTexts: NATIVITY_TEXTS,
+        coop: options.coop,
+        onMove: options.onMove,
+        finishCoop: options.onComplete,
+        eventMode: !!options.eventMode,
         mode,
         official,
         racePeers: () => activePeers(),
@@ -2953,14 +3022,16 @@ export function openGame(options) {
   }
   function tick(t) {
     if (closed || hasFinished) return;
-    const activeDelta = lastTime && !document.hidden ? clamp((t - lastTime) / 1000, 0, 0.25) : 0;
+    const activeDelta =
+      lastTime && !document.hidden && !externallyPaused ? clamp((t - lastTime) / 1000, 0, 0.25) : 0;
     lastTime = t;
     if (['playing', 'reading', 'quiz'].includes(stage)) elapsed += activeDelta;
     if (stage === 'playing') walkingTime += activeDelta;
     if (bellGame?.accept) bellGame.responseSeconds += activeDelta;
     timerEl.textContent = Math.floor(rankedTime()) + '초';
-    if (festivalStation) updateStation?.(activeDelta);
-    else if (id !== 'bells') {
+    if (festivalStation) {
+      if (!externallyPaused) updateStation?.(activeDelta);
+    } else if (id !== 'bells') {
       const count = Math.max(1, Math.ceil(activeDelta / 0.05));
       for (let i = 0; i < count && !hasFinished; i++) {
         if (id === 'race') raceTick(activeDelta / count, t);
@@ -2978,12 +3049,25 @@ export function openGame(options) {
   function nowNoticeExpired(t) {
     return noticeEl.textContent && toastUntil && t > toastUntil;
   }
-  showIntro();
+  if (cooperative) start();
+  else showIntro();
   return {
+    setPaused(value) {
+      if (externallyPaused === !!value) return;
+      externallyPaused = !!value;
+      pauseBanner.hidden = !externallyPaused;
+      content.inert = externallyPaused;
+      if (externallyPaused) window.dispatchEvent(new Event('blur'));
+      lastTime = 0;
+    },
     update(state) {
       if (closed) return;
       if (Array.isArray(state?.players)) peers = state.players;
       if (state?.round?.id === roundId && state.round) currentRound = state.round;
+      if (cooperative) {
+        updateStation?.setCoopState?.(options.coop?.getState?.() ?? options.coop?.state);
+        updateStation?.setPeers?.(options.coop?.getPeers?.() || []);
+      }
     },
     close,
   };

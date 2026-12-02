@@ -8,6 +8,8 @@ import {
   newPlayer,
   setAppearance,
   visibleState,
+  hydrateParty,
+  canJoinQuest,
 } from './room-core.js';
 import { EVENT_ROOM, roomName } from './room-entry.js';
 
@@ -95,10 +97,12 @@ export async function connectFirebaseTown(
     hasConnected = false,
     localPlayer,
     moveTimer,
+    questMoveTimer,
     initialTimer,
     emitTimer,
     queue = Promise.resolve(),
-    pendingMovement = {};
+    pendingMovement = {},
+    pendingQuestMovement = null;
   const unsubscribers = [];
   const claims = new Map();
   const cache = {
@@ -111,6 +115,12 @@ export async function connectFirebaseTown(
     churchSlots: {},
     chat: {},
     ornaments: {},
+    party: {},
+    partyMembers: {},
+    partyResults: {},
+    quests: {},
+    questPlayers: {},
+    questLeaders: {},
   };
 
   if (createEvent) {
@@ -141,6 +151,12 @@ export async function connectFirebaseTown(
     'finished',
     'seats',
     'churchSlots',
+    'party',
+    'partyMembers',
+    'partyResults',
+    'quests',
+    'questPlayers',
+    'questLeaders',
   ];
   await Promise.all(
     initialKeys.map(async (key) => {
@@ -150,6 +166,10 @@ export async function connectFirebaseTown(
 
   const previous = cache.players[id];
   const hasOtherTab = Object.keys(cache.presence[id] || {}).length > 0;
+  if (!hasOtherTab && cache.questPlayers[id]) {
+    await sdk.remove(at(`questPlayers/${id}`));
+    delete cache.questPlayers[id];
+  }
   localPlayer = previous ? plain(previous) : newPlayer(makeKey(), profile, now());
   localPlayer.id = id;
   if (!previous || !hasOtherTab) {
@@ -188,7 +208,14 @@ export async function connectFirebaseTown(
     if (!state.players.some((p) => p.id === id) && !closed) state.players.push(plain(localPlayer));
     state.scores = Object.values(cache.records || {})
       .filter((entry) => entry?.id)
-      .map(({ completed, ...entry }) => ({ ...entry, games: entry.games || {} }));
+      .map(({ completed, ...entry }) => ({
+        ...entry,
+        games: entry.games || {},
+        total: Object.entries(entry.games || {}).reduce(
+          (sum, [gameId, game]) => sum + (gameId === 'verse' ? 0 : game.score),
+          0,
+        ),
+      }));
     state.scores.sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'ko'));
     state.round = cache.control?.round ? plain(cache.control.round) : null;
     if (state.round) {
@@ -199,13 +226,47 @@ export async function connectFirebaseTown(
       state.round.finished = Object.keys(cache.finished[state.round.id] || {});
     }
     state.finalResults = cache.control?.finalResults || null;
+    state.party = cache.party?.id ? hydrateParty(cache.party) : null;
+    state.partyMembers = Object.fromEntries(
+      Object.entries(cache.partyMembers || {}).filter(
+        ([, member]) => member?.partyId === state.party?.id,
+      ),
+    );
+    state.partyResults = Object.fromEntries(
+      Object.entries(cache.partyResults || {}).map(([miniId, results]) => [
+        miniId,
+        Object.fromEntries(
+          Object.entries(results || {}).filter(([, result]) => result.partyId === state.party?.id),
+        ),
+      ]),
+    );
+    const currentQuest = (teamId, value) =>
+      value?.partyId === (teamId === 'shared' ? 'shared' : state.party?.id);
+    state.quests = Object.fromEntries(
+      Object.entries(cache.quests || {}).filter(([teamId, progress]) =>
+        currentQuest(teamId, progress),
+      ),
+    );
+    state.questPlayers = Object.fromEntries(
+      Object.entries(cache.questPlayers || {}).filter(
+        ([playerId, position]) =>
+          currentQuest(position.teamId, position) &&
+          Object.keys(cache.presence[playerId] || {}).length,
+      ),
+    );
+    if (pendingQuestMovement) state.questPlayers[id] = plain(pendingQuestMovement);
+    state.questLeaders = Object.fromEntries(
+      Object.entries(cache.questLeaders || {})
+        .filter(([teamId, value]) => currentQuest(teamId, value))
+        .map(([teamId, value]) => [teamId, value.playerId]),
+    );
     state.chat = Object.values(cache.chat || {})
       .sort((a, b) => a.time - b.time)
       .slice(-50);
     state.ornaments = Object.values(cache.ornaments || {})
       .sort((a, b) => a.time - b.time)
       .slice(-120);
-    return identifyHost(state);
+    return identifyHost(state, false);
   }
   function emit() {
     if (!ready || closed || emitTimer) return;
@@ -215,9 +276,9 @@ export async function connectFirebaseTown(
     }, 32);
   }
   function networkError(error) {
-    const wasOnline = online;
-    online = false;
-    if (!closed) onStatus(wasOnline ? 'offline' : 'reconnecting');
+    // A rejected stale action is not a lost transport. Only .info/connected
+    // controls online status, so a permission rejection cannot lock every send.
+    if (!closed && !online) onStatus('reconnecting');
     return failure(error);
   }
   async function writePlayer(next) {
@@ -236,6 +297,54 @@ export async function connectFirebaseTown(
     const patch = pendingMovement;
     pendingMovement = {};
     await sdk.update(playerRef, patch);
+  }
+  async function flushQuestMovement() {
+    clearTimeout(questMoveTimer);
+    questMoveTimer = null;
+    if (!pendingQuestMovement || closed) return;
+    const position = pendingQuestMovement;
+    pendingQuestMovement = null;
+    if (!validQuestPosition(position)) return;
+    await sdk.set(at(`questPlayers/${id}`), position);
+    cache.questPlayers[id] = position;
+    await claimQuestLeadership(position);
+  }
+  function validQuestPosition(position) {
+    return (
+      position &&
+      position.partyId === (position.teamId === 'shared' ? 'shared' : cache.party?.id) &&
+      canJoinQuest(currentState(), id, position.teamId)
+    );
+  }
+  function activeQuestLeader(leader, position) {
+    const previous = leader && cache.questPlayers[leader.playerId];
+    return (
+      leader?.partyId === position.partyId &&
+      previous?.partyId === position.partyId &&
+      previous.teamId === position.teamId &&
+      Object.keys(cache.presence[leader.playerId] || {}).length > 0 &&
+      canJoinQuest(currentState(), leader.playerId, position.teamId)
+    );
+  }
+  async function claimQuestLeadership(position = cache.questPlayers[id]) {
+    if (
+      closed ||
+      !online ||
+      !validQuestPosition(position) ||
+      activeQuestLeader(cache.questLeaders[position.teamId], position)
+    )
+      return;
+    const result = await sdk.runTransaction(
+      at(`questLeaders/${position.teamId}`),
+      (leader) => {
+        if (!activeQuestLeader(leader, position))
+          return { playerId: id, partyId: position.partyId };
+        return undefined;
+      },
+      { applyLocally: false },
+    );
+    if (result.snapshot.val()) cache.questLeaders[position.teamId] = result.snapshot.val();
+    emit();
   }
   async function releaseClaim(kind, index) {
     if (index == null) return;
@@ -273,8 +382,115 @@ export async function connectFirebaseTown(
     if (closed) throw Error('광장을 떠났어요.');
     if (!online) throw Error('연결을 다시 확인하고 있어요. 잠시 뒤 눌러 주세요.');
     if (type !== 'move' && type !== 'gameMove') await flushMovement();
+    if (type === 'questLeave') {
+      clearTimeout(questMoveTimer);
+      pendingQuestMovement = null;
+      await sdk.remove(at(`questPlayers/${id}`));
+      delete cache.questPlayers[id];
+      emit();
+      return;
+    }
+    if (type !== 'questMove') await flushQuestMovement();
     let state = currentState();
     const before = plain(localPlayer);
+    if (type === 'questMove') {
+      applyAction(state, id, type, payload, now());
+      pendingQuestMovement = {
+        ...state.questPlayers[id],
+        partyId: payload.teamId === 'shared' ? 'shared' : state.party.id,
+      };
+      emit();
+      if (!questMoveTimer)
+        questMoveTimer = setTimeout(() => flushQuestMovement().catch(networkError), 250);
+      return;
+    }
+    if (type === 'party') {
+      let error;
+      const result = await sdk.runTransaction(
+        at('party'),
+        (party) => {
+          try {
+            const draft = currentState();
+            draft.party = party?.id ? hydrateParty(party) : null;
+            applyAction(draft, id, type, payload, now());
+            return plain(draft.party);
+          } catch (e) {
+            error = e;
+            return undefined;
+          }
+        },
+        { applyLocally: false },
+      );
+      if (!result.committed) throw error || Error('현재 행사 상태를 다시 확인해 주세요.');
+      cache.party = result.snapshot.val() || {};
+      emit();
+      return;
+    }
+    if (type === 'partyJoin') {
+      applyAction(state, id, type, payload, now());
+      await sdk.set(at(`partyMembers/${id}`), plain(state.partyMembers[id]));
+      cache.partyMembers[id] = plain(state.partyMembers[id]);
+      emit();
+      return;
+    }
+    if (type === 'partyResult') {
+      if (
+        !/^[a-zA-Z0-9_-]{1,110}$/.test(payload.miniId || '') ||
+        !/^team-[1-6]$/.test(payload.teamId || '')
+      )
+        throw Error('팀과 미니게임 정보를 확인해 주세요.');
+      cache.party = (await sdk.get(at('party'))).val() || {};
+      cache.partyMembers[id] = (await sdk.get(at(`partyMembers/${id}`))).val();
+      let error;
+      const result = await sdk.runTransaction(
+        at(`partyResults/${payload.miniId}/${payload.teamId}`),
+        (existing) => {
+          try {
+            const draft = currentState();
+            if (existing)
+              ((draft.partyResults ||= {})[payload.miniId] ||= {})[payload.teamId] = existing;
+            applyAction(draft, id, type, payload, now());
+            if (existing) return undefined;
+            return plain(draft.partyResults[payload.miniId][payload.teamId]);
+          } catch (e) {
+            error = e;
+            return undefined;
+          }
+        },
+        { applyLocally: false },
+      );
+      if (error || (!result.committed && !result.snapshot.val()))
+        throw error || Error('팀 결과를 저장하지 못했어요.');
+      (cache.partyResults[payload.miniId] ||= {})[payload.teamId] = result.snapshot.val();
+      emit();
+      return;
+    }
+    if (type === 'quest') {
+      if (!/^(shared|team-[1-6])$/.test(payload.teamId || ''))
+        throw Error('모험 팀을 확인해 주세요.');
+      await claimQuestLeadership();
+      let error;
+      const scopeId = payload.teamId === 'shared' ? 'shared' : state.party?.id;
+      const result = await sdk.runTransaction(
+        at(`quests/${payload.teamId}`),
+        (progress) => {
+          try {
+            const draft = currentState();
+            draft.quests[payload.teamId] = progress?.partyId === scopeId ? progress : null;
+            applyAction(draft, id, type, payload, now());
+            return plain({ ...draft.quests[payload.teamId], partyId: scopeId });
+          } catch (e) {
+            error = e;
+            return undefined;
+          }
+        },
+        { applyLocally: false },
+      );
+      if (!result.committed) throw error || Error('팀의 퍼즐 상태를 다시 확인해 주세요.');
+      cache.quests[payload.teamId] = result.snapshot.val();
+      emit();
+      return;
+    }
     if (type === 'move' || type === 'gameMove') {
       applyAction(state, id, type, payload, now());
       const next = state.players.find((p) => p.id === id);
@@ -425,6 +641,8 @@ export async function connectFirebaseTown(
         at(key),
         (snapshot) => {
           cache[key] = snapshot.val() || {};
+          if (['presence', 'questPlayers', 'party', 'partyMembers', 'questLeaders'].includes(key))
+            queue = queue.then(() => claimQuestLeadership()).catch(networkError);
           emit();
         },
         networkError,
@@ -495,12 +713,14 @@ export async function connectFirebaseTown(
     if (closed) return;
     closed = true;
     clearTimeout(moveTimer);
+    clearTimeout(questMoveTimer);
     clearTimeout(initialTimer);
     clearTimeout(emitTimer);
     for (const stop of unsubscribers) stop();
     window.removeEventListener('pagehide', pageHide);
     sdk.remove(presenceRef).catch(() => {});
     if (Object.keys(cache.presence[id] || {}).filter((key) => key !== connectionId).length === 0) {
+      sdk.remove(at(`questPlayers/${id}`)).catch(() => {});
       releaseClaim('seats', localPlayer.seat).catch(() => {});
       releaseClaim('churchSlots', localPlayer.churchSlot).catch(() => {});
     }

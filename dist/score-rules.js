@@ -8,13 +8,15 @@ export const ARCADE_SCORE_TARGETS = Object.freeze({
   stars: 10000,
   pairs: 10000,
   lanterns: 10000,
-  snowball: 23500,
+  snowball: 14000,
   tower: 5000,
   preparation: 33000,
   starlight: 12000,
 });
 export const isArcade = (gameId) => Object.hasOwn(ARCADE_SCORE_TARGETS, gameId);
-export const ONE_BUTTON_VERSION = 3;
+export const ONE_BUTTON_VERSION = 4;
+export const gameRulesVersion = (gameId) =>
+  ['gifts', 'escape', 'snowball', 'starlight'].includes(gameId) ? 4 : 3;
 export const usesOneButton = (gameId) => isArcade(gameId) && gameId !== 'tower';
 export const formatRecord = (points, gameId) =>
   gameId === 'starlight'

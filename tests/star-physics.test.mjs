@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 import {
   STAR_STEP,
   STAR_WORLD_LENGTH,
+  STAR_FLIGHT_SPEED,
+  STAR_MAX_SPEED,
   createStarWorld,
   groundHeight,
   groundSlope,
   launchStar,
   stepStar,
   objectPosition,
+  windmillBlades,
 } from '../dist/star-physics.js';
 
 function worldWith(objects = [], length = STAR_WORLD_LENGTH) {
@@ -37,7 +40,23 @@ test('seeded wide course is reproducible and contains every physical interaction
   assert.equal(a.length, 18000);
   assert.deepEqual(
     new Set(a.objects.map((o) => o.type)),
-    new Set(['spring', 'rock', 'ice', 'camel', 'river', 'stable', 'shepherd', 'tree', 'bird']),
+    new Set([
+      'spring',
+      'rock',
+      'ice',
+      'camel',
+      'river',
+      'stable',
+      'shepherd',
+      'tree',
+      'bird',
+      'bell',
+      'windmill',
+      'snowman',
+      'cannon',
+      'updraft',
+      'giftpile',
+    ]),
   );
   assert.ok(a.objects.at(-1).x > 17000);
   const bird = a.objects.find((o) => o.type === 'bird');
@@ -46,7 +65,7 @@ test('seeded wide course is reproducible and contains every physical interaction
 
 test('fixed-step launch gives the same resting distance at 10, 30, 60 and 120 fps', () => {
   const results = [10, 30, 60, 120].map((fps) =>
-    untilStop(launchStar(34, 1), createStarWorld(37), fps),
+    untilStop(launchStar(36, 1), createStarWorld(37), fps),
   );
   for (const actual of results.slice(1)) {
     for (const key of ['x', 'y', 'time', 'distance', 'bounces', 'boosts'])
@@ -156,4 +175,130 @@ test('sampled shots across angles, powers and layouts settle finitely with disti
         distances.add(Math.round(b.distance));
       }
   assert.ok(distances.size > 15, 'angle, energy and terrain produce meaningful score differences');
+});
+
+test('1.4x presentation advances the same fixed-step physics without changing launch energy or distance', () => {
+  const normal = launchStar(36, 1),
+    fast = launchStar(36, 1);
+  assert.equal(STAR_FLIGHT_SPEED, 1.4);
+  const world = createStarWorld(37);
+  for (let i = 0; i < 10; i++) stepStar(fast, world, 0.1, { speed: STAR_FLIGHT_SPEED });
+  for (let i = 0; i < 14; i++) stepStar(normal, world, 0.1);
+  for (const key of ['time', 'x', 'y', 'vx', 'vy']) assert.equal(fast[key], normal[key], key);
+  untilStop(normal, world);
+  for (let i = 0; i < 1800 && !fast.stopped; i++)
+    stepStar(fast, world, 0.1, { speed: STAR_FLIGHT_SPEED });
+  assert.equal(fast.distance, normal.distance);
+  assert.equal(fast.time, normal.time);
+  for (const fps of [10, 30, 60, 120]) {
+    const shot = launchStar(36, 1);
+    for (let i = 0; i < 180 * fps && !shot.stopped; i++)
+      stepStar(shot, world, 1 / fps, { speed: STAR_FLIGHT_SPEED });
+    assert.equal(shot.distance, fast.distance, 'accelerated simulation is frame-rate independent');
+  }
+});
+
+test('bell rebounds audibly while elastic fir adds one bounded upward impulse', () => {
+  const bell = { id: 'bell', type: 'bell', x: 60, y: 18, r: 5.8, phase: 0 };
+  const b = launchStar(45, 0.5, { x: 60, y: 26.11 });
+  b.vx = 0;
+  b.vy = -22;
+  stepStar(b, worldWith([bell]), 0.02);
+  assert.ok(b.vy > 15);
+  assert.ok(b.events.some((e) => e.kind === 'bell' && e.objectId === 'bell'));
+  const tree = { id: 'fir', type: 'tree', x: 60, y: 18, r: 9 };
+  const t = launchStar(45, 0.5, { x: 60, y: 28.81 });
+  t.vx = 0;
+  t.vy = -20;
+  stepStar(t, worldWith([tree]), 0.02);
+  assert.equal(t.boosts, 1);
+  assert.ok(t.vx >= 28 && t.vy > 30);
+  assert.ok(t.events.some((e) => e.objectType === 'tree'));
+});
+
+test('rotating windmill collision uses its visible blade geometry and launches at most once', () => {
+  const windmill = { id: 'mill', type: 'windmill', x: 60, y: 24, arm: 15, phase: 0, omega: -1.7 };
+  assert.notDeepEqual(windmillBlades(windmill, 0), windmillBlades(windmill, 0.25));
+  const b = launchStar(45, 0.5, { x: 69, y: 25.65 });
+  b.startX = 15;
+  b.vx = 0;
+  b.vy = -30;
+  stepStar(b, worldWith([windmill]), 0.02);
+  assert.equal(b.boosts, 1);
+  assert.ok(b.vx >= 34 && b.vy > 29);
+  assert.ok(b.events.some((e) => e.objectType === 'windmill' && e.kind === 'boost'));
+  untilStop(b, worldWith([windmill]));
+  assert.equal(b.boosts, 1);
+});
+
+test('snowman and gift piles scatter once, lose momentum, and leave a passable course', () => {
+  for (const [type, r] of [
+    ['snowman', 6.5],
+    ['giftpile', 8.5],
+  ]) {
+    const o = { id: type, type, x: 60, y: 6.2, r };
+    const x = o.x - r - 1.81;
+    const b = launchStar(12, 0.4, { x, y: 6.2 });
+    b.startX = 15;
+    b.vx = 25;
+    b.vy = 0;
+    const world = worldWith([o]);
+    stepStar(b, world, 0.02);
+    assert.equal(b.objectStates.get(o.id)?.destroyed, true, type);
+    assert.ok(b.vx > 0 && b.vx < 20, 'a breakable object slows the star rather than reversing it');
+    assert.equal(b.events.filter((e) => e.kind === 'break').length, 1);
+    b.x = x;
+    b.y = 6.2;
+    b.vx = 25;
+    b.vy = 0;
+    stepStar(b, world, 0.02);
+    assert.ok(b.vx > 24, 'the scattered pile is no longer a solid collider');
+    assert.equal(b.events.filter((e) => e.kind === 'break').length, 1);
+  }
+});
+
+test('cannon captures briefly, follows the barrel, then releases a real forward trajectory', () => {
+  const cannon = { id: 'cannon', type: 'cannon', x: 60, y: 5.5, r: 7, angle: 36 };
+  const b = launchStar(45, 0.5, { x: 60, y: 14.31 });
+  b.startX = 15;
+  b.vx = 0;
+  b.vy = -20;
+  const world = worldWith([cannon]);
+  stepStar(b, world, 0.02);
+  assert.equal(b.capture?.object.id, cannon.id);
+  assert.equal(b.stopped, false);
+  stepStar(b, world, 0.25);
+  stepStar(b, world, 0.1);
+  assert.equal(b.capture, null);
+  assert.equal(b.boosts, 1);
+  assert.ok(b.x > cannon.x + 8 && b.vx > 70 && b.vy > 50);
+  assert.ok(b.objectStates.get(cannon.id).firedAt > 0.3);
+  untilStop(b, world);
+  assert.equal(b.boosts, 1);
+});
+
+test('updraft revives a nearly stopped star, expires, and every sampled trajectory stays bounded', () => {
+  const wind = { id: 'wind', type: 'updraft', x: 60, y: 0, width: 40, height: 78 };
+  const b = launchStar(45, 0.2, { x: 60, y: 2 });
+  b.startX = 15;
+  b.vx = 0.1;
+  b.vy = 0;
+  const world = worldWith([wind]);
+  for (let i = 0; i < 12; i++) stepStar(b, world, 0.1);
+  assert.equal(b.boosts, 1);
+  assert.ok(b.y > 15 && b.vy > 25);
+  untilStop(b, world);
+  assert.equal(b.boosts, 1);
+  for (const seed of [4, 29, 73])
+    for (const angle of [16, 36, 58, 76]) {
+      const body = launchStar(angle, 1),
+        course = createStarWorld(seed);
+      for (let i = 0; i < 1600 && !body.stopped; i++) {
+        stepStar(body, course, 0.1, { speed: STAR_FLIGHT_SPEED });
+        assert.ok(Number.isFinite(body.x + body.y + body.vx + body.vy));
+        assert.ok(Math.hypot(body.vx, body.vy) <= STAR_MAX_SPEED + 0.001);
+        assert.ok(body.y >= groundHeight(body.x) + body.r - 0.05, 'no terrain tunnelling');
+      }
+      assert.ok(body.stopped, 'every course eventually settles');
+    }
 });

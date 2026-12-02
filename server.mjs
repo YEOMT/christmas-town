@@ -6,6 +6,7 @@ import { resolve, dirname, sep, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
 import { EVENT_ROOM, roomName } from './dist/room-entry.js';
+import { reduceParty } from './dist/party-model.js';
 import {
   applyAction,
   freshState,
@@ -13,6 +14,7 @@ import {
   newPlayer,
   setAppearance,
   visibleState,
+  hydrateParty,
 } from './dist/room-core.js';
 
 const base = dirname(fileURLToPath(import.meta.url));
@@ -58,10 +60,21 @@ async function loadRoom(name) {
     if (Array.isArray(saved.scores))
       state.scores = saved.scores.map((entry) => ({
         ...entry,
-        total: Object.values(entry.games || {}).reduce((sum, game) => sum + game.score, 0),
+        total: Object.entries(entry.games || {}).reduce(
+          (sum, [gameId, game]) => sum + (gameId === 'verse' ? 0 : game.score),
+          0,
+        ),
       }));
     if (Array.isArray(saved.ornaments)) state.ornaments = saved.ornaments;
     if (Array.isArray(saved.finalResults?.scores)) state.finalResults = saved.finalResults;
+    if (saved.party) {
+      const checkpoint = hydrateParty(saved.party);
+      state.party = hydrateParty(reduceParty(checkpoint, { type: 'restore', state: checkpoint }));
+    }
+    for (const key of ['partyMembers', 'partyResults', 'quests', 'questLeaders']) {
+      if (saved[key] && typeof saved[key] === 'object' && !Array.isArray(saved[key]))
+        state[key] = saved[key];
+    }
     if (EVENT_ROOM.test(name) && saved.event && typeof saved.event.creatorId === 'string')
       state.event = saved.event;
   } catch (err) {
@@ -95,6 +108,11 @@ function saveRoom(room) {
     scores: room.state.scores,
     ornaments: room.state.ornaments,
     finalResults: room.state.finalResults,
+    party: room.state.party ? { ...room.state.party, snapshotAt: Date.now() } : null,
+    partyMembers: room.state.partyMembers,
+    partyResults: room.state.partyResults,
+    quests: room.state.quests,
+    questLeaders: room.state.questLeaders,
   });
   const file = join(dataDir, room.name + '.json');
   room.save = room.save
@@ -146,6 +164,7 @@ function leave(room, id) {
     }
   }
   room.state.players = room.state.players.filter((p) => p.id !== id);
+  if (room.state.questPlayers) delete room.state.questPlayers[id];
   identifyHost(room.state);
   if (!room.state.players.length) room.state.round = null;
   mark(room);
@@ -156,14 +175,14 @@ function disconnectLater(room, id, session) {
     if (room.sessions.get(id) === session && !session.stream) leave(room, id);
   }, 12000);
 }
-async function bodyOf(req) {
+async function bodyOf(req, maxBytes = 4096) {
   if (!(req.headers['content-type'] || '').startsWith('application/json'))
     throw fail(415, '올바른 요청 형식이 필요해요.');
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 4096) throw fail(413, '메시지가 너무 길어요.');
+    if (size > maxBytes) throw fail(413, '메시지가 너무 길어요.');
     chunks.push(chunk);
   }
   try {
@@ -275,7 +294,15 @@ async function handleApi(req, res, name, operation) {
     return reply(res, 200, { ok: true });
   }
   if (operation !== 'action' || req.method !== 'POST') throw fail(404, '주소를 확인해 주세요.');
-  const { type, payload } = await bodyOf(req);
+  // A host's exported board includes its history and can exceed a chat-sized
+  // request. Other callers and ordinary actions retain the small input limit.
+  const action = await bodyOf(req, room.state.hostId === id ? 800000 : 4096);
+  const { type, payload } = action;
+  if (
+    !(type === 'party' && payload?.action?.type === 'restore') &&
+    Buffer.byteLength(JSON.stringify(action)) > 4096
+  )
+    throw fail(413, '메시지가 너무 길어요.');
   const now = Date.now();
   if (now - session.window >= 1000) {
     session.window = now;
@@ -299,6 +326,7 @@ async function handleApi(req, res, name, operation) {
     type === 'publishResults' ||
     type === 'start' ||
     type === 'ornament' ||
+    ['party', 'partyJoin', 'partyResult', 'quest', 'questLeave'].includes(type) ||
     (type === 'profile' && room.state.scores.some((s) => s.id === id))
   )
     await saveRoom(room);

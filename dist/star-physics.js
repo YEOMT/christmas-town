@@ -2,6 +2,8 @@
 // The star uses a circular collision hull, slope normals, restitution and rolling drag.
 export const STAR_STEP = 1 / 240;
 export const STAR_WORLD_LENGTH = 18000;
+export const STAR_FLIGHT_SPEED = 1.4;
+export const STAR_MAX_SPEED = 150;
 const GRAVITY = 18;
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const random = (seed) => () => {
@@ -21,7 +23,24 @@ export function groundSlope(x) {
 export function createStarWorld(seed = 37) {
   const rnd = random(seed >>> 0);
   const objects = [];
-  const types = ['spring', 'rock', 'ice', 'camel', 'river', 'stable', 'shepherd', 'tree'];
+  // Every circuit contains the ten party-course interactions, plus the original
+  // friendly travellers and terrain. Each object has a readable, distinct silhouette.
+  const types = [
+    'spring',
+    'ice',
+    'stable',
+    'bell',
+    'tree',
+    'windmill',
+    'snowman',
+    'cannon',
+    'updraft',
+    'giftpile',
+    'camel',
+    'river',
+    'shepherd',
+    'rock',
+  ];
   for (let i = 0, x = 115; x < STAR_WORLD_LENGTH - 300; i++) {
     const type = types[i % types.length];
     const width = type === 'river' ? 34 + rnd() * 34 : type === 'ice' ? 70 + rnd() * 40 : 0;
@@ -31,6 +50,12 @@ export function createStarWorld(seed = 37) {
     if (type === 'camel') Object.assign(o, { r: 5.5, y: o.y + 5.4 });
     if (type === 'shepherd') Object.assign(o, { r: 8, y: o.y - 5.5 });
     if (type === 'spring') Object.assign(o, { r: 7, y: o.y + 1.3 });
+    if (type === 'bell') Object.assign(o, { r: 5.8, y: o.y + 19 });
+    if (type === 'windmill') Object.assign(o, { y: o.y + 24, arm: 15, omega: -1.7 });
+    if (type === 'snowman') Object.assign(o, { r: 6.5, y: o.y + 6.2 });
+    if (type === 'cannon') Object.assign(o, { r: 7, y: o.y + 5.5, angle: 32 + rnd() * 10 });
+    if (type === 'updraft') Object.assign(o, { width: 40, height: 78 });
+    if (type === 'giftpile') Object.assign(o, { r: 8.5, y: o.y + 6 });
     objects.push(o);
     if (i % 3 === 1) {
       const bx = x + 42;
@@ -64,6 +89,11 @@ export function nearStarObjects(world, x, radius = 200) {
   return found;
 }
 export function objectPosition(o, time) {
+  if (o.type === 'bell')
+    return {
+      x: o.x + Math.sin(time * 2 + (o.phase || 0)) * 2.2,
+      y: o.y + Math.cos(time * 2 + (o.phase || 0)) * 0.5,
+    };
   if (o.type !== 'bird') return { x: o.x, y: o.y };
   return {
     x: o.x + Math.sin(time * 1.15 + o.phase) * 12,
@@ -102,6 +132,8 @@ export function launchStar(angleDegrees, meterPower, options = {}) {
     bounces: 0,
     boosts: 0,
     usedBoosts: new Set(),
+    objectStates: new Map(),
+    capture: null,
     cooldown: new Map(),
     events: [],
     surface: 'snow',
@@ -109,9 +141,36 @@ export function launchStar(angleDegrees, meterPower, options = {}) {
     supportedAt: -99,
   };
 }
-function event(body, kind, text, x = body.x, y = body.y) {
-  body.events.push({ id: ++body.eventSerial, kind, text, x, y, time: body.time });
+function event(body, kind, text, x = body.x, y = body.y, object = null) {
+  body.events.push({
+    id: ++body.eventSerial,
+    kind,
+    text,
+    x,
+    y,
+    time: body.time,
+    objectId: object?.id,
+    objectType: object?.type,
+  });
   if (body.events.length > 32) body.events.shift();
+}
+function markObject(body, o, extra = {}) {
+  const state = { ...body.objectStates.get(o.id), hitAt: body.time, ...extra };
+  body.objectStates.set(o.id, state);
+  return state;
+}
+export function windmillBlades(o, time) {
+  const angle = (o.phase || 0) + time * (o.omega ?? -1.7),
+    arm = o.arm || 15;
+  return Array.from({ length: 4 }, (_, i) => {
+    const a = angle + (i * Math.PI) / 2;
+    return {
+      ax: o.x + Math.cos(a) * 2,
+      ay: o.y + Math.sin(a) * 2,
+      bx: o.x + Math.cos(a) * arm,
+      by: o.y + Math.sin(a) * arm,
+    };
+  });
 }
 function impulse(body, nx, ny, restitution, tangentLoss = 0.02) {
   const normalSpeed = body.vx * nx + body.vy * ny;
@@ -125,6 +184,7 @@ function impulse(body, nx, ny, restitution, tangentLoss = 0.02) {
   return -normalSpeed;
 }
 function hitCircle(body, o, worldTime) {
+  if (body.objectStates.get(o.id)?.destroyed) return;
   const pos = objectPosition(o, worldTime);
   const dx = body.x - pos.x,
     dy = body.y - pos.y;
@@ -139,17 +199,55 @@ function hitCircle(body, o, worldTime) {
   body.x = pos.x + nx * radius;
   body.y = pos.y + ny * radius;
   const active = body.time - (body.cooldown.get(o.id) ?? -99) > 0.6;
-  const boost = ['spring', 'camel', 'shepherd', 'bird'].includes(o.type);
+  if (o.type === 'cannon' && !body.usedBoosts.has(o.id) && body.time < 110) {
+    body.usedBoosts.add(o.id);
+    body.capture = { object: o, age: 0, fromX: body.x, fromY: body.y };
+    body.vx = body.vy = 0;
+    body.resting = 0;
+    markObject(body, o);
+    event(body, 'capture', '별 대포에 쏙! 하나, 둘…', pos.x, pos.y, o);
+    return;
+  }
+  const boost = ['spring', 'camel', 'shepherd', 'bird', 'tree'].includes(o.type);
+  const incomingVx = body.vx,
+    incomingVy = body.vy;
   const hit = impulse(
     body,
     nx,
     ny,
-    o.type === 'rock' ? 0.88 : o.type === 'tree' ? 0.24 : 0.86,
-    o.type === 'tree' ? 0.3 : 0.04,
+    o.type === 'rock'
+      ? 0.88
+      : o.type === 'tree'
+        ? 0.94
+        : o.type === 'bell'
+          ? 0.96
+          : o.type === 'snowman' || o.type === 'giftpile'
+            ? 0.12
+            : 0.86,
+    o.type === 'snowman' || o.type === 'giftpile' ? 0.24 : 0.04,
   );
   if (!active || hit < 1.5) return;
   body.cooldown.set(o.id, body.time);
   body.bounces++;
+  markObject(body, o);
+  if (o.type === 'snowman' || o.type === 'giftpile') {
+    markObject(body, o, {
+      destroyed: true,
+      impact: clamp(hit, 2, 65),
+      direction: Math.sign(incomingVx) || 1,
+    });
+    body.vx = incomingVx * (o.type === 'snowman' ? 0.54 : 0.72);
+    body.vy = incomingVy * 0.42;
+    event(
+      body,
+      'break',
+      o.type === 'snowman' ? '눈사람이 사르르! 속도가 줄었어요' : '선물이 와르르! 길이 열렸어요',
+      pos.x,
+      pos.y,
+      o,
+    );
+    return;
+  }
   if (boost && !body.usedBoosts.has(o.id) && body.time < 110) {
     body.usedBoosts.add(o.id);
     body.boosts++;
@@ -157,6 +255,10 @@ function hitCircle(body, o, worldTime) {
       body.vx = Math.min(125, Math.max(body.vx, 28) + 19);
       body.vy = Math.max(body.vy, 16) + 12;
       event(body, 'boost', '새의 날갯바람 + 가속');
+    } else if (o.type === 'tree') {
+      body.vx = Math.max(body.vx, 19) + 10;
+      body.vy = Math.max(body.vy, 31);
+      event(body, 'boost', '전나무 가지가 퉁! 다시 날아요', pos.x, pos.y, o);
     } else {
       body.vx = Math.min(125, Math.max(body.vx, 16) + (o.type === 'spring' ? 16 : 9));
       body.vy = Math.min(75, Math.max(body.vy, o.type === 'spring' ? 35 : 26) + 10);
@@ -167,13 +269,17 @@ function hitCircle(body, o, worldTime) {
           ? '낙타의 포근한 담요! 통통'
           : o.type === 'shepherd'
             ? '목자의 탄성 돗자리!'
-            : '별빛 스프링! 훨씬 높이',
+            : '트램펄린! 훨씬 높이',
+        pos.x,
+        pos.y,
+        o,
       );
     }
-  } else if (o.type === 'tree') event(body, 'slow', '폭신한 가지가 속도를 줄였어요');
+  } else if (o.type === 'bell') event(body, 'bell', '댕—! 대형 종에서 반짝 반동', pos.x, pos.y, o);
+  else if (o.type === 'tree') event(body, 'bounce', '전나무 가지에서 통통!', pos.x, pos.y, o);
   else if (o.type === 'rock') event(body, 'bounce', '바위에 튕겼어요!');
 }
-function hitSegment(body, ax, ay, bx, by, restitution, object, text) {
+function hitSegment(body, ax, ay, bx, by, restitution, object, text, surface = null) {
   const dx = bx - ax,
     dy = by - ay,
     len2 = dx * dx + dy * dy;
@@ -183,7 +289,7 @@ function hitSegment(body, ax, ay, bx, by, restitution, object, text) {
   let nx = body.x - px,
     ny = body.y - py;
   const dist = Math.hypot(nx, ny);
-  if (dist >= body.r) return;
+  if (dist >= body.r) return null;
   body.contact = true;
   if (dist < 0.00001) {
     nx = -dy / Math.sqrt(len2);
@@ -195,16 +301,48 @@ function hitSegment(body, ax, ay, bx, by, restitution, object, text) {
   if (ny > 0.25) body.supportedAt = body.time;
   body.x = px + nx * (body.r + 0.01);
   body.y = py + ny * (body.r + 0.01);
+  if (surface) {
+    body.vx -= surface.vx;
+    body.vy -= surface.vy;
+  }
   const hit = impulse(body, nx, ny, restitution, 0.07);
+  if (surface) {
+    body.vx += surface.vx;
+    body.vy += surface.vy;
+  }
   if (hit > 2.5 && body.time - (body.cooldown.get(object.id) ?? -99) > 0.7) {
     body.cooldown.set(object.id, body.time);
     body.bounces++;
-    event(body, 'bounce', text);
+    markObject(body, object);
+    event(body, 'bounce', text, px, py, object);
   }
+  return { hit, x: px, y: py };
 }
 function simulate(body, world, h) {
   body.contact = false;
   body.time += h;
+  if (body.capture) {
+    const c = body.capture,
+      o = c.object,
+      angle = ((o.angle || 36) * Math.PI) / 180;
+    c.age += h;
+    const t = clamp(c.age / 0.32, 0, 1);
+    body.x = c.fromX + (o.x + Math.cos(angle) * 12 - c.fromX) * t;
+    body.y = c.fromY + (o.y + Math.sin(angle) * 12 - c.fromY) * t;
+    if (t >= 1) {
+      body.vx = Math.cos(angle) * 91;
+      body.vy = Math.sin(angle) * 91;
+      body.spin = -24;
+      body.boosts++;
+      body.capture = null;
+      markObject(body, o, { firedAt: body.time });
+      event(body, 'boost', '펑! 별 대포가 다시 멀리 쏴요', o.x, o.y, o);
+    }
+    body.distance = Math.max(0, body.x - body.startX);
+    body.maxX = Math.max(body.maxX, body.x);
+    body.maxHeight = Math.max(body.maxHeight, body.y - groundHeight(body.x));
+    return;
+  }
   body.vy -= GRAVITY * h;
   // An exceptionally long journey enters a headwind. It still lands and rolls naturally;
   // no timer may freeze a star in the air or teleport it onto the ground.
@@ -220,7 +358,50 @@ function simulate(body, world, h) {
   for (const o of nearby) {
     if ((o.type === 'river' || o.type === 'ice') && Math.abs(body.x - o.x) < o.width / 2)
       material = o.type;
+    if (o.type === 'snowman') hitCircle(body, { ...o, y: o.y + 8, r: 4.7 }, body.time);
     if (o.r) hitCircle(body, o, body.time);
+    if (body.capture) break;
+    if (o.type === 'updraft') {
+      const inside =
+        Math.abs(body.x - o.x) < o.width / 2 && body.y > o.y && body.y < o.y + o.height;
+      if (inside && !body.usedBoosts.has(o.id) && body.time < 110) {
+        body.usedBoosts.add(o.id);
+        body.boosts++;
+        markObject(body, o, { until: body.time + 1.5 });
+        event(body, 'boost', '상승기류! 별이 둥실 떠올라요', o.x, body.y, o);
+      }
+      if (inside && body.time < (body.objectStates.get(o.id)?.until || 0)) {
+        body.vy = Math.min(58, body.vy + 53 * h);
+        body.vx += 9 * h;
+      }
+    }
+    if (o.type === 'windmill' && body.time < 110) {
+      for (const blade of windmillBlades(o, body.time)) {
+        const surface = {
+          vx: -(o.omega ?? -1.7) * (body.y - o.y),
+          vy: (o.omega ?? -1.7) * (body.x - o.x),
+        };
+        const contact = hitSegment(
+          body,
+          blade.ax,
+          blade.ay,
+          blade.bx,
+          blade.by,
+          0.86,
+          o,
+          '풍차 날개에 탁!',
+          surface,
+        );
+        if (contact?.hit > 1 && !body.usedBoosts.has(o.id) && body.time < 110) {
+          body.usedBoosts.add(o.id);
+          body.boosts++;
+          body.vx = Math.max(35, body.vx + 18);
+          body.vy = Math.max(30, body.vy + 14);
+          markObject(body, o);
+          event(body, 'boost', '회전 풍차! 날개를 타고 재발사', contact.x, contact.y, o);
+        }
+      }
+    }
     if (o.type === 'stable') {
       hitSegment(body, o.x - 13, o.y + 12, o.x, o.y + 23, 0.92, o, '마굿간 지붕에서 통통!');
       hitSegment(body, o.x, o.y + 23, o.x + 13, o.y + 12, 0.92, o, '마굿간 지붕에서 통통!');
@@ -275,6 +456,13 @@ function simulate(body, world, h) {
     if (material === 'river') body.vx *= Math.exp(-2.0 * h);
   }
   body.surface = material;
+  // All energy transfers are bounded, even when a rotating blade and another
+  // spring are struck during the same fixed step.
+  const speed = Math.hypot(body.vx, body.vy);
+  if (speed > STAR_MAX_SPEED) {
+    body.vx *= STAR_MAX_SPEED / speed;
+    body.vy *= STAR_MAX_SPEED / speed;
+  }
   if (body.x < body.startX) {
     body.x = body.startX;
     body.vx = Math.max(0, body.vx);
@@ -296,9 +484,9 @@ function simulate(body, world, h) {
     event(body, 'rest', '별이 포근하게 멈췄어요');
   }
 }
-export function stepStar(body, world, dt) {
+export function stepStar(body, world, dt, { speed = 1 } = {}) {
   if (body.stopped) return body;
-  body.accumulator += clamp(dt, 0, 0.25);
+  body.accumulator += clamp(dt, 0, 0.25) * clamp(speed, 0.25, 2);
   while (body.accumulator + 1e-10 >= STAR_STEP && !body.stopped) {
     simulate(body, world, STAR_STEP);
     body.accumulator -= STAR_STEP;

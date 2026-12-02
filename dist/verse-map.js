@@ -404,7 +404,14 @@ export function drawVerseMap(
   map,
   camera,
   time,
-  { focusNote = null, found = 0, started = false } = {},
+  {
+    focusNote = null,
+    found = 0,
+    started = false,
+    quest = false,
+    actors = [],
+    drawActor = null,
+  } = {},
 ) {
   const { viewW: w, viewH: h } = VERSE_WORLD;
   g.fillStyle = '#a8c2cc';
@@ -497,7 +504,12 @@ export function drawVerseMap(
     g.ellipse(p.x - 1, p.y - 2, 6, 2, -0.25, 0, Math.PI * 2);
     g.fill();
   }
-  for (const object of map.objects) {
+  const scene = actors.length
+    ? [...map.objects, ...actors.map((actor) => ({ ...actor, actor: true }))].sort(
+        (a, b) => a.y - b.y,
+      )
+    : map.objects;
+  for (const object of scene) {
     if (
       object.x < camera.x - 130 ||
       object.x > camera.x + w + 130 ||
@@ -505,6 +517,10 @@ export function drawVerseMap(
       object.y > camera.y + h + 200
     )
       continue;
+    if (object.actor) {
+      drawActor?.(g, object);
+      continue;
+    }
     const note = map.notes.find((item) => item.ownerId === object.id && !item.found);
     if (note) paper(g, note, time);
     g.save();
@@ -543,7 +559,7 @@ export function drawVerseMap(
   g.fill();
   g.textAlign = 'center';
   g.fillStyle = '#ffe4a6';
-  g.fillText(`쪽지 ${found} / 3`, w - 74, 36);
+  g.fillText(quest ? `조각 ${found} / 5` : `쪽지 ${found} / 3`, w - 74, 36);
   const m = VERSE_MINIMAP;
   g.fillStyle = '#203e4cee';
   g.beginPath();
@@ -551,7 +567,7 @@ export function drawVerseMap(
   g.fill();
   g.fillStyle = '#e8efdf';
   g.font = '600 12px Pretendard,sans-serif';
-  g.fillText('마을 지도 · 눌러 이동', m.x + m.width / 2, m.y - 9);
+  g.fillText(quest ? '마을 지도 · 걸어가기' : '마을 지도 · 눌러 이동', m.x + m.width / 2, m.y - 9);
   g.fillStyle = '#a2b9ba';
   g.fillRect(m.x, m.y, m.width, m.height);
   for (const zone of VERSE_ZONES) {
@@ -579,9 +595,11 @@ export function drawVerseMap(
   g.font = '600 15px Pretendard,sans-serif';
   g.textAlign = 'left';
   g.fillText(
-    started
-      ? '지도를 밀어 이동 · 살짝 나온 쪽지를 눌러요'
-      : '세 구역을 탐험하며 숨어 있는 말씀을 찾아요',
+    quest
+      ? '방향키·WASD · 가고 싶은 곳 누르기'
+      : started
+        ? '지도를 밀어 이동 · 살짝 나온 쪽지를 눌러요'
+        : '세 구역을 탐험하며 숨어 있는 말씀을 찾아요',
     24,
     h - 23,
   );

@@ -6,9 +6,27 @@ import {
   stepStar,
   objectPosition,
   nearStarObjects,
+  windmillBlades,
+  STAR_FLIGHT_SPEED,
 } from './star-physics.js';
 
 const TAU = Math.PI * 2;
+const COURSE_CUES = {
+  spring: ['트램펄린', '높이 통통!', 15, true],
+  ice: ['얼음 호수', '빠르게 미끄럼', 0, true],
+  stable: ['경사 지붕', '각도를 바꿔요', 29],
+  bell: ['대형 종', '댕! 반동', 18],
+  tree: ['탄성 전나무', '가지가 퉁!', 19, true],
+  windmill: ['회전 풍차', '날개로 재발사', 24, true],
+  snowman: ['눈사람', '사르르 · 감속', 24],
+  cannon: ['별 대포', '쏙! 다시 발사', 18, true],
+  updraft: ['상승기류', '둥실 위로', 40, true],
+  giftpile: ['선물 더미', '와르르 · 감속', 19],
+  camel: ['낙타 담요', '포근하게 통통', 21, true],
+  shepherd: ['목자 돗자리', '다시 힘차게', 25, true],
+  rock: ['눈 덮인 바위', '방향이 바뀌어요', 14],
+  river: ['작은 강', '물수제비 · 감속', 0],
+};
 function ellipse(g, x, y, rx, ry, fill) {
   g.beginPath();
   g.ellipse(x, y, rx, ry, 0, 0, TAU);
@@ -75,11 +93,43 @@ function fir(g, x, y, size, shade = '#356b63') {
     );
   }
 }
-function sceneObject(g, o, sx, sy, scale, time) {
+export function drawStarCourseObject(g, o, sx, sy, scale, time, state = null) {
   const s = scale;
   g.save();
   g.translate(sx, sy);
   g.scale(s, s);
+  const hitAge = state ? Math.max(0, time - state.hitAt) : 99;
+  const kick = hitAge < 0.7 ? Math.sin(hitAge * 19) * Math.exp(-hitAge * 6) : 0;
+  if (state?.destroyed) {
+    const age = Math.min(hitAge, 2.5),
+      snowy = o.type === 'snowman';
+    for (let i = 0; i < (snowy ? 7 : 6); i++) {
+      const vx = (i - 2.5) * 5 + (state.direction || 1) * Math.min(18, state.impact * 0.2);
+      const x = vx * age,
+        ground = o.y - groundHeight(o.x + x),
+        y = Math.min(ground, -4 - (14 + (i % 3) * 5) * age + 14 * age * age);
+      if (snowy) ellipse(g, x, y, 2.2 + (i % 3) * 0.6, 1.7 + (i % 3) * 0.5, '#e9f2f1');
+      else {
+        g.save();
+        g.translate(x, y);
+        g.rotate(age * (i % 2 ? 3 : -4));
+        box(g, -2.8, -3, 5.6, 6, ['#ce7c85', '#68a79e', '#debb7f'][i % 3], 0.6, '#fff0c8');
+        shape(
+          g,
+          [
+            [0, -3],
+            [0, 3],
+          ],
+          null,
+          '#fff0c8',
+          0.9,
+        );
+        g.restore();
+      }
+    }
+    g.restore();
+    return;
+  }
   if (o.type === 'rock') {
     shape(
       g,
@@ -107,23 +157,22 @@ function sceneObject(g, o, sx, sy, scale, time) {
     );
   } else if (o.type === 'spring') {
     ellipse(g, 0, 2, 8.8, 2.5, '#3c536577');
-    shape(
-      g,
-      [
-        [-5, 0],
-        [-3, -2],
-        [3, -3.4],
-        [-3, -4.4],
-        [3, -5.5],
-        [5, -7],
-      ],
-      null,
-      '#d0ab62',
-      1.4,
-    );
-    ellipse(g, 0, -7, 7.2, 2.7, '#f3cd77');
-    ellipse(g, 0, -7.5, 5.4, 1.8, '#fff3bc');
-    drawStar(g, 0, -7.8, 2.5, '#c08b43');
+    const top = -6.5 + kick * 4;
+    for (const x of [-6, 6])
+      shape(
+        g,
+        [
+          [x, 1],
+          [x, top],
+          [x * 0.7, top],
+        ],
+        null,
+        '#d0ab62',
+        1.6,
+      );
+    ellipse(g, 0, top, 7.2, 2.7, '#f3cd77');
+    ellipse(g, 0, top - 0.5, 5.4, 1.8, '#67a9a4');
+    drawStar(g, 0, top - 0.8, 2.3, '#fff0bc');
   } else if (o.type === 'stable') {
     box(g, -11, -12, 22, 13, '#93725e', 0.8);
     for (let i = -9; i <= 9; i += 3)
@@ -165,7 +214,286 @@ function sceneObject(g, o, sx, sy, scale, time) {
     for (let i = -10; i <= 10; i += 4) ellipse(g, i, -11.2, 0.7, 0.7, '#ffe3a0');
     drawStar(g, 0, -17, 2, '#ffe0a5');
   } else if (o.type === 'tree') {
+    g.transform(1, 0, kick * 0.15, 1 - Math.abs(kick) * 0.1, 0, 0);
     fir(g, 0, 18, 31, '#46766b');
+    for (let i = 0; i < 6; i++)
+      ellipse(g, Math.sin(i * 7) * (3 + i * 0.5), -9 + i * 3.4, 0.75, 0.75, '#ffe5a7');
+  } else if (o.type === 'bell') {
+    const swing = Math.sin(time * 2 + (o.phase || 0)) * 0.09 + kick * 0.45;
+    box(g, -10, -10, 2, 29, '#87664e', 0.5);
+    box(g, 8, -10, 2, 29, '#87664e', 0.5);
+    box(g, -11, -11, 22, 3, '#b89667', 0.5);
+    shape(
+      g,
+      [
+        [-10, -12],
+        [0, -15],
+        [10, -12],
+      ],
+      null,
+      '#e9f2f1',
+      2,
+    );
+    g.save();
+    g.rotate(swing);
+    shape(
+      g,
+      [
+        [0, -9],
+        [0, -5],
+      ],
+      null,
+      '#e2c37f',
+      1.3,
+    );
+    shape(
+      g,
+      [
+        [-3, -5],
+        [3, -5],
+        [4, 1],
+        [6, 4],
+        [-6, 4],
+        [-4, 1],
+      ],
+      '#dfb458',
+      '#fff0bb',
+      0.6,
+    );
+    ellipse(g, 0, 4, 6, 1.9, '#a77838');
+    ellipse(g, 0, 5.2, 1.1, 1.8, '#ffe1a0');
+    shape(
+      g,
+      [
+        [-1.5, -3.5],
+        [-2.5, 1],
+      ],
+      null,
+      '#fff4ce',
+      1.2,
+    );
+    g.restore();
+    if (hitAge < 0.8) {
+      g.globalAlpha = 1 - hitAge / 0.8;
+      for (const side of [-1, 1])
+        shape(
+          g,
+          [
+            [side * (9 + hitAge * 8), -5],
+            [side * (11 + hitAge * 8), 0],
+            [side * (9 + hitAge * 8), 5],
+          ],
+          null,
+          '#ffe9ae',
+          1.1,
+        );
+    }
+  } else if (o.type === 'windmill') {
+    shape(
+      g,
+      [
+        [-7, 24],
+        [-4, -6],
+        [4, -6],
+        [7, 24],
+      ],
+      '#bf9b78',
+      '#705b58',
+      0.6,
+    );
+    box(g, -2.8, 11, 5.6, 7, '#ffd79c', 0.8);
+    shape(
+      g,
+      [
+        [-7, -6],
+        [0, -12],
+        [7, -6],
+      ],
+      '#a9646b',
+      '#eee9da',
+      1.2,
+    );
+    for (const blade of windmillBlades(o, time)) {
+      const ax = blade.ax - o.x,
+        ay = -(blade.ay - o.y),
+        bx = blade.bx - o.x,
+        by = -(blade.by - o.y);
+      const dx = bx - ax,
+        dy = by - ay,
+        len = Math.hypot(dx, dy),
+        nx = (-dy / len) * 2,
+        ny = (dx / len) * 2;
+      shape(
+        g,
+        [
+          [ax, ay],
+          [bx, by],
+          [bx + nx, by + ny],
+          [ax + nx, ay + ny],
+        ],
+        '#f1ddac',
+        '#ac8454',
+        0.7,
+      );
+      for (let j = 1; j < 4; j++)
+        shape(
+          g,
+          [
+            [ax + (dx * j) / 4, ay + (dy * j) / 4],
+            [ax + (dx * j) / 4 + nx, ay + (dy * j) / 4 + ny],
+          ],
+          null,
+          '#ad8a5e',
+          0.5,
+        );
+    }
+    ellipse(g, 0, 0, 2.5, 2.5, '#eecb79');
+    drawStar(g, 0, 0, 1.4, '#fff5c4');
+  } else if (o.type === 'snowman') {
+    ellipse(g, 0, 5, 8, 1.7, '#354f632a');
+    ellipse(g, 0, 0, 6.2, 6, '#dae8ed');
+    ellipse(g, -1, -1, 4.8, 4.8, '#f2f3e8');
+    ellipse(g, 0, -8, 4.7, 4.8, '#f5f4e8');
+    box(g, -5, -4.4, 10, 2, '#be727c', 0.8);
+    box(g, 2.5, -3, 2, 5, '#be727c', 0.5);
+    box(g, -5.2, -13.2, 10.4, 1.5, '#426775', 0.5);
+    box(g, -3, -18, 6, 5, '#426775', 0.7);
+    for (const x of [-1.8, 1.8]) ellipse(g, x, -9, 0.55, 0.65, '#485b68');
+    shape(
+      g,
+      [
+        [0, -7.8],
+        [4, -6.6],
+        [0, -6.3],
+      ],
+      '#da9a64',
+    );
+    shape(
+      g,
+      [
+        [-5, -3],
+        [-10, -8],
+        [-12, -8],
+      ],
+      null,
+      '#987357',
+      0.8,
+    );
+    shape(
+      g,
+      [
+        [5, -3],
+        [10, -7],
+        [12, -7],
+      ],
+      null,
+      '#987357',
+      0.8,
+    );
+    ellipse(g, 0, -0.6, 0.65, 0.75, '#59717b');
+    ellipse(g, 0, 2.3, 0.65, 0.75, '#59717b');
+  } else if (o.type === 'cannon') {
+    ellipse(g, 0, 6, 11, 2.5, '#314d6044');
+    box(g, -8, 2, 15, 3, '#93704e', 1);
+    for (const x of [-6, 6]) {
+      ellipse(g, x, 5, 3.8, 3.8, '#5b5558');
+      ellipse(g, x, 5, 2.5, 2.5, '#d3b270');
+    }
+    g.save();
+    g.rotate((-(o.angle || 36) * Math.PI) / 180);
+    box(g, -6 - kick * 2, -4, 18, 8, '#477f87', 2, '#e9cf90');
+    ellipse(g, 12 - kick * 2, 0, 2, 5.2, '#dfc081');
+    ellipse(g, 12 - kick * 2, 0, 1, 3.7, '#263f54');
+    drawStar(g, 2, -0.2, 2.6, '#ffebae');
+    g.restore();
+    const fireAge = state?.firedAt == null ? 99 : time - state.firedAt;
+    if (fireAge < 0.5) {
+      g.globalAlpha = 1 - fireAge * 2;
+      for (let i = 0; i < 5; i++)
+        ellipse(
+          g,
+          12 + fireAge * 30 + i,
+          -9 - fireAge * 20 - i * 2,
+          1.5 + fireAge * 7,
+          1.5 + fireAge * 7,
+          '#e8e9d9',
+        );
+    }
+  } else if (o.type === 'updraft') {
+    for (let i = 0; i < 8; i++) {
+      const age = (time * 0.45 + i / 8) % 1,
+        x = Math.sin(age * 10 + i) * 12,
+        y = -age * o.height;
+      g.globalAlpha = Math.sin(age * Math.PI) * 0.6;
+      shape(
+        g,
+        [
+          [x - 5, y + 6],
+          [x, y],
+          [x + 5, y + 6],
+        ],
+        null,
+        '#b4e5df',
+        0.9,
+      );
+    }
+    g.globalAlpha = 1;
+    ellipse(g, 0, 0, o.width / 2, 2.2, '#9bd4d077');
+    shape(
+      g,
+      [
+        [-o.width / 2, 0],
+        [-o.width / 2, -13],
+      ],
+      null,
+      '#9a7d61',
+      0.9,
+    );
+    shape(
+      g,
+      [
+        [-o.width / 2, -13],
+        [-o.width / 2 + 7, -11 + Math.sin(time * 5)],
+        [-o.width / 2, -9],
+      ],
+      '#ead49d',
+    );
+  } else if (o.type === 'giftpile') {
+    const boxes = [
+      [-7, 4, 7, '#b97883'],
+      [1, 4, 8, '#6fa89d'],
+      [-3, -3, 7, '#d6b374'],
+      [5, -3, 5, '#91aac6'],
+    ];
+    for (const [x, y, size, color] of boxes) {
+      box(g, x, y - size, size, size, color, 0.6, '#eee3be');
+      shape(
+        g,
+        [
+          [x + size / 2, y - size],
+          [x + size / 2, y],
+          [x + size / 2, y - size / 2],
+          [x, y - size / 2],
+          [x + size, y - size / 2],
+        ],
+        null,
+        '#fff0c7',
+        0.8,
+      );
+      shape(
+        g,
+        [
+          [x + size / 2, y - size],
+          [x + size / 2 - 2, y - size - 2],
+          [x + size / 2, y - size - 1],
+          [x + size / 2 + 2, y - size - 2],
+          [x + size / 2, y - size],
+        ],
+        null,
+        '#fff0c7',
+        0.7,
+      );
+    }
   } else if (o.type === 'camel') {
     ellipse(g, 0, 5.5, 13, 2, '#24334733');
     shape(
@@ -347,6 +675,7 @@ export function starFlightStation(ctx) {
     power = 0;
   let body = null,
     cameraX = -25,
+    cameraY = 0,
     zoom = 3.2,
     lastEvent = 0,
     stopAge = 0;
@@ -359,7 +688,7 @@ export function starFlightStation(ctx) {
     particles = [];
   const reduced =
     typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const screen = (x, y) => ({ x: (x - cameraX) * zoom, y: 302 - y * zoom });
+  const screen = (x, y) => ({ x: (x - cameraX) * zoom, y: 302 - (y - cameraY) * zoom });
   function chooseAngle() {
     angle = clamp(Number(slider.value), 12, 78);
     manualAngle = true;
@@ -392,7 +721,7 @@ export function starFlightStation(ctx) {
         ? '힘을 너무 줬어요! 삐끗… 그래도 별은 여행을 떠나요.'
         : power >= 0.96
           ? '완벽한 힘! 별을 멀리 보내요!'
-          : '출발! 지붕과 담요를 만나면 다시 튕겨요.',
+          : '출발! 트램펄린·풍차·대포를 만나면 다시 날아요.',
       body.overhit ? 'miss' : power >= 0.96 ? 'perfect' : 'good',
     );
     k.tone(body.overhit ? 55 : 79, 0.28);
@@ -415,8 +744,18 @@ export function starFlightStation(ctx) {
   };
   function effect(e) {
     if (e.kind === 'rest') return;
-    k.feedback(e.text, e.kind === 'boost' ? 'perfect' : e.kind === 'slow' ? 'miss' : 'good');
-    k.tone(e.kind === 'boost' ? 81 : e.kind === 'splash' ? 60 : 70, 0.08);
+    k.feedback(
+      e.text,
+      e.kind === 'boost' ? 'perfect' : e.kind === 'slow' || e.kind === 'break' ? 'miss' : 'good',
+    );
+    if (e.kind === 'bell') {
+      k.tone(79, 0.5);
+      k.tone(91, 0.4);
+    } else if (e.objectType === 'cannon' && e.kind === 'boost') {
+      k.tone(48, 0.15);
+      k.tone(76, 0.3);
+    } else
+      k.tone(e.kind === 'boost' ? 81 : e.kind === 'splash' || e.kind === 'break' ? 60 : 70, 0.08);
     flash = e.kind === 'boost' ? 0.25 : 0;
     shake = reduced ? 0 : e.kind === 'boost' ? 0.2 : 0.07;
     if (!reduced)
@@ -427,7 +766,12 @@ export function starFlightStation(ctx) {
           vx: Math.cos(i * 2.4) * (7 + i),
           vy: Math.sin(i * 2.4) * 9 + 6,
           life: 0.7,
-          color: e.kind === 'splash' ? '#98dce5' : e.kind === 'slow' ? '#cce4db' : '#ffe4a3',
+          color:
+            e.kind === 'splash'
+              ? '#98dce5'
+              : e.kind === 'slow' || e.objectType === 'snowman'
+                ? '#e0eeeb'
+                : '#ffe4a3',
         });
   }
   function finish() {
@@ -552,7 +896,33 @@ export function starFlightStation(ctx) {
       const position = objectPosition(o, body?.time || 0),
         p = screen(position.x, position.y);
       if (p.x < -90 || p.x > 730) continue;
-      sceneObject(g, o, p.x, p.y, zoom, body?.time || cloudAge);
+      drawStarCourseObject(
+        g,
+        o,
+        p.x,
+        p.y,
+        zoom,
+        body?.time || cloudAge,
+        body?.objectStates.get(o.id),
+      );
+      const cue = COURSE_CUES[o.type];
+      if (cue && zoom >= 1.25 && !body?.objectStates.get(o.id)?.destroyed) {
+        const labelY = p.y - cue[2] * zoom;
+        const labelWidth = Math.max(51, cue[0].length * 10 + 15);
+        if (labelY > 74 && labelY < 320) {
+          box(
+            g,
+            p.x - labelWidth / 2,
+            labelY - 8,
+            labelWidth,
+            17,
+            '#203b50e6',
+            5,
+            cue[3] ? '#d8bd7d' : '#8da9b5',
+          );
+          text(g, cue[0], p.x, labelY, 10, cue[3] ? '#ffe4a3' : '#dce9ea');
+        }
+      }
       if (o.type === 'spring' || o.type === 'shepherd' || o.type === 'camel') {
         const markerY = p.y - (o.type === 'camel' ? 19 : 14) * zoom;
         drawStar(g, p.x, markerY, 4.5 + Math.sin(cloudAge * 3 + o.x) * 0.6, '#ffe4a0');
@@ -651,7 +1021,7 @@ export function starFlightStation(ctx) {
     text(g, body ? '현재 거리' : '발사 각도', 30, 24, 10, '#bbccda', 'left');
     if (phase === 'angle' && k.started) {
       box(g, 190, 15, 275, 40, '#233c53dd', 10);
-      text(g, '금빛 물체는 가속 · 바위와 지붕은 튕김', 327, 35, 13, '#ede8d2');
+      text(g, '금빛 표지 = 다시 날려주는 친구', 327, 35, 13, '#ede8d2');
     }
     if (phase === 'power') {
       box(g, 178, 72, 286, 86, '#18283ff2', 12, '#f1dba455');
@@ -701,6 +1071,23 @@ export function starFlightStation(ctx) {
         13,
         '#d9e8e8',
       );
+      const ahead = world.objects.find(
+        (o) => o.x > body.x + 7 && COURSE_CUES[o.type] && !body.objectStates.get(o.id)?.destroyed,
+      );
+      if (ahead) {
+        const cue = COURSE_CUES[ahead.type];
+        box(g, 402, 15, 222, 49, '#18283fe8', 9, cue[3] ? '#d4bc7c80' : '#b5cbd055');
+        text(
+          g,
+          '앞으로 ' + Math.max(0, Math.round(ahead.x - body.x)) + 'm · ' + cue[0],
+          414,
+          30,
+          12,
+          cue[3] ? '#ffe4a3' : '#e0ebec',
+          'left',
+        );
+        text(g, cue[1], 414, 48, 11, '#b9d6dc', 'left');
+      }
       const y = 344;
       box(g, 20, y - 3, 600, 7, '#3c5264aa', 4);
       const chartRange = Math.max(1500, Math.ceil(body.maxX / 1000) * 1000);
@@ -731,6 +1118,24 @@ export function starFlightStation(ctx) {
     g.globalAlpha = 1;
     if (body) {
       const p = screen(body.x, body.y);
+      if (!reduced && Math.hypot(body.vx, body.vy) > 48 && !body.stopped) {
+        for (let i = 0; i < 5; i++) {
+          const age = (cloudAge * 4 + i / 5) % 1,
+            offset = (i - 2) * 9;
+          g.globalAlpha = (1 - age) * 0.35;
+          shape(
+            g,
+            [
+              [p.x - 16 - age * 38, p.y + offset],
+              [p.x - 37 - age * 38, p.y + offset],
+            ],
+            null,
+            '#fff1c7',
+            1.2,
+          );
+        }
+        g.globalAlpha = 1;
+      }
       const ground = screen(body.x, groundHeight(body.x));
       ellipse(
         g,
@@ -797,11 +1202,13 @@ export function starFlightStation(ctx) {
       }
       if (phaseTime > 4.2) fire();
     } else if (phase === 'flight') {
-      stepStar(body, world, d);
-      const desiredZoom = clamp(218 / Math.max(68, body.y + 20), 0.55, 3.2);
+      stepStar(body, world, d, { speed: STAR_FLIGHT_SPEED });
+      const localGround = groundHeight(body.x);
+      const desiredZoom = clamp(218 / Math.max(68, body.y - localGround + 20), 0.55, 3.2);
       zoom += (desiredZoom - zoom) * (1 - Math.exp(-d * 3));
-      const desiredX = Math.max(-25, body.x - 210 / zoom);
-      cameraX += (desiredX - cameraX) * (1 - Math.exp(-d * 5));
+      cameraY += (localGround - cameraY) * (1 - Math.exp(-d * 4));
+      const desiredX = Math.max(-25, body.x - (body.vx > 55 ? 185 : 210) / zoom);
+      cameraX += (desiredX - cameraX) * (1 - Math.exp(-d * 7));
       if (!reduced && !body.stopped) trail.push({ x: body.x, y: body.y, life: 0.9 });
       for (const e of body.events)
         if (e.id > lastEvent) {

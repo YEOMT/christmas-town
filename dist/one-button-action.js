@@ -1,3 +1,4 @@
+import {drawRaceCamel, raceScenery, camelDust} from './party-camel.js';
 import {
   createOneButtonKit,
   paintNight,
@@ -505,92 +506,6 @@ function signalHalo(g, x, y, rx, ry, color) {
   g.stroke();
 }
 
-function camel(g, x, y, t, air, reduced) {
-  sprite(g, x, y, 1.32, (c) => {
-    for (const [index, p] of [-23, -12, 13, 23].entries()) {
-      const angle = reduced
-        ? 0
-        : air
-          ? 0.16 * (index % 2 ? 1 : -1)
-          : Math.sin(t * 11 + index * 2.05) * 0.32;
-      c.save();
-      c.translate(p, -21);
-      c.rotate(angle);
-      shape(
-        c,
-        [
-          [-3, 0],
-          [3, 0],
-          [4, 10],
-          [1, 19],
-          [6, 21],
-          [5, 23],
-          [-3, 22],
-          [-3, 17],
-          [0, 10],
-        ],
-        index % 2 ? '#bf8b64' : '#ae795e',
-      );
-      c.restore();
-    }
-    shape(
-      c,
-      [
-        [-32, -21],
-        [-35, -32],
-        [-30, -38],
-        [-21, -40],
-        [-15, -48],
-        [-9, -49],
-        [-3, -44],
-        [2, -42],
-        [8, -48],
-        [15, -48],
-        [22, -41],
-        [28, -43],
-        [32, -53],
-        [36, -66],
-        [42, -69],
-        [48, -64],
-        [54, -63],
-        [57, -58],
-        [50, -54],
-        [41, -55],
-        [39, -43],
-        [32, -29],
-        [23, -20],
-        [8, -16],
-        [-14, -16],
-      ],
-      '#dda774',
-    );
-    shape(
-      c,
-      [
-        [-26, -36],
-        [-16, -39],
-        [-5, -38],
-        [10, -41],
-        [19, -35],
-        [16, -23],
-        [-18, -25],
-      ],
-      '#b86c70',
-    );
-    line(c, -18, -34, 12, -32, '#ebc38d', 3);
-    line(c, 39, -54, 17, -39, '#a47b66', 2);
-    circle(c, 43, -63, 1.7, '#503d41');
-    shape(
-      c,
-      [
-        [36, -66],
-        [35, -73],
-        [40, -69],
-      ],
-      '#bb8466',
-    );
-  });
-}
 function obstacle(g, x, y, type) {
   sprite(g, x, y, type === 'stream' ? 1.55 : 1.4, (c) => {
     oval(c, 0, 2, 30, 5, 'rgba(38,33,42,.32)');
@@ -898,6 +813,7 @@ function drawRunner(k, s, ctx) {
     base = 270,
     spd = [205, 275, 355][w.stage];
   const reduced = s.reduced;
+  raceScenery(g, k.time, w.stage, reduced);
   for (let i = 0; i < 15; i++) {
     const lx = i * 59 - ((reduced ? 0 : k.time * spd) % 59) - 9;
     line(g, lx, 272, lx + 9, 272, '#d3b596', 2);
@@ -935,7 +851,10 @@ function drawRunner(k, s, ctx) {
     for (let i = 0; i < 4; i++)
       circle(g, x - 30 - i * 7 * recoil, base - 3 - i * 3 * recoil, 1.5 + i * 0.5, '#e1c8a4');
   }
-  camel(g, x, base - lift - bob, k.time, airborne > 0.15, reduced);
+  const landingAge = age - jumpDuration;
+  const landing = landingAge >= 0 && landingAge < 0.23 ? Math.sin((landingAge / 0.23) * Math.PI) : 0;
+  camelDust(g, x, base, k.time, airborne, landing, reduced);
+  drawRaceCamel(g, x, base - lift - bob, k.time, airborne, landing, reduced);
   if (s.portrait) g.drawImage(s.portrait, x - 44, base - lift - bob - 136, 88, 102);
   else drawAvatarAt(g, ctx.profile, x - 2, base - lift - bob - 38, 0.8, 0, 'right');
   g.restore();

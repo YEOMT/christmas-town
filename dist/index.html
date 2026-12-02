@@ -23,6 +23,9 @@
     <link rel="stylesheet" href="star-flight.css" />
     <link rel="stylesheet" href="one-button.css" />
     <link rel="stylesheet" href="event-room.css" />
+    <link rel="stylesheet" href="party-ui.css" />
+    <link rel="stylesheet" href="party-arcade.css" />
+    <link rel="stylesheet" href="raffle-ui.css" />
     <script defer src="assets/lucide.min.js"></script>
     <script defer src="assets/qrcode.min.js"></script>
     <script type="module" src="app.js"></script>
@@ -76,6 +79,33 @@
             <i data-lucide="sliders-horizontal"></i><span>행사 진행</span></button
           ><button id="invite" class="btn gold">
             <i data-lucide="user-round-plus"></i>친구 초대
+          </button>
+        </div>
+      </section>
+      <section class="festival-feature" aria-labelledby="festival-feature-title">
+        <div class="festival-feature-copy">
+          <span class="party-eyebrow">NEW · 함께하는 성탄 축제</span>
+          <h2 id="festival-feature-title">우리의 마음을 모아,<br />성탄 마을 한 바퀴.</h2>
+          <p>주사위는 통통, 썰매는 씽씽.<br />세 가지 답을 이어 말하고, 우리 팀을 응원해요.</p>
+          <button class="btn gold" id="party-open">
+            합심 썰매 레이스 시작 <span aria-hidden="true">↗</span></button
+          ><small>2–6팀 · 진행자 PC 한 대로도 함께</small>
+        </div>
+        <div
+          class="festival-feature-art"
+          role="img"
+          aria-label="눈 덮인 크리스마스 마을과 썰매 길"
+        ></div>
+        <div class="festival-side-actions">
+          <button id="quest-open">
+            <span>COOPERATIVE JOURNEY</span><strong>함께 완성하는 성탄 이야기</strong
+            ><small>다섯 조각, 다섯 말씀, 하나의 기쁨 ↗</small></button
+          ><button id="raffle-open">
+            <span>A LITTLE CHRISTMAS GIFT</span><strong>성탄 선물 추첨소</strong
+            ><small>모두에게 똑같이 찾아오는 설렘 ↗</small></button
+          ><button id="event-desk-open">
+            <span>HOST’S NOTE</span><strong>60분 행사 진행표</strong
+            ><small>환영부터 찬양까지 차근차근 ↗</small>
           </button>
         </div>
       </section>
@@ -181,8 +211,8 @@
           </div>
         </div>
         <p class="challenge-caption">
-          언제든 시작하고, 나의 최고 기록을 넘어서요. 진행자 없이도 12종목에 자유롭게 도전할 수
-          있어요.
+          11가지 아케이드에서 나의 최고 기록에 도전하고, 협동 말씀 여정에서 성탄의 기쁨을 함께
+          나눠요.
         </p>
         <div id="game-cards" class="game-strip" aria-label="미니게임 목록"></div>
       </section>
@@ -214,7 +244,7 @@
             <div class="score-head">
               <span class="score-symbol"><i data-lucide="crown"></i></span>
               <h3>종합 랭킹</h3>
-              <span id="award-state" class="award-state">실시간 · 1,200점</span>
+              <span id="award-state" class="award-state">실시간 · 1,100점</span>
             </div>
             <div id="total-preview"></div>
           </article>
