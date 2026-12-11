@@ -575,3 +575,263 @@
     animation: none;
   }
 }
+
+.rf-source-actions,
+.rf-ticket-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.rf-source-actions {
+  margin-top: 10px;
+}
+.rf-import-tickets {
+  background: linear-gradient(135deg, #9d3a48, #89323c);
+  border-color: #cf8c83;
+  color: #fff2df;
+  font-weight: 750 !important;
+  max-width: 100%;
+}
+.rf-import-tickets:hover {
+  background: #ad4752;
+}
+.rf-ticket-rule,
+.rf-eligible {
+  color: #d5e0d6;
+  font-size: 0.88rem;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+.rf-ticket-rule {
+  margin: 8px 0 0;
+}
+.rf-eligible {
+  margin-top: 8px;
+}
+.rf-eligible summary {
+  cursor: pointer;
+  color: #f6d599;
+  padding-block: 9px;
+}
+.rf-ticket-roster {
+  list-style: none;
+  padding: 0 12px;
+  margin: 12px 0 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  max-height: min(28dvh, 232px);
+  border: 1px solid #63766f;
+  border-radius: 10px;
+  background: #203035;
+}
+.rf-ticket-roster li {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding-block: 9px;
+  font-size: 0.91rem;
+}
+.rf-ticket-roster li + li {
+  border-top: 1px solid #3e5050;
+}
+.rf-ticket-roster strong {
+  overflow-wrap: anywhere;
+}
+.rf-ticket-roster code,
+.rf-log-ticket {
+  color: #ffcc9c;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.87rem;
+}
+.raffle-dialog.ribbon-wallet {
+  width: min(478px, calc(100vw - 22px));
+  background: #203335;
+}
+.ribbon-wallet .raffle-head {
+  position: sticky;
+  top: 0;
+  background: #233839;
+  z-index: 2;
+  padding: 12px 18px;
+  border-bottom: 1px solid #e3c68f38;
+}
+.ribbon-wallet .raffle-head h2 {
+  font-size: 1.2rem;
+}
+.rw-summary {
+  position: relative;
+  display: grid;
+  padding: 20px 18px 22px 100px;
+  background:
+    linear-gradient(90deg, #213b3b9c, #1a3336d4 28%, #162b32b3),
+    url('art/party-crane-night.webp') center 36% / cover;
+  align-content: center;
+  min-height: 110px;
+}
+.rw-count {
+  font-size: 1.72rem;
+  font-weight: 850;
+  color: #fff0c5;
+  letter-spacing: -0.03em;
+}
+.rw-caption,
+.rw-tip {
+  font-size: 0.9rem;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+.rw-caption {
+  margin: 4px 0 0;
+  color: #f9f1db;
+}
+.rw-body {
+  padding: 14px 16px 18px;
+}
+.rw-areas,
+.rw-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.rw-areas {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.rw-areas li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 8px 0;
+  border: 1px solid #50625c;
+  border-radius: 11px;
+  color: #d1e0d8;
+  font-size: 0.82rem;
+}
+.rw-areas strong {
+  color: #fff2cb;
+  letter-spacing: 0.06em;
+  font-size: 1.05rem;
+}
+.rw-areas .rw-done {
+  background: #32534b;
+  border-color: #749580;
+}
+.rw-tip {
+  margin: 13px 0 2px;
+  color: #dbe4dd;
+}
+.rw-list {
+  display: grid;
+  gap: 10px;
+}
+.rw-list:not(:empty) {
+  margin-top: 13px;
+}
+.rw-ticket {
+  background:
+    radial-gradient(circle at 0 50%, #203335 6px, transparent 6.5px),
+    radial-gradient(circle at 100% 50%, #203335 6px, transparent 6.5px),
+    linear-gradient(110deg, #f1d49c, #fff4d5 42%, #f9e8b9);
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr);
+  border-radius: 10px;
+  box-shadow: 0 3px 6px #12262885;
+  color: #382e29;
+}
+.rw-stamp {
+  position: relative;
+  border-right: 2px dashed #ba936389;
+  margin: 6px 0;
+}
+.rw-print {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 11px 18px 11px 13px;
+}
+.rw-owner {
+  font-size: 1.06rem;
+  line-height: 1.22;
+  overflow-wrap: anywhere;
+}
+.rw-place {
+  color: #795131;
+  font-size: 0.8rem;
+  word-break: keep-all;
+}
+.rw-number {
+  font-weight: 800;
+  font-size: 1.02rem;
+  letter-spacing: 0.08em;
+  color: #983a3c;
+}
+.rw-bow {
+  --rw-scale: 1;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 54px;
+  height: 49px;
+  transform: translate(-50%, -47%) rotate(-7deg) scale(var(--rw-scale));
+  filter: drop-shadow(0 2px 2px #45171e57);
+}
+.rw-summary .rw-bow {
+  left: 51px;
+  --rw-scale: 1.29;
+}
+.rw-stamp .rw-bow {
+  --rw-scale: 0.83;
+}
+.rw-bow::before,
+.rw-bow::after {
+  content: '';
+  position: absolute;
+  width: 16px;
+  height: 32px;
+  top: 14px;
+  left: 17px;
+  transform-origin: center 2px;
+  transform: rotate(23deg);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 48% 77%, 0 100%);
+  background: linear-gradient(100deg, #a82940, #db4650 58%, #a42735);
+}
+.rw-bow::after {
+  left: 21px;
+  transform: rotate(-27deg);
+  background: linear-gradient(105deg, #9b2638, #c43e4b 53%, #f56760);
+}
+.rw-loop,
+.rw-knot {
+  position: absolute;
+  z-index: 1;
+  box-shadow:
+    inset 0 1px 1px #ffd8be94,
+    inset 1px -3px 2px #78152a98;
+}
+.rw-loop {
+  left: 1px;
+  top: 2px;
+  width: 28px;
+  height: 22px;
+  transform: rotate(19deg);
+  background: radial-gradient(ellipse at 100% 56%, #992636 2%, #bd3542 29%, #f46362 70%, #b82e41);
+  border-radius: 32% 75% 48% 42%;
+}
+.rw-loop:nth-child(2) {
+  left: 25px;
+  transform: scaleX(-1) rotate(19deg);
+}
+.rw-knot {
+  width: 15px;
+  height: 15px;
+  left: 20px;
+  top: 9px;
+  background: linear-gradient(125deg, #ffc1a4, #e75552 33%, #ae2435 70%);
+  border-radius: 45%;
+}

@@ -53,7 +53,7 @@
               ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1"
             },
             "area": {
-              ".validate": "newData.isString() && (newData.val() === 'plaza' || newData.val() === 'church')"
+              ".validate": "newData.isString() && newData.val().matches(/^(plaza|church|cafe)$/)"
             },
             "direction": {
               ".validate": "newData.isString() && (newData.val() === 'front' || newData.val() === 'back' || newData.val() === 'left' || newData.val() === 'right')"
@@ -222,6 +222,9 @@
             },
             "$other": {
               ".validate": false
+            },
+            "travelId": {
+              ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{24}$/)"
             }
           }
         },
@@ -238,7 +241,7 @@
           ".read": "auth != null && root.child('towns').child($room).child('members').child(auth.uid).val() === true",
           "$uid": {
             ".write": "auth != null && root.child('towns').child($room).child('members').child(auth.uid).val() === true && auth.uid === $uid",
-            ".validate": "newData.hasChildren(['id','name','color','rounds','total'])",
+            ".validate": "newData.hasChildren(['id','name','color','rounds','total']) && (!root.child('towns').child($room).child('control/round').exists() || !newData.child('latest').exists() || newData.child('latest/roundId').val() !== root.child('towns').child($room).child('control/round').child('id').val() || data.child('completed').child(newData.child('latest/roundId').val()).val() === true || (root.child('towns').child($room).child('control/round').child('memberIds').child(auth.uid).val() === true && (!root.child('towns').child($room).child('control/round').child('endsAt').exists() || (now >= root.child('towns').child($room).child('control/round').child('startsAt').val() && now <= root.child('towns').child($room).child('control/round').child('endsAt').val() + 15000)) && (!root.child('towns').child($room).child('control/round').child('endsAt').exists() || newData.child('latest/seconds').val() <= root.child('towns').child($room).child('control/round').child('durationSeconds').val() + 2)))",
             "id": {
               ".validate": "newData.val() === $uid"
             },
@@ -359,7 +362,7 @@
           ".read": "auth != null && root.child('towns').child($room).child('members').child(auth.uid).val() === true",
           ".write": "auth != null && root.child('towns').child($room).child('meta/creatorId').val() === auth.uid",
           "round": {
-            ".validate": "newData.hasChildren(['id','gameId','startedAt','members','memberIds'])",
+            ".validate": "newData.hasChildren(['id','gameId','startedAt','members','memberIds']) && ((!newData.child('durationSeconds').exists() && !newData.child('startsAt').exists() && !newData.child('endsAt').exists() && !newData.child('forced').exists()) || (newData.child('forced').val() === true && newData.child('startsAt').val() === newData.child('startedAt').val() + 4000 && newData.child('endsAt').val() === newData.child('startsAt').val() + newData.child('durationSeconds').val() * 1000 && newData.child('gameId').val() !== 'verse'))",
             "id": {
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
             },
@@ -391,6 +394,18 @@
             },
             "$other": {
               ".validate": false
+            },
+            "forced": {
+              ".validate": "newData.val() === true"
+            },
+            "durationSeconds": {
+              ".validate": "newData.isNumber() && newData.val() >= 15 && newData.val() <= 600 && newData.val() % 1 === 0"
+            },
+            "startsAt": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= now + 64000"
+            },
+            "endsAt": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= now + 664000"
             }
           },
           "finalResults": {
@@ -424,13 +439,36 @@
           },
           "$other": {
             ".validate": false
+          },
+          "travel": {
+            ".validate": "newData.hasChildren(['id','area','issuedAt','expiresAt','memberIds']) && newData.child('expiresAt').val() === newData.child('issuedAt').val() + 30000",
+            "id": {
+              ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{24}$/)"
+            },
+            "area": {
+              ".validate": "newData.isString() && newData.val().matches(/^(plaza|church|cafe)$/)"
+            },
+            "issuedAt": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= now + 60000"
+            },
+            "expiresAt": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= now + 90000"
+            },
+            "memberIds": {
+              "$uid": {
+                ".validate": "newData.val() === true && root.child('towns').child($room).child('members').child($uid).val() === true"
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         },
         "finished": {
           ".read": "auth != null && root.child('towns').child($room).child('members').child(auth.uid).val() === true",
           "$roundId": {
             "$uid": {
-              ".write": "auth != null && root.child('towns').child($room).child('members').child(auth.uid).val() === true && auth.uid === $uid && root.child('towns').child($room).child('control/round/id').val() === $roundId && root.child('towns').child($room).child('control/round/memberIds').child($uid).val() === true && newData.val() === true",
+              ".write": "auth != null && root.child('towns').child($room).child('members').child(auth.uid).val() === true && auth.uid === $uid && root.child('towns').child($room).child('control/round/id').val() === $roundId && root.child('towns').child($room).child('control/round/memberIds').child($uid).val() === true && newData.val() === true && (data.val() === true || (!root.child('towns').child($room).child('control/round').child('endsAt').exists() || (now >= root.child('towns').child($room).child('control/round').child('startsAt').val() && now <= root.child('towns').child($room).child('control/round').child('endsAt').val() + 15000)))",
               ".validate": "newData.val() === true"
             }
           }
@@ -684,6 +722,164 @@
             "placed": {
               "$piece": {
                 ".validate": "$piece.matches(/^[0-4]$/) && newData.val() === true && newData.parent().parent().child('collected').child($piece).val() === true"
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "ribbons": {
+          ".read": "auth != null && root.child('towns').child($room).child('members').child(auth.uid).val() === true",
+          "$uid": {
+            "snow-lamp": {
+              ".write": "auth != null && root.child('towns').child($room).child('members').child(auth.uid).val() === true && auth.uid === $uid && !data.exists() && newData.exists() && root.child('towns').child($room).child('players').child(auth.uid).child('area').val() === 'plaza' && (root.child('towns').child($room).child('players').child(auth.uid).child('x').val() - 0.105) * (root.child('towns').child($room).child('players').child(auth.uid).child('x').val() - 0.105) + (root.child('towns').child($room).child('players').child(auth.uid).child('y').val() - 0.831) * (root.child('towns').child($room).child('players').child(auth.uid).child('y').val() - 0.831) <= 0.005625",
+              ".validate": "newData.hasChildren(['ticketId','ownerId','name','number','location','earnedAt'])",
+              "ticketId": {
+                ".validate": "newData.val() === $uid + ':snow-lamp'"
+              },
+              "ownerId": {
+                ".validate": "newData.val() === $uid"
+              },
+              "name": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16 && newData.val() === root.child('towns').child($room).child('players').child(auth.uid).child('name').val()"
+              },
+              "number": {
+                ".validate": "newData.val() === $uid + ':snow-lamp'"
+              },
+              "location": {
+                ".validate": "newData.val() === 'snow-lamp'"
+              },
+              "earnedAt": {
+                ".validate": "newData.isNumber() && newData.val() >= now - 60000 && newData.val() <= now + 60000"
+              },
+              "$other": {
+                ".validate": false
+              }
+            },
+            "church-flower": {
+              ".write": "auth != null && root.child('towns').child($room).child('members').child(auth.uid).val() === true && auth.uid === $uid && !data.exists() && newData.exists() && root.child('towns').child($room).child('players').child(auth.uid).child('area').val() === 'plaza' && (root.child('towns').child($room).child('players').child(auth.uid).child('x').val() - 0.445) * (root.child('towns').child($room).child('players').child(auth.uid).child('x').val() - 0.445) + (root.child('towns').child($room).child('players').child(auth.uid).child('y').val() - 0.687) * (root.child('towns').child($room).child('players').child(auth.uid).child('y').val() - 0.687) <= 0.005625",
+              ".validate": "newData.hasChildren(['ticketId','ownerId','name','number','location','earnedAt'])",
+              "ticketId": {
+                ".validate": "newData.val() === $uid + ':church-flower'"
+              },
+              "ownerId": {
+                ".validate": "newData.val() === $uid"
+              },
+              "name": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16 && newData.val() === root.child('towns').child($room).child('players').child(auth.uid).child('name').val()"
+              },
+              "number": {
+                ".validate": "newData.val() === $uid + ':church-flower'"
+              },
+              "location": {
+                ".validate": "newData.val() === 'church-flower'"
+              },
+              "earnedAt": {
+                ".validate": "newData.isNumber() && newData.val() >= now - 60000 && newData.val() <= now + 60000"
+              },
+              "$other": {
+                ".validate": false
+              }
+            },
+            "snow-path": {
+              ".write": "auth != null && root.child('towns').child($room).child('members').child(auth.uid).val() === true && auth.uid === $uid && !data.exists() && newData.exists() && root.child('towns').child($room).child('players').child(auth.uid).child('area').val() === 'plaza' && (root.child('towns').child($room).child('players').child(auth.uid).child('x').val() - 0.805) * (root.child('towns').child($room).child('players').child(auth.uid).child('x').val() - 0.805) + (root.child('towns').child($room).child('players').child(auth.uid).child('y').val() - 0.69) * (root.child('towns').child($room).child('players').child(auth.uid).child('y').val() - 0.69) <= 0.005625",
+              ".validate": "newData.hasChildren(['ticketId','ownerId','name','number','location','earnedAt'])",
+              "ticketId": {
+                ".validate": "newData.val() === $uid + ':snow-path'"
+              },
+              "ownerId": {
+                ".validate": "newData.val() === $uid"
+              },
+              "name": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16 && newData.val() === root.child('towns').child($room).child('players').child(auth.uid).child('name').val()"
+              },
+              "number": {
+                ".validate": "newData.val() === $uid + ':snow-path'"
+              },
+              "location": {
+                ".validate": "newData.val() === 'snow-path'"
+              },
+              "earnedAt": {
+                ".validate": "newData.isNumber() && newData.val() >= now - 60000 && newData.val() <= now + 60000"
+              },
+              "$other": {
+                ".validate": false
+              }
+            },
+            "chapel-window": {
+              ".write": "auth != null && root.child('towns').child($room).child('members').child(auth.uid).val() === true && auth.uid === $uid && !data.exists() && newData.exists() && root.child('towns').child($room).child('players').child(auth.uid).child('area').val() === 'church' && (root.child('towns').child($room).child('players').child(auth.uid).child('x').val() - 0.093) * (root.child('towns').child($room).child('players').child(auth.uid).child('x').val() - 0.093) + (root.child('towns').child($room).child('players').child(auth.uid).child('y').val() - 0.687) * (root.child('towns').child($room).child('players').child(auth.uid).child('y').val() - 0.687) <= 0.005625",
+              ".validate": "newData.hasChildren(['ticketId','ownerId','name','number','location','earnedAt'])",
+              "ticketId": {
+                ".validate": "newData.val() === $uid + ':chapel-window'"
+              },
+              "ownerId": {
+                ".validate": "newData.val() === $uid"
+              },
+              "name": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16 && newData.val() === root.child('towns').child($room).child('players').child(auth.uid).child('name').val()"
+              },
+              "number": {
+                ".validate": "newData.val() === $uid + ':chapel-window'"
+              },
+              "location": {
+                ".validate": "newData.val() === 'chapel-window'"
+              },
+              "earnedAt": {
+                ".validate": "newData.isNumber() && newData.val() >= now - 60000 && newData.val() <= now + 60000"
+              },
+              "$other": {
+                ".validate": false
+              }
+            },
+            "chapel-pew": {
+              ".write": "auth != null && root.child('towns').child($room).child('members').child(auth.uid).val() === true && auth.uid === $uid && !data.exists() && newData.exists() && root.child('towns').child($room).child('players').child(auth.uid).child('area').val() === 'church' && (root.child('towns').child($room).child('players').child(auth.uid).child('x').val() - 0.904) * (root.child('towns').child($room).child('players').child(auth.uid).child('x').val() - 0.904) + (root.child('towns').child($room).child('players').child(auth.uid).child('y').val() - 0.885) * (root.child('towns').child($room).child('players').child(auth.uid).child('y').val() - 0.885) <= 0.005625",
+              ".validate": "newData.hasChildren(['ticketId','ownerId','name','number','location','earnedAt'])",
+              "ticketId": {
+                ".validate": "newData.val() === $uid + ':chapel-pew'"
+              },
+              "ownerId": {
+                ".validate": "newData.val() === $uid"
+              },
+              "name": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16 && newData.val() === root.child('towns').child($room).child('players').child(auth.uid).child('name').val()"
+              },
+              "number": {
+                ".validate": "newData.val() === $uid + ':chapel-pew'"
+              },
+              "location": {
+                ".validate": "newData.val() === 'chapel-pew'"
+              },
+              "earnedAt": {
+                ".validate": "newData.isNumber() && newData.val() >= now - 60000 && newData.val() <= now + 60000"
+              },
+              "$other": {
+                ".validate": false
+              }
+            },
+            "cafe-book": {
+              ".write": "auth != null && root.child('towns').child($room).child('members').child(auth.uid).val() === true && auth.uid === $uid && !data.exists() && newData.exists() && root.child('towns').child($room).child('players').child(auth.uid).child('area').val() === 'cafe' && (root.child('towns').child($room).child('players').child(auth.uid).child('x').val() - 0.786) * (root.child('towns').child($room).child('players').child(auth.uid).child('x').val() - 0.786) + (root.child('towns').child($room).child('players').child(auth.uid).child('y').val() - 0.696) * (root.child('towns').child($room).child('players').child(auth.uid).child('y').val() - 0.696) <= 0.005625",
+              ".validate": "newData.hasChildren(['ticketId','ownerId','name','number','location','earnedAt'])",
+              "ticketId": {
+                ".validate": "newData.val() === $uid + ':cafe-book'"
+              },
+              "ownerId": {
+                ".validate": "newData.val() === $uid"
+              },
+              "name": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16 && newData.val() === root.child('towns').child($room).child('players').child(auth.uid).child('name').val()"
+              },
+              "number": {
+                ".validate": "newData.val() === $uid + ':cafe-book'"
+              },
+              "location": {
+                ".validate": "newData.val() === 'cafe-book'"
+              },
+              "earnedAt": {
+                ".validate": "newData.isNumber() && newData.val() >= now - 60000 && newData.val() <= now + 60000"
+              },
+              "$other": {
+                ".validate": false
               }
             },
             "$other": {

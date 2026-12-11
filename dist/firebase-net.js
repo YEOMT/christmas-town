@@ -121,6 +121,7 @@ export async function connectFirebaseTown(
     quests: {},
     questPlayers: {},
     questLeaders: {},
+    ribbons: {},
   };
 
   if (createEvent) {
@@ -157,6 +158,7 @@ export async function connectFirebaseTown(
     'quests',
     'questPlayers',
     'questLeaders',
+    'ribbons',
   ];
   await Promise.all(
     initialKeys.map(async (key) => {
@@ -226,6 +228,8 @@ export async function connectFirebaseTown(
       state.round.finished = Object.keys(cache.finished[state.round.id] || {});
     }
     state.finalResults = cache.control?.finalResults || null;
+    state.travel = cache.control?.travel || null;
+    state.ribbons = plain(cache.ribbons || {});
     state.party = cache.party?.id ? hydrateParty(cache.party) : null;
     state.partyMembers = Object.fromEntries(
       Object.entries(cache.partyMembers || {}).filter(
@@ -272,7 +276,7 @@ export async function connectFirebaseTown(
     if (!ready || closed || emitTimer) return;
     emitTimer = setTimeout(() => {
       emitTimer = null;
-      if (!closed) onState(visibleState(currentState()));
+      if (!closed) onState(visibleState(currentState(), now()));
     }, 32);
   }
   function networkError(error) {
@@ -378,9 +382,32 @@ export async function connectFirebaseTown(
     }
     throw Error('예배당 30명이 모두 모였어요. 자리가 나면 입장할 수 있어요.');
   }
+  async function applyPendingTravel() {
+    const travel = cache.control?.travel;
+    if (
+      closed ||
+      !online ||
+      !travel?.memberIds?.[id] ||
+      travel.id === localPlayer.travelId ||
+      now() > travel.expiresAt
+    )
+      return;
+    // Each client moves only its own player and reserves its own admission slot.
+    await run('questLeave', {});
+    await run('enterArea', { area: travel.area });
+    await writePlayer({ ...localPlayer, travelId: travel.id, game: null });
+  }
   async function run(type, payload) {
     if (closed) throw Error('광장을 떠났어요.');
     if (!online) throw Error('연결을 다시 확인하고 있어요. 잠시 뒤 눌러 주세요.');
+    if (type === 'ribbonCollect' && payload.position) {
+      await run('move', {
+        x: payload.position.x,
+        y: payload.position.y,
+        direction: payload.position.direction,
+        area: localPlayer.area,
+      });
+    }
     if (type !== 'move' && type !== 'gameMove') await flushMovement();
     if (type === 'questLeave') {
       clearTimeout(questMoveTimer);
@@ -393,6 +420,18 @@ export async function connectFirebaseTown(
     if (type !== 'questMove') await flushQuestMovement();
     let state = currentState();
     const before = plain(localPlayer);
+    if (type === 'ribbonCollect') {
+      applyAction(state, id, type, payload, now());
+      const ticket = state.ribbons[id][payload.ribbonId];
+      const result = await sdk.runTransaction(
+        at(`ribbons/${id}/${payload.ribbonId}`),
+        (existing) => (existing ? undefined : plain(ticket)),
+        { applyLocally: false },
+      );
+      (cache.ribbons[id] ||= {})[payload.ribbonId] = result.snapshot.val() || ticket;
+      emit();
+      return;
+    }
     if (type === 'questMove') {
       applyAction(state, id, type, payload, now());
       pendingQuestMovement = {
@@ -532,7 +571,7 @@ export async function connectFirebaseTown(
       }
       return;
     }
-    if (type === 'start' || type === 'end' || type === 'publishResults') {
+    if (type === 'start' || type === 'end' || type === 'publishResults' || type === 'hostTravel') {
       let error;
       const result = await sdk.runTransaction(
         at('control'),
@@ -547,12 +586,17 @@ export async function connectFirebaseTown(
                 }
               : null;
             draft.finalResults = control?.finalResults || null;
+            draft.travel = control?.travel || null;
             applyAction(draft, id, type, payload, now());
             if (draft.round)
               draft.round.memberIds = Object.fromEntries(
                 draft.round.members.map((member) => [member, true]),
               );
-            return plain({ round: draft.round, finalResults: draft.finalResults });
+            return plain({
+              round: draft.round,
+              finalResults: draft.finalResults,
+              travel: draft.travel,
+            });
           } catch (err) {
             error = err;
             return undefined;
@@ -562,6 +606,7 @@ export async function connectFirebaseTown(
       );
       if (!result.committed) throw error || Error('진행 상태를 다시 확인해 주세요.');
       cache.control = result.snapshot.val() || {};
+      if (type === 'hostTravel') await applyPendingTravel();
       emit();
       return;
     }
@@ -623,11 +668,11 @@ export async function connectFirebaseTown(
       return;
     }
     const next = state.players.find((p) => p.id === id);
-    if (type === 'enterArea' && payload.area === 'plaza') next.churchSlot = null;
+    if (type === 'enterArea' && payload.area !== 'church') next.churchSlot = null;
     await writePlayer(next);
-    if (type === 'stand' || (type === 'enterArea' && payload.area === 'plaza'))
+    if (type === 'stand' || (type === 'enterArea' && payload.area !== 'church'))
       await releaseClaim('seats', before.seat);
-    if (type === 'enterArea' && payload.area === 'plaza')
+    if (type === 'enterArea' && payload.area !== 'church')
       await releaseClaim('churchSlots', before.churchSlot);
     if (type === 'profile' && cache.records[id]) {
       await sdk.update(recordRef, { name: localPlayer.name, color: localPlayer.color });
@@ -643,6 +688,8 @@ export async function connectFirebaseTown(
           cache[key] = snapshot.val() || {};
           if (['presence', 'questPlayers', 'party', 'partyMembers', 'questLeaders'].includes(key))
             queue = queue.then(() => claimQuestLeadership()).catch(networkError);
+          if (key === 'control' || key === 'churchSlots')
+            queue = queue.then(() => applyPendingTravel()).catch(networkError);
           emit();
         },
         networkError,
@@ -696,6 +743,7 @@ export async function connectFirebaseTown(
             }
             online = true;
             hasConnected = true;
+            await applyPendingTravel();
             onStatus('online');
             emit();
           })

@@ -71,7 +71,7 @@ async function loadRoom(name) {
       const checkpoint = hydrateParty(saved.party);
       state.party = hydrateParty(reduceParty(checkpoint, { type: 'restore', state: checkpoint }));
     }
-    for (const key of ['partyMembers', 'partyResults', 'quests', 'questLeaders']) {
+    for (const key of ['partyMembers', 'partyResults', 'quests', 'questLeaders', 'ribbons']) {
       if (saved[key] && typeof saved[key] === 'object' && !Array.isArray(saved[key]))
         state[key] = saved[key];
     }
@@ -113,6 +113,7 @@ function saveRoom(room) {
     partyResults: room.state.partyResults,
     quests: room.state.quests,
     questLeaders: room.state.questLeaders,
+    ribbons: room.state.ribbons,
   });
   const file = join(dataDir, room.name + '.json');
   room.save = room.save
@@ -142,7 +143,7 @@ function publish(room) {
   const state = visibleState(room.state);
   const data = room.dirty
     ? { state }
-    : { changes: state.players.filter((p) => room.changed.has(p.id)) };
+    : { changes: state.players.filter((p) => room.changed.has(p.id)), serverNow: state.serverNow };
   const frame = stateFrame(data);
   room.dirty = false;
   room.changed.clear();
@@ -326,7 +327,7 @@ async function handleApi(req, res, name, operation) {
     type === 'publishResults' ||
     type === 'start' ||
     type === 'ornament' ||
-    ['party', 'partyJoin', 'partyResult', 'quest', 'questLeave'].includes(type) ||
+    ['party', 'partyJoin', 'partyResult', 'quest', 'questLeave', 'ribbonCollect'].includes(type) ||
     (type === 'profile' && room.state.scores.some((s) => s.id === id))
   )
     await saveRoom(room);

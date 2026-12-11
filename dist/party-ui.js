@@ -1,3 +1,4 @@
+import { makeKey } from './room-core.js';
 import { createPartyScene } from './party-scene.js';
 import {
   BOARD_TILES,
@@ -120,7 +121,7 @@ export function openParty(options) {
   async function send(action) {
     if (disposed || busy || !isHost()) return false;
     busy = true;
-    action = { id: crypto.randomUUID(), ...action };
+    action = { id: makeKey(), ...action };
     try {
       if (offline) {
         party = reduceParty(party, action);
@@ -388,14 +389,14 @@ export function openParty(options) {
       onDiceResult: (result) => {
         completedRoll = {
           type: 'diceResult',
-          id: crypto.randomUUID(),
+          id: makeKey(),
           rollId: result.rollId,
           values: result.values,
         };
         syncAnimation();
       },
       onMotionDone: (result) => {
-        completedMove = { type: 'moveDone', id: crypto.randomUUID(), motionId: result.motionId };
+        completedMove = { type: 'moveDone', id: makeKey(), motionId: result.motionId };
         syncAnimation();
       },
     });

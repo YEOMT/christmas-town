@@ -3,6 +3,7 @@ import { SANCTUARY_ENTRY, SANCTUARY_SEATS } from './sanctuary-layout.js';
 import { reduceParty, validatePartySnapshot } from './party-model.js';
 import { applyNativityAction } from './nativity-model.js';
 import { isTreeBranch } from './tree-layout.js';
+import { RIBBON_LOCATIONS } from './ribbon-locations.js';
 import {
   arcadeMastery,
   isArcade,
@@ -27,6 +28,8 @@ export const gameIds = [
   'starlight',
 ];
 export const CHURCH_CAPACITY = 30;
+export const ROUND_RESULT_GRACE_MS = 15000;
+export const CAFE_ENTRY = Object.freeze({ x: 0.5, y: 0.881 });
 export const peerLifetime = 45000;
 export const sharedActions = ['start', 'end', 'finish', 'chat', 'ornament'];
 export const cleanText = (value, max) =>
@@ -51,6 +54,8 @@ export function freshState() {
     ornaments: [],
     scores: [],
     finalResults: null,
+    travel: null,
+    ribbons: {},
     party: null,
     partyMembers: {},
     partyResults: {},
@@ -393,14 +398,18 @@ export function applyAction(state, playerId, type, payload = {}, now = Date.now(
       break;
     case 'enterArea': {
       const area = payload.area;
-      if (!['plaza', 'church'].includes(area)) throw Error('장소를 확인해 주세요.');
+      if (!['plaza', 'church', 'cafe'].includes(area)) throw Error('장소를 확인해 주세요.');
       if ((player.area || 'plaza') === area) break;
+      if ((player.area || 'plaza') === 'plaza') player.plazaPosition = { x: player.x, y: player.y };
       if (area === 'church') {
         if (state.players.filter((p) => p.area === 'church').length >= CHURCH_CAPACITY)
           throw Error('예배당 30명이 모두 모였어요. 자리가 나면 입장할 수 있어요.');
-        player.plazaPosition = { x: player.x, y: player.y };
         player.x = SANCTUARY_ENTRY.x;
         player.y = SANCTUARY_ENTRY.y;
+        player.direction = 'back';
+      } else if (area === 'cafe') {
+        player.x = CAFE_ENTRY.x;
+        player.y = CAFE_ENTRY.y;
         player.direction = 'back';
       } else {
         player.x = player.plazaPosition?.x ?? 0.34;
@@ -412,6 +421,48 @@ export function applyAction(state, playerId, type, payload = {}, now = Date.now(
       player.instrument = null;
       player.emote = '';
       player.emoteUntil = 0;
+      break;
+    }
+    case 'hostTravel': {
+      if (state.hostId !== playerId) throw Error('진행자만 모두를 이동시킬 수 있어요.');
+      if (!['plaza', 'church', 'cafe'].includes(payload.area))
+        throw Error('모일 장소를 골라 주세요.');
+      if (payload.area === 'church' && state.players.length > CHURCH_CAPACITY)
+        throw Error('예배당은 30명까지 함께 입장할 수 있어요. 광장이나 카페로 모아 주세요.');
+      state.travel = {
+        id: makeKey(),
+        area: payload.area,
+        issuedAt: now,
+        expiresAt: now + 30000,
+        memberIds: Object.fromEntries(state.players.map((p) => [p.id, true])),
+      };
+      state.round = null;
+      state.questPlayers = {};
+      for (const member of state.players) {
+        applyAction(state, member.id, 'enterArea', { area: payload.area }, now);
+        member.travelId = state.travel.id;
+        member.game = null;
+      }
+      break;
+    }
+    case 'ribbonCollect': {
+      const location = RIBBON_LOCATIONS.find((item) => item.id === payload.ribbonId);
+      if (!location) throw Error('빨간 리본 쪽지를 다시 확인해 주세요.');
+      if (state.ribbons?.[playerId]?.[location.id]) break;
+      if (
+        player.area !== location.area ||
+        Math.hypot(player.x - location.at.x, player.y - location.at.y) > 0.075
+      )
+        throw Error('빨간 리본 쪽지 가까이 다가가 주세요.');
+      const ticketId = playerId + ':' + location.id;
+      ((state.ribbons ||= {})[playerId] ||= {})[location.id] = {
+        ticketId,
+        ownerId: playerId,
+        name: cleanText(player.name, 16),
+        number: ticketId,
+        location: location.id,
+        earnedAt: now,
+      };
       break;
     }
     case 'seat': {
@@ -488,8 +539,19 @@ export function applyAction(state, playerId, type, payload = {}, now = Date.now(
     }
     case 'start': {
       if (state.hostId !== playerId) throw Error('진행자만 경기를 시작할 수 있어요.');
-      if (state.round) throw Error('진행 중인 경기를 먼저 마쳐 주세요.');
+      if (state.round && (!state.round.endsAt || now <= state.round.endsAt + ROUND_RESULT_GRACE_MS))
+        throw Error('진행 중인 경기를 먼저 마쳐 주세요.');
       if (!gameIds.includes(payload.gameId)) throw Error('경기를 다시 골라 주세요.');
+      const timed = payload.durationSeconds !== undefined;
+      if (
+        timed &&
+        (!Number.isInteger(payload.durationSeconds) ||
+          payload.durationSeconds < 15 ||
+          payload.durationSeconds > 600)
+      )
+        throw Error('경기 시간은 15초부터 600초까지 정해 주세요.');
+      if (timed && payload.gameId === 'verse')
+        throw Error('말씀 여정은 시간제 경쟁 종목이 아니에요.');
       const members = state.players.map((p) => p.id);
       const roles = {};
       state.round = {
@@ -499,6 +561,14 @@ export function applyAction(state, playerId, type, payload = {}, now = Date.now(
         roles,
         members,
         finished: [],
+        ...(timed
+          ? {
+              forced: true,
+              startsAt: now + 4000,
+              endsAt: now + 4000 + payload.durationSeconds * 1000,
+              durationSeconds: payload.durationSeconds,
+            }
+          : {}),
       };
       break;
     }
@@ -526,6 +596,7 @@ export function applyAction(state, playerId, type, payload = {}, now = Date.now(
     case 'gameMove': {
       const round = state.round;
       if (!round || payload.id !== round.gameId || !round.members.includes(playerId)) break;
+      if (round.endsAt && (now < round.startsAt || now > round.endsAt)) break;
       if (payload.roundId && payload.roundId !== round.id) break;
       if (Number.isSafeInteger(payload.sequence)) {
         if (
@@ -574,6 +645,13 @@ export function applyAction(state, playerId, type, payload = {}, now = Date.now(
       )
         throw Error('이 기록은 현재 본경기 점수에 합산할 수 없어요.');
       if (round.finished.includes(playerId)) break;
+      if (
+        round.endsAt &&
+        (now < round.startsAt ||
+          now > round.endsAt + ROUND_RESULT_GRACE_MS ||
+          payload.seconds > round.durationSeconds + 2)
+      )
+        throw Error('공식 경기의 시작과 제출 시간을 확인해 주세요.');
       validResult(payload);
       updateBestRecord(state, player, payload, round.id, now);
       if (
@@ -592,10 +670,10 @@ export function applyAction(state, playerId, type, payload = {}, now = Date.now(
   }
   return state;
 }
-export function visibleState(state) {
-  const now = Date.now();
+export function visibleState(state, now = Date.now()) {
   return {
     ...state,
+    serverNow: now,
     scores: state.scores
       .map((entry) => ({
         ...entry,

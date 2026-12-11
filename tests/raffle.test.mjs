@@ -8,11 +8,16 @@ import {
   drawRaffle,
   remainingPrizes,
   eligibleParticipants,
+  eligibleEntries,
+  getRibbonTickets,
+  ticketSerial,
   correctRaffle,
   validateRaffleSnapshot,
   restoreRaffle,
   raffleCSV,
 } from '../dist/raffle-model.js';
+import { freshState, newPlayer, applyAction, visibleState } from '../dist/room-core.js';
+import { RIBBON_LOCATIONS } from '../dist/ribbon-locations.js';
 
 const configure = (excludeWinners = true) =>
   configureRaffle(freshRaffle(), {
@@ -140,4 +145,96 @@ test('spreadsheet export escapes quote, formula and delimiter while keeping canc
   assert.ok(file.includes('"\'=SUM(1,2)"'));
   assert.ok(file.includes('"연필, ""성탄"""'));
   assert.ok(file.includes('"취소"'));
+});
+
+function earnedTickets() {
+  const room = freshState();
+  const sameName = '다온';
+  const a = newPlayer('001122334455667788990000', { name: sameName });
+  const b = newPlayer('001122334455667788991111', { name: sameName });
+  room.players.push(a, b);
+  let at = 100;
+  for (const [player, spot] of [
+    [a, RIBBON_LOCATIONS[0]],
+    [a, RIBBON_LOCATIONS[3]],
+    [b, RIBBON_LOCATIONS[0]],
+  ]) {
+    Object.assign(player, spot.at, { area: spot.area });
+    applyAction(room, player.id, 'ribbonCollect', { ribbonId: spot.id }, at++);
+    applyAction(room, player.id, 'ribbonCollect', { ribbonId: spot.id }, at++);
+  }
+  room.players.splice(0, 1);
+  return { snapshot: visibleState(room), first: a.id, second: b.id };
+}
+const fromLedger = (tickets, excludeWinners = true) =>
+  configureRaffle(freshRaffle(), {
+    people: '수동 명단',
+    tickets,
+    excludeWinners,
+    prizes: [{ label: '눈꽃 쿠키', quantity: 7 }],
+  });
+test('real room awards survive departure; wallet ownership and canonical location prevent duplicated or misattributed entries', () => {
+  const { snapshot, first, second } = earnedTickets();
+  const tickets = getRibbonTickets(snapshot);
+  assert.equal(tickets.length, 3);
+  assert.equal(getRibbonTickets(snapshot, first).length, 2);
+  assert.equal(getRibbonTickets(snapshot, second).length, 1);
+  assert.deepEqual(getRibbonTickets(snapshot, undefined), []);
+  assert.equal(new Set(tickets.map((t) => ticketSerial(t.ticketId))).size, 3);
+  snapshot.ribbons[second]['church-flower'] = snapshot.ribbons[first]['snow-lamp'];
+  assert.equal(getRibbonTickets(snapshot).length, 3);
+  assert.throws(() => fromLedger([...tickets, tickets[0]]));
+  assert.throws(() => fromLedger([{ ...tickets[0], ownerId: second }]));
+});
+test('each ribbon has exactly one index, and one-win mode excludes all the owner’s tickets across names but keeps a namesake', () => {
+  const { snapshot, first, second } = earnedTickets();
+  const tickets = getRibbonTickets(snapshot);
+  tickets[1].name = '새 이름';
+  const s = fromLedger(tickets);
+  assert.deepEqual(
+    [0, 1, 2].map((index) => pick(s, 'gift-1', index).draws[0].ticketId),
+    tickets.map((t) => t.ticketId),
+  );
+  const won = pick(s, 'gift-1');
+  assert.equal(won.draws[0].ownerId, first);
+  assert.deepEqual(
+    eligibleEntries(won).map((t) => t.ownerId),
+    [second],
+  );
+  const restored = correctRaffle(won, 'draw-1', true, 1734994999999);
+  assert.equal(eligibleEntries(restored).length, 3);
+  const alternative = pick(restored, 'gift-1', 1);
+  assert.throws(() => correctRaffle(alternative, 'draw-1', false), /이미/);
+  assert.equal(eligibleEntries(pick(won, 'gift-1')).length, 0);
+});
+test('repeat wins consume one ticket at a time, cannot duplicate a winning number, and survive refresh, backup and CSV export', () => {
+  const { snapshot } = earnedTickets();
+  const tickets = getRibbonTickets(snapshot);
+  const won = pick(fromLedger(tickets, false), 'gift-1');
+  const refreshed = configureRaffle(won, { ...won, tickets: getRibbonTickets(snapshot) });
+  assert.equal(eligibleEntries(refreshed).length, 2);
+  const again = pick(refreshed, 'gift-1');
+  assert.equal(again.draws[0].ownerId, again.draws[1].ownerId);
+  assert.notEqual(again.draws[0].ticketId, again.draws[1].ticketId);
+  const data = JSON.parse(JSON.stringify(again));
+  assert.deepEqual(validateRaffleSnapshot(data), again);
+  assert.equal(eligibleEntries(restoreRaffle(freshRaffle(), data)).length, 1);
+  const csv = raffleCSV(again);
+  for (const d of again.draws) {
+    assert.ok(csv.includes(d.ticketId));
+    assert.ok(csv.includes(ticketSerial(d.ticketId)));
+  }
+  const reused = pick(correctRaffle(won, 'draw-1', true), 'gift-1');
+  assert.throws(() => correctRaffle(reused, 'draw-1', false), /경품권/);
+  data.draws[1].ticketId = data.draws[0].ticketId;
+  assert.throws(() => validateRaffleSnapshot(data));
+  const legacy = configure();
+  delete legacy.tickets;
+  assert.deepEqual(eligibleParticipants(validateRaffleSnapshot(legacy)), legacy.people);
+  const manual = configureRaffle(again, {
+    people: '한별',
+    prizes: again.prizes,
+    excludeWinners: true,
+  });
+  assert.deepEqual(eligibleParticipants(manual), ['한별']);
 });

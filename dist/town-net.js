@@ -317,7 +317,11 @@ export async function connectTown({
             if (message.state) state = message.state;
             else if (message.changes) {
               const changed = new Map(message.changes.map((p) => [p.id, p]));
-              state = { ...state, players: state.players.map((p) => changed.get(p.id) || p) };
+              state = {
+                ...state,
+                serverNow: message.serverNow,
+                players: state.players.map((p) => changed.get(p.id) || p),
+              };
             }
             if (!closed) onState(state);
           }
@@ -387,6 +391,12 @@ export async function connectTown({
       if (closed || (everConnected && !connected))
         return failed(Error('광장에 다시 연결 중이에요.'));
       if (type === 'profile') latestProfile = { ...latestProfile, ...payload };
+      if (type === 'ribbonCollect' && payload.position) {
+        if (queuedMove?.type === 'move') queuedMove = null;
+        const moved = await action('move', { ...payload.position, area: payload.area });
+        if (!moved.ok) return moved;
+        return action(type, { ribbonId: payload.ribbonId });
+      }
       if (type === 'gameMove') payload = { ...payload, sequence: ++gameSequence };
       if (type === 'gameMove' && payload.status === 'left') {
         if (queuedMove?.type === 'gameMove') queuedMove = null;

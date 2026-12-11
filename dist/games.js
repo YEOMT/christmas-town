@@ -724,6 +724,8 @@ export function openGame(options) {
   const official = mode === 'official',
     ranked = !cooperative && (official || mode === 'challenge' || mode === 'party'),
     previousFocus = document.activeElement;
+  const timed = official && Number.isFinite(round.startsAt) && Number.isFinite(round.endsAt);
+  const now = options.now || Date.now;
   let peers = Array.isArray(options.players) ? options.players : [],
     currentRound = round,
     closed = false,
@@ -938,6 +940,9 @@ export function openGame(options) {
   shell.append(header);
   const content = element('div', 'ctg-content');
   shell.append(content);
+  const eventClock = timed ? element('p', 'ctg-event-countdown') : null;
+  if (eventClock) header.after(eventClock);
+  let eventTimer;
   const pauseBanner = element(
     'p',
     'ctg-party-pause',
@@ -1028,6 +1033,7 @@ export function openGame(options) {
     if (closed) return;
     if (stage !== 'intro' && !hasFinished) sendGame({ status: 'left' });
     closed = true;
+    clearInterval(eventTimer);
     cancelAnimationFrame(frame);
     clearTimers();
     for (const f of cleanups) f();
@@ -1103,22 +1109,56 @@ export function openGame(options) {
         box.append(group);
       }
     }
-    box.append(
-      button(
-        cooperative
-          ? '함께 말씀 여정 시작'
-          : mode === 'party'
-            ? '팀 대항전 시작'
-            : official
-              ? '본경기 시작'
-              : ranked
-                ? '개인 도전 시작'
-                : '연습 시작',
-        start,
-        'ctg-primary',
-      ),
-    );
+    if (!timed)
+      box.append(
+        button(
+          cooperative
+            ? '함께 말씀 여정 시작'
+            : mode === 'party'
+              ? '팀 대항전 시작'
+              : official
+                ? '본경기 시작'
+                : ranked
+                  ? '개인 도전 시작'
+                  : '연습 시작',
+          start,
+          'ctg-primary',
+        ),
+      );
+    if (timed) box.append(element('p', 'ctg-how', '카운트다운이 끝나면 모두 함께 시작해요.'));
     content.append(box);
+  }
+  function timeOut() {
+    if (closed || hasFinished) return;
+    if (stage === 'playing') sendGame({ status: 'left' });
+    hasFinished = true;
+    stage = 'finished';
+    keys.clear();
+    cancelAnimationFrame(frame);
+    clearTimers();
+    clearInterval(eventTimer);
+    for (const cleanup of cleanups.splice(0)) cleanup();
+    eventClock.textContent = '시간 종료';
+    const box = element('div', 'ctg-intro');
+    box.append(
+      element('h3', 'ctg-result-title', '제한 시간이 끝났어요.'),
+      element('p', 'ctg-how', '시간 안에 마친 경기의 기록이 실시간 랭킹에 반영돼요.'),
+      button('마을로 돌아가기', close, 'ctg-primary'),
+    );
+    content.replaceChildren(box);
+  }
+  function updateEventClock() {
+    if (closed || hasFinished) return;
+    const stamp = now();
+    if (stamp >= round.endsAt) return timeOut();
+    if (stage === 'intro' && stamp < round.startsAt) {
+      eventClock.textContent = '곧 시작 · ' + Math.ceil((round.startsAt - stamp) / 1000) + '초';
+    } else {
+      if (stage === 'intro') start();
+      const seconds = Math.ceil((round.endsAt - Math.max(stamp, round.startsAt)) / 1000);
+      eventClock.textContent =
+        '남은 시간 ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+    }
   }
   function rankedTime() {
     const stationSeconds = updateStation?.rankSeconds?.();
@@ -1130,6 +1170,9 @@ export function openGame(options) {
   }
   function showResult(award, summary, taggedPlayerId, recap, rankSecondsOverride, metrics = {}) {
     if (closed || hasFinished) return;
+    if (timed && now() >= round.endsAt) return timeOut();
+    clearInterval(eventTimer);
+    if (eventClock) eventClock.textContent = '경기 완료';
     hasFinished = true;
     stage = 'finished';
     keys.clear();
@@ -3022,6 +3065,7 @@ export function openGame(options) {
   }
   function tick(t) {
     if (closed || hasFinished) return;
+    if (timed && now() >= round.endsAt) return timeOut();
     const activeDelta =
       lastTime && !document.hidden && !externallyPaused ? clamp((t - lastTime) / 1000, 0, 0.25) : 0;
     lastTime = t;
@@ -3051,6 +3095,10 @@ export function openGame(options) {
   }
   if (cooperative) start();
   else showIntro();
+  if (timed) {
+    eventTimer = setInterval(updateEventClock, 100);
+    updateEventClock();
+  }
   return {
     setPaused(value) {
       if (externallyPaused === !!value) return;

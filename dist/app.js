@@ -2,6 +2,8 @@ import { createVillage, drawPortrait } from './village.js';
 import { GAMES, VERSES, getCollectedVerses, openGame } from './games.js';
 import { connectTown, townBackend } from './town-net.js';
 import { createSanctuary } from './sanctuary.js';
+import { createCafe } from './cafe.js';
+import { openTicketWallet } from './ticket-wallet.js';
 import { openWardrobe } from './wardrobe.js';
 import { EMOTIONS } from './avatar.js';
 import { CHURCH_CAPACITY, makeKey } from './room-core.js';
@@ -20,7 +22,7 @@ import {
 import { openParty } from './party-ui.js';
 import { openRaffle } from './raffle-ui.js';
 import { NATIVITY_VERSES, freshNativityProgress } from './nativity-model.js';
-import { NATIVITY_LICENSE_NOTICE } from './nativity-texts.js';
+import { NATIVITY_LICENSE_NOTICE, NATIVITY_TEXTS } from './nativity-texts.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (value) =>
@@ -54,6 +56,13 @@ let partySession = null,
   eventDeskTimer = null;
 const RANKED_GAMES = GAMES.filter((g) => !g.cooperative);
 const questSubscribers = new Set();
+const AREAS = { plaza: '별빛 마을', church: '별빛교회 예배당', cafe: '코코아 카페' };
+const chatPanel = $('chat-panel');
+let walletSession = null;
+let lastTravelId = null;
+const collectingRibbons = new Set();
+let serverOffset = 0;
+const roomNow = () => Date.now() + serverOffset;
 const eventName = () => state.event?.name || room;
 const winterNames = ['눈꽃', '별빛', '은빛', '겨울', '솔잎', '달빛', '초롱', '새벽'];
 const friendlyNames = [
@@ -223,7 +232,7 @@ function openQuest(teamChoice) {
       if (gameSession === session) gameSession = null;
       connection.send('questLeave', {}).catch(() => {});
       pauseMusic();
-      nav('plaza');
+      invalidateLaunch();
     },
   });
   connection.send('questMove', { teamId, ...position }).catch(() => {});
@@ -302,8 +311,7 @@ function showEventDesk() {
   $('desk-quest').onclick = () => openQuest();
   $('desk-raffle').onclick = openGiftRaffle;
   $('desk-church').onclick = () => {
-    dismiss();
-    switchArea('church');
+    changeArea('church');
   };
 }
 function connectionUI() {
@@ -317,27 +325,16 @@ function connectionUI() {
         : status === 'connecting'
           ? '접속 중'
           : state.players.length + '명 접속';
-  $('host-btn').hidden = false;
-  $('invite').hidden = alone;
+  $('host-btn').hidden = !alone && !host();
+  $('town-name').textContent = state.event?.name || '크리스마스 타운';
   $('chat-input').disabled = alone || status === 'offline';
   $('chat-send').disabled = alone || status === 'offline';
   $('chat-input').placeholder = alone
     ? '함께 모인 방에서 대화할 수 있어요'
     : '따뜻한 인사를 건네 보세요';
-  const live = document.querySelector('.live-label');
-  if (live)
-    live.innerHTML = '<span></span> ' + (alone ? 'SOLO' : status === 'online' ? 'LIVE' : '연결 중');
-  let note = $('town-connection-note');
-  if (!note) {
-    note = document.createElement('p');
-    note.id = 'town-connection-note';
-    note.className = 'town-connection-note';
-    note.setAttribute('role', 'status');
-    document.querySelector('.intro').after(note);
-  }
-  note.textContent = alone
-    ? '혼자 둘러보기 · 다른 참가자와 연결되지 않으며, 게임 기록은 이 브라우저에만 남아요.'
-    : status === 'reconnecting'
+  const note = $('town-connection-note');
+  note.textContent =
+    status === 'reconnecting'
       ? '마을에 다시 연결하고 있어요. 연결되면 친구들과의 활동과 기록 저장이 이어져요.'
       : status === 'offline'
         ? '인터넷 연결을 확인해 주세요. 연결이 돌아오면 마을에 다시 입장해요.'
@@ -398,8 +395,21 @@ function makeScene(area) {
       if (area === activeArea) send('move', { ...position, area }, true);
     },
     onInteract: (kind, value) => {
-      if (dialog.open || gameSession || wardrobeOpen || area !== activeArea) return;
-      if (kind === 'church' || kind === 'exit') return changeArea();
+      if (
+        dialog.open ||
+        gameSession ||
+        wardrobeOpen ||
+        partySession ||
+        raffleSession ||
+        walletSession ||
+        area !== activeArea
+      )
+        return;
+      if (kind === 'church') return changeArea('church');
+      if (kind === 'cafe') return changeArea('cafe');
+      if (kind === 'exit') return changeArea('plaza');
+      if (kind === 'games') return showCafeGames();
+      if (kind === 'ribbon') return collectRibbon(value);
       if (kind === 'seat') return chooseSeat(value);
       if (kind === 'stand') return send('stand');
       if (kind === 'pulpit') return showDaily();
@@ -416,14 +426,18 @@ function makeScene(area) {
         );
     },
   };
-  return area === 'church' ? createSanctuary(canvas, config) : createVillage(canvas, config);
+  const createScene = { plaza: createVillage, church: createSanctuary, cafe: createCafe }[area];
+  return createScene(canvas, config);
 }
 let world = makeScene('plaza');
-async function changeArea() {
-  if (areaPending) return;
+async function changeArea(area) {
+  if (areaPending || !Object.hasOwn(AREAS, area)) return;
   areaPending = true;
   try {
-    await send('enterArea', { area: inChurch() ? 'plaza' : 'church' });
+    if (await send('enterArea', { area })) {
+      dismiss();
+      $('village').focus({ preventScroll: true });
+    }
   } finally {
     areaPending = false;
   }
@@ -436,26 +450,36 @@ function switchArea(area) {
   music.area(area);
   const inside = inChurch();
   $('stage').classList.toggle('is-sanctuary', inside);
-  $('scene-name').textContent = inside ? '별빛교회 예배당' : '별빛 교회 마당';
+  $('scene-name').textContent = AREAS[area];
   $('village').setAttribute(
     'aria-label',
     inside
       ? '예배당 안. 빈 의자를 눌러 앉거나 강단과 악기를 눌러 보세요.'
-      : '별빛 교회 마당. 원하는 곳을 누르거나 방향키로 이동하세요.',
+      : area === 'cafe'
+        ? '코코아 카페. 카운터에서 미니게임을 골라요.'
+        : '별빛 마을. 화면을 누르거나 방향키로 걸어요.',
   );
   $('world-card').setAttribute('aria-label', $('scene-name').textContent);
-  $('move-tip').textContent = inside ? '빈 의자를 눌러 앉기' : '땅을 눌러 이동';
-  $('area-door').innerHTML =
-    icon(inside ? 'door-open' : 'church') +
-    '<span>' +
-    (inside ? '광장 나가기' : '예배당 입장') +
-    '</span>';
-  for (const id of ['seats', 'instruments']) $(id).hidden = !inside;
-  for (const id of ['snow', 'tree']) $(id).hidden = inside;
-  icons();
+  $('move-tip').textContent = inside
+    ? '빈 의자를 눌러 앉기'
+    : area === 'cafe'
+      ? '카운터에서 게임 고르기'
+      : '땅을 눌러 걷기';
   world = makeScene(area);
   restoreSpawn = true;
   decorVersion = '';
+}
+async function collectRibbon({ id, position }) {
+  if (collectingRibbons.has(id) || state.ribbons?.[getId()]?.[id]) return;
+  collectingRibbons.add(id);
+  try {
+    if (localOnly() && position) await send('move', { ...position, area: activeArea }, true);
+    if (await send('ribbonCollect', { ribbonId: id, position, area: activeArea })) {
+      toast('빨간 리본 쪽지를 찾았어요. 경품권 1장이 생겼어요!');
+    }
+  } finally {
+    collectingRibbons.delete(id);
+  }
 }
 function seatName(index) {
   const seat = SANCTUARY_SEATS[index];
@@ -618,13 +642,11 @@ async function performInstrument(name) {
   await music.unlock();
   if (await send('instrument', { name })) toast(carolTitle(name) + ' · ' + name + ' 연주');
 }
-function nav(key) {
+function invalidateLaunch() {
   screenVersion++;
-  document
-    .querySelectorAll('[data-nav]')
-    .forEach((b) => b.classList.toggle('active', b.dataset.nav === key));
 }
 function show(key, title, mark, html) {
+  $('chat-home').append(chatPanel);
   treeEditor?.destroy();
   treeEditor = null;
   screenVersion++;
@@ -641,10 +663,12 @@ function dismiss() {
   if (dialog.open) dialog.close();
 }
 dialog.addEventListener('close', () => {
+  if (dialog.open) return;
+  $('chat-home').append(chatPanel);
   treeEditor?.destroy();
   treeEditor = null;
   currentModal = '';
-  nav('plaza');
+  invalidateLaunch();
 });
 dialog.addEventListener('click', (e) => {
   if (e.target === dialog) {
@@ -655,9 +679,148 @@ dialog.addEventListener('click', (e) => {
 });
 $('dialog-x').onclick = dismiss;
 function refreshProfile() {
-  $('header-name').textContent = profile.name;
-  drawPortrait($('header-portrait'), profile);
   world.setProfile({ ...profile, id: getId() });
+}
+function showActions(key, title, mark, items, intro = '') {
+  show(
+    key,
+    title,
+    mark,
+    intro +
+      '<div class="town-modal-grid">' +
+      items
+        .map(
+          ([label, symbol], i) =>
+            '<button class="btn subtle" type="button" data-town-action="' +
+            i +
+            '">' +
+            icon(symbol) +
+            esc(label) +
+            '</button>',
+        )
+        .join('') +
+      '</div>',
+  );
+  dialog.querySelectorAll('[data-town-action]').forEach((button) => {
+    button.onclick = () => items[Number(button.dataset.townAction)][2]();
+  });
+}
+function showTravel() {
+  showActions(
+    'travel',
+    '장소 이동',
+    'map-pin',
+    Object.entries(AREAS).map(([area, label]) => [
+      label + (area === activeArea ? ' · 현재' : ''),
+      { plaza: 'tree-pine', church: 'church', cafe: 'coffee' }[area],
+      () => (area === activeArea ? dismiss() : changeArea(area)),
+    ]),
+  );
+}
+function showCafeGames() {
+  const features = [
+    ['합심 썰매 레이스', 'flag', openBoard],
+    ['협동 말씀 여정', 'book-open', () => openQuest()],
+  ];
+  const art = {
+    race: 'party-race-night',
+    gifts: 'party-crane-night',
+    escape: 'party-escape-night',
+    snowball: 'party-gallery-night',
+  };
+  show(
+    'cafe-games',
+    '코코아 카페 게임판',
+    'coffee',
+    '<div class="town-modal-grid">' +
+      features
+        .map(
+          ([title, symbol], i) =>
+            '<button type="button" class="btn gold" data-cafe-feature="' +
+            i +
+            '">' +
+            icon(symbol) +
+            title +
+            '</button>',
+        )
+        .join('') +
+      '</div><p class="modal-note">아케이드 · 종목을 눌러 연습하거나 내 기록에 도전하세요.</p><div class="town-cafe-games">' +
+      RANKED_GAMES.map(
+        (game) =>
+          '<button type="button" class="town-cafe-game" data-cafe-game="' +
+          game.id +
+          '"><img loading="lazy" alt="" src="' +
+          esc(art[game.id] ? 'art/' + art[game.id] + '.webp' : game.image) +
+          '"><strong>' +
+          esc(game.title) +
+          '</strong><small>' +
+          esc(game.category) +
+          '</small></button>',
+      ).join('') +
+      '</div>',
+  );
+  dialog
+    .querySelectorAll('[data-cafe-feature]')
+    .forEach((b) => (b.onclick = features[Number(b.dataset.cafeFeature)][2]));
+  dialog
+    .querySelectorAll('[data-cafe-game]')
+    .forEach((b) => (b.onclick = () => gameInfo(b.dataset.cafeGame)));
+}
+function showTownMenu() {
+  const items = [
+    ['경품권 ' + Object.keys(state.ribbons?.[getId()] || {}).length + '장', 'ticket', showWallet],
+    ['마을 채팅', 'messages-square', showChat],
+    ['감정 표현', 'smile', showEmotions],
+    ['말씀 수첩', 'book-open', showJournal],
+    ['성탄 여권', 'badge-check', showPassport],
+    [music.enabled() ? '음악 끄기' : '음악 켜기', 'music', toggleMusic],
+  ];
+  if (activeArea === 'plaza')
+    items.push([
+      '눈 던지기',
+      'snowflake',
+      () => {
+        dismiss();
+        gesture('눈송이 퐁!');
+      },
+    ]);
+  if (activeArea === 'cafe') items.push(['카페 게임판', 'gamepad-2', showCafeGames]);
+  if (inChurch())
+    items.push(['예배 좌석', 'armchair', showSeats], ['악기 연주', 'music-2', showInstruments]);
+  if (host() || localOnly()) items.push(['행사 진행', 'sliders-horizontal', showHost]);
+  if (!localOnly()) items.push(['친구 초대', 'qr-code', showInvite]);
+  items.push(
+    ['이용 안내', 'circle-help', () => showHelp(true)],
+    ['모임 선택', 'log-out', () => location.assign(location.pathname)],
+  );
+  showActions('menu', '메뉴', 'menu', items);
+}
+function showChat() {
+  show('chat', '마을 채팅', 'messages-square', '');
+  $('dialog-body').append(chatPanel);
+  renderChat();
+  $('chat-log').scrollTop = $('chat-log').scrollHeight;
+  $('chat-input').focus({ preventScroll: true });
+}
+function showWallet() {
+  dismiss();
+  walletSession?.close();
+  walletSession = openTicketWallet({
+    playerId: getId(),
+    getState: () => state,
+    onClose: () => {
+      walletSession = null;
+    },
+  });
+}
+function showPassport() {
+  show(
+    'passport',
+    '나의 성탄 여권',
+    'badge-check',
+    '<p class="modal-desc" id="passport-progress"></p><div id="passport-stamps" class="passport-stamps"></div>',
+  );
+  renderPassport();
 }
 function buttons(list, active, key) {
   return (
@@ -788,17 +951,20 @@ function showTree() {
 function showDaily() {
   show(
     'daily',
-    inChurch() ? '강단의 말씀' : '광장의 말씀',
+    inChurch() ? '강단의 말씀' : '성탄절 말씀',
     'book-open',
-    '<div class="passage"><b>누가복음 2:10–11</b><p>천사는 밤에 양을 지키던 목자들에게 모든 백성이 기뻐할 소식을 전했어요. 다윗의 동네에 구주, 곧 그리스도 주님이 태어나셨다는 소식이었어요.</p></div><p class="modal-note">본문을 어린이도 이해하기 쉽게 풀어썼어요. 성경을 펴서 누가복음 2장 8–20절을 함께 읽어 보세요.</p><div class="modal-actions"><button class="btn gold" id="try-verse">' +
+    '<div class="passage"><b>누가복음 2:11</b><p>' +
+      esc(NATIVITY_TEXTS[4]) +
+      '</p></div><p class="modal-note">' +
+      esc(NATIVITY_LICENSE_NOTICE) +
+      '</p><div class="modal-actions"><button class="btn gold" id="try-verse">' +
       icon('scroll-text') +
-      '말씀찾기 도전</button></div>',
+      '함께 말씀 여정</button></div>',
   );
   $('try-verse').onclick = () => gameInfo('verse');
 }
 function showJournal() {
   const found = getCollectedVerses();
-  nav('journal');
   const entries = found
     .map(
       (v) =>
@@ -834,25 +1000,26 @@ function showHelp(credits = false) {
   const rows = [
     [
       'mouse-pointer-2',
-      '마당을 걸어요',
-      '휴대폰에서는 가고 싶은 땅을 누르세요. 컴퓨터에서는 방향키 또는 WASD로 움직여요.',
+      '마을을 걸어요',
+      '화면을 누르거나 방향키와 WASD로 걸어요. 가까이에 있는 문과 물건은 누르거나 E 키로 살펴봐요.',
     ],
     [
-      'message-circle',
-      '마을과 대화해요',
-      '주민과 이야기를 나누고 트리에 장식을 달아 보세요. 교회 문을 누르면 30석 예배당에 들어가 자리를 고르거나 밴드 악기를 연주할 수 있어요.',
+      'church',
+      '교회와 카페를 만나요',
+      '마을의 트리를 꾸미고 교회와 카페에 들어가 보세요. 예배당에서는 자리에 앉거나 악기를 연주할 수 있어요.',
     ],
     [
       'flag',
-      '친구들과 경기해요',
-      '모임을 만든 호스트가 행사 진행에서 QR을 띄우고 단체 경기를 시작해요. 누구든지 자유 시간에 기록을 남기거나 연습할 수 있어요.',
+      '카페에서 경기해요',
+      '카운터에서 연습이나 기록 도전을 골라요. 호스트가 단체 경기를 시작하면 참가자 화면에 경기가 열려요.',
     ],
     [
-      'trophy',
-      '결과를 확인해요',
-      '종목 순위는 실제 획득 점수로, 종합 순위는 12종목의 최고 숙련점 합계로 정해요. 개편된 종목을 처음 완주하면 이전 기록을 보관하고 새 방식의 개인 최고 기록을 시작해요. 말씀 쪽지는 이 기기의 수첩에 모여요.',
+      'ticket',
+      '빨간 리본 쪽지를 찾아요',
+      '마을, 예배당, 카페에 숨은 빨간 리본 쪽지는 하나마다 경품권 한 장이 돼요. 메뉴의 경품권에서 확인하세요.',
     ],
   ];
+
   show(
     'help',
     '마을 이용 안내',
@@ -998,7 +1165,8 @@ function peopleRows() {
         '<b>' +
         esc(p.name) +
         (p.id === getId() ? ' · 나' : '') +
-        (p.area === 'church' ? ' · 예배당' : ' · 광장') +
+        ' · ' +
+        esc(AREAS[p.area] || AREAS.plaza) +
         '</b>' +
         (p.id === state.hostId && !localOnly() ? '<span class="row-end">진행자</span>' : '') +
         '</li>',
@@ -1028,7 +1196,6 @@ let rankFilter = 'total';
 const gameOptions = RANKED_GAMES.map(
   (g) => '<option value="' + g.id + '">' + esc(g.title) + '</option>',
 ).join('');
-$('lobby-game-rank').innerHTML = gameOptions;
 function scoreRows(filter, limit = Infinity) {
   const total = filter === 'total' || filter === 'ceremony';
   const pool = filter === 'ceremony' ? state.finalResults?.scores || [] : state.scores;
@@ -1065,6 +1232,7 @@ function scoreRows(filter, limit = Infinity) {
   );
 }
 function renderPassport() {
+  if (!$('passport-stamps')) return;
   const entry = state.scores.find((p) => p.id === getId());
   const completed = RANKED_GAMES.filter((g) => entry?.games?.[g.id]).length;
   $('passport-progress').textContent =
@@ -1122,22 +1290,11 @@ function renderPassport() {
       '</span></button>'
     );
   }).join('');
+  $('passport-stamps').onclick = (e) => {
+    const button = e.target.closest('[data-passport]');
+    if (button) gameInfo(button.dataset.passport);
+  };
 }
-$('passport-stamps').onclick = (e) => {
-  const button = e.target.closest('[data-passport]');
-  if (button) gameInfo(button.dataset.passport);
-};
-function renderBoards() {
-  $('award-state').textContent =
-    (localOnly() ? '이 브라우저 기록 · ' : '실시간 · ') +
-    (RANKED_GAMES.length * 100).toLocaleString('ko-KR') +
-    '점';
-  $('total-preview').innerHTML = scoreRows('total', 3);
-  $('sport-preview').innerHTML = scoreRows($('lobby-game-rank').value, 3);
-  renderPassport();
-  if (currentModal === 'ranking') rankRows();
-}
-$('lobby-game-rank').onchange = renderBoards;
 function rankRows() {
   $('rank-body').innerHTML = scoreRows(rankFilter);
   $('rank-description').textContent =
@@ -1158,7 +1315,6 @@ function rankRows() {
 function showRanking(filter = 'total') {
   if (filter === 'verse') return openQuest();
   rankFilter = gamesById[filter] || filter === 'ceremony' ? filter : 'total';
-  nav('ranking');
   show(
     'ranking',
     '광장 순위 게시판',
@@ -1179,98 +1335,137 @@ function showRanking(filter = 'total') {
   };
   rankRows();
 }
+const hostRoundDraft = { gameId: 'race', durationSeconds: 90, area: 'church' };
+function roundClockText(round) {
+  if (!round?.endsAt) return '';
+  const now = roomNow();
+  if (round.startsAt > now) return '시작까지 ' + Math.ceil((round.startsAt - now) / 1000) + '초';
+  const seconds = Math.max(0, Math.ceil((round.endsAt - now) / 1000));
+  if (!seconds) return '제한 시간 종료';
+  return '남은 시간 ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+}
 function showHost() {
-  if (localOnly()) return showEventDesk();
-  const previousGame = currentModal === 'host' ? $('game-pick')?.value : null;
-  const r = state.round,
-    game = gamesById[r?.gameId],
-    hostName = state.players.find((p) => p.id === state.hostId)?.name || '호스트 입장 대기';
-  const title = host() ? '행사 진행' : '행사 현황';
-  let body =
-    '<p class="modal-desc">진행자 <b>' +
-    esc(hostName) +
-    '</b> · ' +
-    '<span data-live-count>' +
-    state.players.length +
-    '</span>명이 이 방에 모였어요.</p>';
-  if (r) {
-    body +=
-      '<div class="round-info"><b>' +
-      esc(game?.title) +
-      ' · 본경기</b><p class="modal-note">완주 ' +
+  if (!host() && !localOnly()) return showPeople();
+  const r = state.round;
+  const online = !localOnly();
+  const roster =
+    '<p class="modal-desc">' +
+    (online
+      ? '<b data-live-count>' + state.players.length + '</b>명 접속 · ' + esc(eventName())
+      : '이 기기에서 진행 중') +
+    '</p>';
+  const travel = online
+    ? '<section><h3>모두 장소 이동</h3><label class="modal-field" for="host-destination">이동할 장소</label><select class="form-select" id="host-destination">' +
+      Object.entries(AREAS)
+        .map(([id, label]) => '<option value="' + id + '">' + esc(label) + '</option>')
+        .join('') +
+      '</select><button class="btn subtle" id="host-travel">모두 이동시키기</button><p class="modal-note">예배당에 한 번에 30명까지 들어갑니다.</p></section>'
+    : '';
+  const round = r
+    ? '<section><h3>' +
+      esc(gamesById[r.gameId]?.title || '본경기') +
+      '</h3><p id="host-round-clock">' +
+      esc(roundClockText(r)) +
+      '</p><p>' +
       r.finished.length +
-      ' / 참가 ' +
+      ' / ' +
       r.members.length +
-      '명</p><p class="modal-note">각자 기록 도전도 계속할 수 있어요. 함께 경기에 참여하려면 아래 버튼을 누르세요.</p></div><div class="modal-actions">' +
-      (r.members.includes(getId()) && !r.finished.includes(getId())
-        ? '<button class="btn gold" id="enter-round">본경기 입장</button>'
+      '명 기록 제출</p>' +
+      (r.members.includes(getId()) &&
+      !r.finished.includes(getId()) &&
+      (!r.endsAt || roomNow() < r.endsAt)
+        ? '<button class="btn subtle" id="enter-round">진행자도 참가</button>'
         : '') +
-      (host() ? '<button class="btn subtle" id="end-round">라운드 마치기</button>' : '') +
-      '</div>';
-  } else if (host()) {
-    body +=
-      '<label class="modal-field" for="game-pick">다음 본경기</label><select id="game-pick" class="form-select">' +
-      RANKED_GAMES.map((g) => '<option value="' + g.id + '">' + esc(g.title) + '</option>').join(
-        '',
-      ) +
-      '</select><p class="modal-note">지금 이 방에 있는 참가자에게 같은 경기를 열어요. 이미 각자 플레이 중인 도전은 이어집니다.</p><div class="modal-actions"><button class="btn gold" id="begin-round">' +
-      icon('flag') +
-      '함께 시작하기</button></div>';
-  } else
-    body +=
-      '<div class="empty-box">광장 자유 시간이에요.<br>원하는 미니게임에서 언제든 기록에 도전하세요.</div>';
-  if (host() && !r && state.scores.length) {
-    body +=
-      '<div class="host-award"><p>' +
-      (state.finalResults
-        ? '시상 순위가 저장되어 있어요. 현재 기록으로 다시 발표할 수 있어요.'
-        : '시상할 순간의 순위를 저장하세요. 이후에도 자유 도전과 실시간 순위 갱신은 계속돼요.') +
-      '</p><button id="award" class="btn subtle">' +
-      icon('trophy') +
-      '최종 순위 발표</button></div>';
-  }
+      '<button class="btn gold" id="end-round">경기 마치기</button></section>'
+    : '<section><h3>미니게임 시작</h3><label class="modal-field" for="game-pick">종목</label><select id="game-pick" class="form-select">' +
+      gameOptions +
+      '</select><label class="modal-field" for="game-limit">제한 시간 · 초</label><input class="form-select" type="number" id="game-limit" min="15" max="300" step="1" value="' +
+      hostRoundDraft.durationSeconds +
+      '" />' +
+      '<button class="btn gold" id="begin-round">' +
+      (online ? '참가자 모두 시작' : '이 기기에서 시작') +
+      '</button><p class="modal-note">15~300초. 제한 시간 안에 마친 경기의 기록을 저장해요.</p></section>';
   show(
     'host',
-    title,
-    'flag',
-    (host() ? inviteContents(true) : '') +
-      '<div class="modal-actions"><button class="btn gold" id="host-event-desk">60분 성탄 축제 진행표</button><button class="btn subtle" id="host-party-board">합심 썰매 레이스</button></div>' +
-      body,
+    '행사 진행',
+    'sliders-horizontal',
+    roster +
+      '<div class="town-host-controls">' +
+      round +
+      travel +
+      '</div>' +
+      '<div class="town-modal-grid"><button class="btn subtle" id="host-party-board">합심 썰매 레이스</button><button class="btn subtle" id="host-event-desk">60분 진행표</button><button class="btn subtle" id="host-raffle">경품 추첨</button>' +
+      (!r && state.scores.length
+        ? '<button class="btn subtle" id="award">최종 순위 발표</button>'
+        : '') +
+      '</div>' +
+      (online
+        ? inviteContents(true)
+        : '<p class="modal-note">다른 휴대폰을 초대하려면 온라인 행사방에서 진행하세요.</p>'),
   );
-  $('host-event-desk').onclick = showEventDesk;
   $('host-party-board').onclick = openBoard;
-  if (previousGame && $('game-pick') && gamesById[previousGame])
-    $('game-pick').value = previousGame;
-  if (host()) mountInvite(dialog.querySelector('.event-qr-card'), true);
+  $('host-event-desk').onclick = showEventDesk;
+  $('host-raffle').onclick = openGiftRaffle;
+  if (online) mountInvite(dialog.querySelector('.event-qr-card'), true);
   if ($('award'))
     $('award').onclick = async () => {
       if (await send('publishResults')) showRanking('ceremony');
     };
-  if ($('begin-round'))
-    $('begin-round').onclick = async (e) => {
-      const b = e.currentTarget;
-      b.disabled = true;
-      if (!(await send('start', { gameId: $('game-pick').value }))) b.disabled = false;
+  const destination = $('host-destination');
+  if (destination) {
+    destination.value = hostRoundDraft.area;
+    destination.onchange = () => (hostRoundDraft.area = destination.value);
+    $('host-travel').onclick = async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      await send('hostTravel', { area: destination.value });
+      button.disabled = false;
     };
+  }
+  const gamePick = $('game-pick');
+  if (gamePick) {
+    gamePick.value = hostRoundDraft.gameId;
+    gamePick.onchange = () => (hostRoundDraft.gameId = gamePick.value);
+    $('game-limit').onchange = (event) => {
+      if (event.target.checkValidity()) hostRoundDraft.durationSeconds = Number(event.target.value);
+    };
+    $('begin-round').onclick = async (event) => {
+      const limit = $('game-limit');
+      if (!limit.value || !limit.reportValidity()) return;
+      const button = event.currentTarget;
+      button.disabled = true;
+      hostRoundDraft.durationSeconds = Number(limit.value);
+      if (
+        !(await send('start', {
+          gameId: gamePick.value,
+          durationSeconds: hostRoundDraft.durationSeconds,
+        }))
+      )
+        button.disabled = false;
+    };
+  }
   if ($('end-round'))
     $('end-round').onclick = async () => {
-      if (await send('end')) {
-        dismiss();
-        toast('이번 라운드를 마쳤어요.');
-      }
+      if (await send('end')) toast('이번 경기를 마쳤어요.');
     };
   if ($('enter-round')) $('enter-round').onclick = () => play(r.gameId, 'official');
 }
+setInterval(() => {
+  const clock = $('host-round-clock');
+  if (clock && state.round) clock.textContent = roundClockText(state.round);
+}, 250);
+
 let playPending = false;
 async function play(id, mode = 'challenge') {
   if (id === 'verse') return openQuest();
-  if (playPending) return;
+  if (playPending && mode !== 'official') return;
   const launchVersion = screenVersion;
   const round = mode === 'official' ? state.round : null;
   if (
     mode === 'official' &&
     (!round ||
       round.gameId !== id ||
+      (round.endsAt && round.endsAt <= roomNow()) ||
       !round.members.includes(getId()) ||
       round.finished.includes(getId()))
   )
@@ -1296,6 +1491,7 @@ async function play(id, mode = 'challenge') {
     musicEnabled: music.enabled(),
     profile: { ...profile, id: getId() },
     round,
+    now: roomNow,
     players: state.players,
     onMove: (p) => {
       if (mode === 'official') send('gameMove', { ...p, id, roundId: round.id }, true);
@@ -1326,7 +1522,7 @@ async function play(id, mode = 'challenge') {
     onClose: () => {
       if (gameSession === session) gameSession = null;
       pauseMusic();
-      nav('plaza');
+      invalidateLaunch();
     },
   });
   session.controller = started;
@@ -1376,55 +1572,6 @@ function gameInfo(id) {
   $('challenge').onclick = () => play(id, 'challenge');
   if ($('join-game')) $('join-game').onclick = () => play(id, 'official');
 }
-const strip = $('game-cards');
-$('game-count').textContent = GAMES.length;
-strip.innerHTML = GAMES.map(
-  (g) =>
-    '<article class="game-entry"><button class="game-tile" data-game="' +
-    g.id +
-    '"><span class="game-poster"><img src="' +
-    esc(g.image) +
-    '" alt=""><span class="genre">' +
-    esc(g.category) +
-    '</span></span><span class="tile-body"><span><strong>' +
-    esc(g.title) +
-    '</strong><small>' +
-    esc(g.subtitle) +
-    '</small></span><span class="tile-play">' +
-    icon('play') +
-    '</span></span></button>' +
-    (g.cooperative
-      ? ''
-      : '<button class="game-rank-link" data-ranking="' +
-        g.id +
-        '" aria-label="' +
-        esc(g.title) +
-        ' 종목 순위 보기" title="종목 순위 보기">' +
-        icon('trophy') +
-        '</button>') +
-    '</article>',
-).join('');
-strip.onclick = (e) => {
-  const ranking = e.target.closest('[data-ranking]');
-  if (ranking) return showRanking(ranking.dataset.ranking);
-  const b = e.target.closest('[data-game]');
-  if (b) gameInfo(b.dataset.game);
-};
-function carousel(dir) {
-  const step = strip.children[1].offsetLeft - strip.children[0].offsetLeft;
-  strip.scrollBy({
-    left: step * dir,
-    behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'instant' : 'smooth',
-  });
-}
-function carouselState() {
-  $('game-prev').disabled = strip.scrollLeft < 3;
-  $('game-next').disabled = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 3;
-}
-$('game-prev').onclick = () => carousel(-1);
-$('game-next').onclick = () => carousel(1);
-strip.addEventListener('scroll', carouselState, { passive: true });
-new ResizeObserver(carouselState).observe(strip);
 function clockTime(time) {
   return new Intl.DateTimeFormat('ko-KR', {
     hour: '2-digit',
@@ -1504,7 +1651,11 @@ function onState(next) {
   const awarded =
     !!next.finalResults && previousState.finalResults?.time !== next.finalResults.time;
   state = next;
+  if (Number.isFinite(next.serverNow) && next.serverNow !== previousState.serverNow)
+    serverOffset = next.serverNow - Date.now();
   partySession?.update(next);
+  raffleSession?.update?.(next);
+  walletSession?.update(next);
   for (const fn of questSubscribers) fn(next);
   document.querySelectorAll('[data-live-count]').forEach((el) => {
     const count = String(next.players.length);
@@ -1515,6 +1666,21 @@ function onState(next) {
     showHost();
   }
   const me = self();
+  const travel = next.travel;
+  const targets = travel?.memberIds;
+  const sentHere = Array.isArray(targets) ? targets.includes(getId()) : !!targets?.[getId()];
+  if (me && travel?.id && travel.id !== lastTravelId && sentHere && me.travelId === travel.id) {
+    lastTravelId = travel.id;
+    restoreSpawn = true;
+    if (!host() && roomNow() - travel.issuedAt < 30000) {
+      partySession?.close();
+      raffleSession?.close();
+      walletSession?.close();
+      gameSession?.controller?.close();
+      dismiss();
+      toast('진행자가 모두를 ' + AREAS[travel.area] + '으로 이동시켰어요.');
+    }
+  }
   if (me && (me.area || 'plaza') !== activeArea) switchArea(me.area || 'plaza');
   const visible = next.players.filter((p) => (p.area || 'plaza') === activeArea);
   if (me && restoreSpawn) {
@@ -1522,6 +1688,7 @@ function onState(next) {
     restoreSpawn = false;
   }
   world.setPlayers(visible);
+  world.setCollectedRibbons?.(Object.keys(next.ribbons?.[getId()] || {}));
   if (inChurch() && previousState.players.some((p) => p.id === getId() && p.area === 'church')) {
     const before = new Map(previousState.players.map((p) => [p.id, p.instrument?.time]));
     const latest = visible
@@ -1538,16 +1705,13 @@ function onState(next) {
     }
   }
   const ornaments = next.ornaments.length + '|' + (next.ornaments.at(-1)?.id || '');
-  if (!inChurch() && ornaments !== decorVersion) {
+  if (activeArea === 'plaza' && ornaments !== decorVersion) {
     world.setDecorations(next.ornaments);
     decorVersion = ornaments;
   }
   if ($('tree-count')) $('tree-count').textContent = next.ornaments.length;
   treeEditor?.setDecorations(next.ornaments);
   const inside = next.players.filter((p) => p.area === 'church').length;
-  $('area-door').title = inChurch()
-    ? '교회 마당으로 나가기'
-    : '예배당 입장 · ' + inside + ' / ' + CHURCH_CAPACITY + '명';
   if (inChurch())
     $('scene-name').textContent = '별빛교회 예배당 · ' + inside + '/' + CHURCH_CAPACITY;
   renderChat();
@@ -1590,7 +1754,8 @@ function onState(next) {
   hostSignature = hs;
   const rs = JSON.stringify([next.scores, next.finalResults?.time, next.quests]);
   if (rs !== rankSignature) {
-    renderBoards();
+    renderPassport();
+    if (currentModal === 'ranking') rankRows();
     rankSignature = rs;
   }
   gameSession?.controller?.update(next);
@@ -1599,12 +1764,24 @@ function onState(next) {
     gameSession = null;
     toast('라운드가 끝났어요. 광장에서 결과를 확인하세요.');
   }
-  if (!wardrobeOpen && next.round && next.round.id !== seenRound) {
-    seenRound = next.round.id;
-    if (next.round.members.includes(getId()) && !next.round.finished.includes(getId())) {
-      if (!gameSession && !playPending && !partySession && !raffleSession)
-        play(next.round.gameId, 'official');
-      else toast('단체 경기가 열렸어요. 현재 도전 후 행사 진행에서 참여할 수 있어요.');
+  const round = next.round;
+  if (
+    !wardrobeOpen &&
+    connection &&
+    round &&
+    round.id !== seenRound &&
+    round.members.includes(getId()) &&
+    !round.finished.includes(getId()) &&
+    (!round.endsAt || round.endsAt > roomNow())
+  ) {
+    seenRound = round.id;
+    if (round.forced && (!host() || localOnly())) {
+      partySession?.close();
+      raffleSession?.close();
+      walletSession?.close();
+      play(round.gameId, 'official');
+    } else if (!round.forced && !gameSession && !playPending && !partySession && !raffleSession) {
+      play(round.gameId, 'official');
     }
   }
   if (
@@ -1618,7 +1795,7 @@ function onState(next) {
   )
     showRanking();
 }
-$('all-scores').onclick = showRanking;
+$('all-scores').onclick = () => showRanking();
 $('chat-form').onsubmit = async (e) => {
   e.preventDefault();
   const input = $('chat-input'),
@@ -1632,63 +1809,17 @@ function gesture(text) {
   world.emote(text);
   send('emote', { text });
 }
-$('greet').onclick = showEmotions;
-$('area-door').onclick = changeArea;
-$('seats').onclick = showSeats;
-$('instruments').onclick = showInstruments;
-$('snow').onclick = () => gesture('눈송이 퐁!');
-$('account').onclick = showProfile;
 $('edit-avatar').onclick = showProfile;
-$('tree').onclick = showTree;
 $('people').onclick = showPeople;
-$('invite').onclick = showInvite;
 $('daily').onclick = showDaily;
 $('host-btn').onclick = showHost;
-$('party-open').onclick = openBoard;
-$('quest-open').onclick = () => openQuest();
-$('raffle-open').onclick = openGiftRaffle;
-$('event-desk-open').onclick = showEventDesk;
-$('help').onclick = () => showHelp();
-$('credits').onclick = () => showHelp(true);
-function zoom() {
-  const on = $('world-card').classList.toggle('enlarged');
-  $('expand').setAttribute('aria-label', on ? '광장 원래 크기' : '광장 크게 보기');
-  $('expand').innerHTML = icon(on ? 'minimize' : 'maximize');
-  icons();
-}
-$('expand').onclick = zoom;
-document.addEventListener('keydown', (e) => {
-  if (
-    e.key === 'Escape' &&
-    !dialog.open &&
-    !gameSession &&
-    $('world-card').classList.contains('enlarged')
-  )
-    zoom();
-});
-document.querySelectorAll('[data-nav]').forEach(
-  (b) =>
-    (b.onclick = () => {
-      const key = b.dataset.nav;
-      if (key === 'journal') return showJournal();
-      if (key === 'ranking') return showRanking();
-      nav(key);
-      $(key).scrollIntoView({
-        behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'instant' : 'smooth',
-        block: 'start',
-      });
-    }),
-);
+$('town-menu').onclick = showTownMenu;
+$('travel-open').onclick = showTravel;
 window.addEventListener('town:verse-found', () => {
   if (currentModal === 'journal') showJournal();
 });
 
 function soundUI(enabled) {
-  const b = $('sound');
-  b.innerHTML = icon(enabled ? 'volume-2' : 'volume-x');
-  b.setAttribute('aria-pressed', String(enabled));
-  b.title = b.ariaLabel = enabled ? '배경음악 끄기' : '배경음악 켜기';
-  icons();
   window.dispatchEvent(new CustomEvent('town:music', { detail: { enabled } }));
 }
 const music = createCarolAudio({
@@ -1709,17 +1840,17 @@ function unlockMusic() {
 }
 window.addEventListener('pointerdown', unlockMusic, { capture: true, passive: true });
 window.addEventListener('keydown', unlockMusic, { capture: true });
-$('sound').onclick = async () => {
+async function toggleMusic() {
   const enabled = !music.enabled();
   music.preference(enabled);
   save('town-music-preference', enabled);
   if (enabled && !(await music.unlock())) toast('이 기기에서 음악을 재생할 수 없어요.');
-};
+  if (currentModal === 'menu') showTownMenu();
+}
 soundUI(music.enabled());
 icons();
 refreshProfile();
 renderChat();
-renderBoards();
 const entryParams = new URL(location.href).searchParams;
 const incoming = entryParams.get('room');
 const onlineAvailable = townBackend() !== 'preview';
@@ -1740,7 +1871,11 @@ while (!connection) {
   connectionUI();
   invitePromise = null;
   inviteChoice = 0;
-  if (!read('town-wardrobe-completed-v2', false)) await showProfile(true);
+  const wardrobeKey = 'town-wardrobe-visited:' + room;
+  if (!(choice.solo ? read('town-wardrobe-completed-v2', false) : read(wardrobeKey, false))) {
+    await showProfile(true);
+    save(wardrobeKey, true);
+  }
   try {
     hostWelcome = !!choice.createEvent;
     connection = await connectTown({

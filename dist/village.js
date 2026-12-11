@@ -1,6 +1,8 @@
 import { drawAvatar } from './avatar.js';
 import { BARE_PLAZA_URL, drawTreeOrnament } from './tree-decorations.js';
 import { treeOrnamentPoint } from './tree-layout.js';
+import { collectRibbon, createRibbonTrail } from './scene-ribbons.js';
+import { arrivalSpot } from './arrival.js';
 export { drawPortrait } from './avatar.js';
 const ART_URL = BARE_PLAZA_URL;
 const ASPECT = 1837 / 856;
@@ -515,9 +517,11 @@ function ornament(ctx, item, index, worldW, worldH, offsetX, offsetY, clock) {
   drawTreeOrnament(ctx, item, offsetX + p.x * worldW, offsetY + p.y * worldH,
     clamp(worldH * 0.016, 4.5, 11), clock);
 }
-function walkable(x, y) {
+function plazaFloor(x, y) {
+  x = clamp(x, 0.051, 0.949);
   const fringe = Math.pow(Math.abs(x - 0.5) * 2, 3);
-  return { x: clamp(x, 0.055, 0.945), y: clamp(y, 0.675 + fringe * 0.095, 0.945 - fringe * 0.09) };
+  const top = x > 0.767 && x < 0.865 ? 0.63 : 0.658 + fringe * 0.084;
+  return { x, y: clamp(y, top, 0.962 - fringe * 0.136) };
 }
 function validPoint(p) {
   return p && Number.isFinite(p.x) && Number.isFinite(p.y);
@@ -529,6 +533,48 @@ const rankingBoard = {
   y: 0.861,
   contains: (x, y) => Math.abs(x - 0.903) < 0.052 && y > 0.71 && y < 0.872,
 };
+// The plaque and its icon are anchored to the building, including during a pan.
+function plaque(ctx, x, y, icon, label, size, active) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size, size);
+  ctx.font = '700 14px ' + FONT;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  const width = Math.ceil(ctx.measureText(label).width) + 49;
+  const edge = -width / 2;
+  ctx.shadowColor = '#351a2799';
+  ctx.shadowBlur = 6;
+  ctx.shadowOffsetY = 3;
+  rounded(ctx, edge - 2, -18, width + 4, 36, 10, '#56342b');
+  ctx.shadowColor = 'transparent';
+  rounded(ctx, edge, -17, width, 34, 9, '#e7bd76');
+  rounded(ctx, edge + 1.7, -15.4, width - 3.4, 30.8, 7, active ? '#375b54' : '#1c383f');
+  ctx.fillStyle = '#fff2d1';
+  ctx.fillText(label, edge + 33, 1);
+  ctx.translate(edge + 18, 0);
+  if (icon === 'mug') {
+    ctx.strokeStyle = '#f6d592';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(6, 1, 3.1, -Math.PI / 2, Math.PI / 2);
+    ctx.stroke();
+    rounded(ctx, -7, -2.5, 13, 9, 3, '#ffda8b');
+    for (const xx of [-3, 2]) line(ctx, [[xx, -5], [xx + 1, -7], [xx, -9]], '#f8d999', 1.3);
+    line(ctx, [[-8, 8], [8, 8]], '#ffdb8d', 1.5);
+  } else if (icon === 'game') {
+    rounded(ctx, -10, -5.6, 20, 12, 5, '#f7d58e');
+    line(ctx, [[-7, 0], [-1, 0]], '#344554', 1.8);
+    line(ctx, [[-4, -3], [-4, 3]], '#344554', 1.8);
+    ellipse(ctx, 4, 1.8, 1.45, 1.45, '#994e4a');
+    ellipse(ctx, 6.5, -1.6, 1.45, 1.45, '#994e4a');
+  } else {
+    line(ctx, [[0, -7], [0, 6]], '#f7d58e', 2.5);
+    line(ctx, [[-6, 0], [0, 6], [6, 0]], '#f7d58e', 2.5);
+  }
+  ctx.restore();
+  return (width + 4) * size;
+}
 function boardArt(ctx, x, y, scale, lit) {
   ctx.save();
   ctx.translate(x, y);
@@ -608,8 +654,16 @@ function walkingDirection(dx, dy) {
       ? 'back'
       : 'front';
 }
-const places = [
+const plazaPlaces = [
   rankingBoard,
+  {
+    kind: 'cafe',
+    name: '코코아 카페',
+    sign: { x: 0.899, y: 0.493, icon: 'mug', label: '코코아 카페' },
+    x: 0.891,
+    y: 0.706,
+    contains: (x, y) => x > 0.85 && x < 0.99 && y > 0.363 && y < 0.701,
+  },
   {
     kind: 'gifts',
     name: '트리 아래 선물',
@@ -648,19 +702,35 @@ const activeKeys = [
   'enter',
   ' ',
 ];
-export function createVillage(
+const plazaScene = {
+  area: 'plaza', start: LOCAL_START, art: ART_URL, residents: villagers,
+  places: plazaPlaces, walkable: plazaFloor,
+};
+
+export function createVillage(canvas, config) {
+  return createWalkScene(canvas, config, plazaScene);
+}
+
+export function createWalkScene(
   canvas,
   { profile = {}, onMove = () => {}, onInteract = () => {} } = {},
+  scene,
 ) {
+  const { area, start, places, walkable, residents } = scene;
+  const plaza = area === 'plaza';
+  const ribbons = createRibbonTrail(area);
+  const keyboard = !(window.matchMedia?.('(pointer: coarse)').matches ?? false);
   const ctx = canvas.getContext('2d', { alpha: false });
   const img = new Image();
   img.decoding = 'async';
-  img.src = ART_URL;
-  const local = { ...BASE, ...profile, ...LOCAL_START, direction: 'front' };
+  img.src = scene.art;
+  const local = { ...BASE, ...profile, ...start, direction: plaza ? 'front' : 'back' };
   const remotes = new Map(),
     keys = new Set(),
     flakes = makeSnow();
   const snowballs = [];
+  const footprints = [];
+  const signs = [];
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let decorations = [],
     w = 1,
@@ -682,14 +752,17 @@ export function createVillage(
     emoteText = '',
     emoteExpiry = 0,
     destroyed = false,
-    cameraX = 0.5;
+    cameraX = start.x,
+    cameraY = start.y,
+    panX = null;
   let sparkleAt = -999,
     clickPos = null,
     lastCoords = null,
     seen = true;
   let pointerStart = null;
+  let arriving = false;
   const portraitSprites = new Map();
-  let snowVisible = !reducedMotion;
+  let snowVisible = plaza && !reducedMotion;
   const oldTouch = canvas.style.touchAction,
     oldCursor = canvas.style.cursor;
   const oldTab = canvas.getAttribute('tabindex');
@@ -697,12 +770,18 @@ export function createVillage(
   if (!canvas.getAttribute('aria-label'))
     canvas.setAttribute(
       'aria-label',
-      '성탄 마을 광장. 방향키나 화면을 눌러 이동하고 E 키로 주민, 교회, 트리와 상호작용하세요.',
+      plaza ? '성탄 마을 광장. 걷거나 좌우로 밀어 둘러보세요. 마을 교회, 카페, 트리, 리본 쪽지를 누르거나 가까이에서 E 키를 누르세요.'
+        : '크리스마스 카페. 카운터에서 게임을 골라요. 바닥을 눌러 걷고 책장이나 오락기를 둘러보세요.',
     );
-  canvas.style.touchAction = 'manipulation';
+  canvas.style.touchAction = 'none';
   const point = (x, y) => ({ x: offsetX + x * worldW, y: offsetY + y * worldH });
   function scaleAt(y) {
-    return worldH * (0.0015 + (y - 0.675) * 0.00245);
+    return clamp(worldH, 408, 845) * (0.00137 + (y - 0.665) * 0.00165);
+  }
+  function positionCamera() {
+    offsetX = clamp(w / 2 - cameraX * worldW, w - worldW, 0);
+    // Keep the steeple in frame on arrival, then reveal more snow as we walk south.
+    offsetY = clamp(h * 0.938 - cameraY * worldH, h - worldH, 0);
   }
   function getMapPoint(event) {
     const rect = canvas.getBoundingClientRect();
@@ -719,10 +798,9 @@ export function createVillage(
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
-    worldW = Math.max(w, h * ASPECT);
+    worldW = Math.max(w * (plaza ? 1.24 : 1.14), h * ASPECT);
     worldH = worldW / ASPECT;
-    offsetY = (h - worldH) * 0.53;
-    offsetX = clamp(w / 2 - cameraX * worldW, w - worldW, 0);
+    positionCamera();
   }
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
@@ -738,7 +816,13 @@ export function createVillage(
       : null;
   visibility?.observe(canvas);
   function hit(p) {
-    for (const npc of villagers) {
+    const ribbon = ribbons.hit(p, worldW, worldH);
+    if (ribbon) return ribbon;
+    for (const sign of signs) {
+      if (Math.abs(p.x - sign.x) * worldW <= sign.width / 2 && Math.abs(p.y - sign.y) * worldH <= 23)
+        return sign.place;
+    }
+    for (const npc of residents) {
       const xs = Math.abs(p.x - npc.x) * worldW,
         ys = (npc.y - p.y) * worldH,
         scale = scaleAt(npc.y);
@@ -748,7 +832,9 @@ export function createVillage(
     return places.find((place) => place.contains(p.x, p.y)) || null;
   }
   function interactNear() {
-    const options = [...places, ...villagers.map((v) => ({ ...v, kind: 'npc' }))].map((o) => ({
+    const note = ribbons.near(local);
+    if (note) return trigger(note);
+    const options = [...places, ...residents.map((v) => ({ ...v, kind: 'npc' }))].map((o) => ({
       o,
       d: Math.hypot((o.x - local.x) * ASPECT, o.y - local.y),
     }));
@@ -757,6 +843,12 @@ export function createVillage(
   }
   function trigger(what) {
     interaction = null;
+    destination = null;
+    keys.clear();
+    if (what.kind === 'ribbon') {
+      if (ribbons.active(what) && ribbons.near(local) === what) collectRibbon(onInteract, what, local);
+      return;
+    }
     onInteract(what.kind, what.line);
   }
   function tap(e) {
@@ -766,24 +858,27 @@ export function createVillage(
       object = hit(p);
     if (object) {
       interaction = object;
-      const beside = object.kind === 'npc' ? (local.x < object.x ? -0.04 : 0.04) : 0;
-      destination = walkable(object.x + beside, object.y + 0.009);
-    } else if (p.y >= 0.627) {
+      const beside = object.kind === 'npc' ? (local.x < object.x ? -0.044 : 0.044) : 0;
+      destination = object.at ? walkable(object.at.x, object.at.y) : walkable(object.x + beside, object.y + 0.009);
+    } else if (p.y >= (plaza ? 0.615 : 0.57)) {
       interaction = null;
       destination = walkable(p.x, p.y);
     } else return;
+    keys.clear();
+    panX = null;
     clickPos = destination;
     sparkleAt = elapsed;
   }
   function press(e) {
-    if (e.button !== undefined && e.button !== 0) return;
-    pointerStart = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    if (pointerStart || (e.button !== undefined && e.button !== 0)) return;
+    pointerStart = { id: e.pointerId, x: e.clientX, y: e.clientY, cameraX, moved: false };
+    canvas.setPointerCapture?.(e.pointerId);
   }
   function release(e) {
     const start = pointerStart;
     pointerStart = null;
     if (
-      !start ||
+      !start || start.moved ||
       start.id !== e.pointerId ||
       Math.hypot(e.clientX - start.x, e.clientY - start.y) > 12
     )
@@ -794,6 +889,17 @@ export function createVillage(
     pointerStart = null;
   }
   function pointerHover(e) {
+    if (pointerStart && pointerStart.id === e.pointerId) {
+      const delta = e.clientX - pointerStart.x;
+      if (Math.abs(delta) > 9) pointerStart.moved = true;
+      if (pointerStart.moved) {
+        const half = w / worldW / 2;
+        panX = clamp(pointerStart.cameraX - delta / worldW, half, 1 - half);
+        cameraX = panX;
+        positionCamera();
+      }
+      return;
+    }
     if (e.pointerType === 'touch') return;
     const p = getMapPoint(e);
     hover = hit(p);
@@ -815,13 +921,15 @@ export function createVillage(
     const key = e.key.toLowerCase();
     if (!activeKeys.includes(key)) return;
     if (key === 'e' || key === 'enter' || key === ' ') {
-      if (target !== canvas) return;
+      if (target !== canvas && key !== 'e') return;
       e.preventDefault();
       if (!e.repeat) interactNear();
       return;
     }
     e.preventDefault();
+    if (target !== canvas) canvas.focus({ preventScroll: true });
     keys.add(key);
+    panX = null;
     interaction = null;
     destination = null;
   }
@@ -830,10 +938,12 @@ export function createVillage(
   }
   function blur() {
     keys.clear();
+    pointerStart = null;
   }
   canvas.addEventListener('pointerdown', press);
   canvas.addEventListener('pointerup', release);
   canvas.addEventListener('pointercancel', cancelPress);
+  canvas.addEventListener('lostpointercapture', cancelPress);
   canvas.addEventListener('pointermove', pointerHover);
   canvas.addEventListener('pointerleave', unhover);
   window.addEventListener('keydown', down);
@@ -852,7 +962,7 @@ export function createVillage(
     sent = elapsed;
   }
   function throwSnow(from) {
-    const candidates = [local, ...remotes.values(), ...villagers].filter((p) => p !== from);
+    const candidates = [local, ...remotes.values(), ...residents].filter((p) => p !== from);
     candidates.sort(
       (a, b) =>
         Math.hypot((a.x - from.x) * ASPECT, a.y - from.y) -
@@ -884,7 +994,7 @@ export function createVillage(
     let dy =
       (keys.has('arrowdown') || keys.has('s') ? 1 : 0) -
       (keys.has('arrowup') || keys.has('w') ? 1 : 0);
-    let speed = 0.36;
+    const speed = plaza ? 0.294 : 0.33;
     if (destination && !dx && !dy) {
       dx = (destination.x - local.x) * ASPECT;
       dy = destination.y - local.y;
@@ -900,16 +1010,22 @@ export function createVillage(
     }
     const length = Math.hypot(dx, dy),
       wasWalking = walking;
-    walking = length > 0.0001;
-    if (walking) {
+    walking = false;
+    if (length > 0.0001) {
       const next = walkable(
         local.x + ((dx / length) * speed * dt) / ASPECT,
         local.y + (dy / length) * speed * dt,
       );
+      const distance = Math.hypot((next.x - local.x) * ASPECT, next.y - local.y);
+      walking = distance > 0.00001;
       local.x = next.x;
       local.y = next.y;
       local.direction = walkingDirection(dx, dy);
-      steps += dt * 12;
+      const lastStride = Math.floor(steps / Math.PI);
+      steps += distance * 40;
+      if (plaza && !reducedMotion && Math.floor(steps / Math.PI) !== lastStride) {
+        footprints.push({ x: local.x, y: local.y, angle: Math.atan2(dy, dx), side: lastStride % 2 ? -1 : 1, born: elapsed });
+      }
       if (elapsed - sent > 0.12) sendPosition();
     } else if (wasWalking) {
       sendPosition();
@@ -921,16 +1037,17 @@ export function createVillage(
       remote.y += (remote.ty - y) * Math.min(1, dt * 10);
       const dx = remote.x - x,
         dy = remote.y - y;
-      remote.walk = Math.hypot(dx, dy) > 0.00013;
+      const travelled = Math.hypot(dx * ASPECT, dy);
+      remote.walk = travelled > 0.00013;
       if (remote.walk && !remote.direction)
         remote.travelDirection = walkingDirection(dx * ASPECT, dy);
-      if (remote.walk) remote.step += dt * 12;
+      if (remote.walk) remote.step += travelled * 40;
     }
     const half = w / Math.max(1, worldW) / 2;
-    const limit = Math.min(0.14, half * 0.33);
-    const aim = clamp(cameraX, local.x - limit, local.x + limit);
-    cameraX = clamp(cameraX + (aim - cameraX) * Math.min(1, dt * 4), half, 1 - half);
-    offsetX = clamp(w / 2 - cameraX * worldW, w - worldW, 0);
+    const follow = reducedMotion ? 1 : 1 - Math.exp(-dt * 8);
+    cameraX = clamp(cameraX + ((panX ?? local.x) - cameraX) * follow, half, 1 - half);
+    cameraY += (local.y - cameraY) * follow;
+    positionCamera();
   }
   function paintPerson(p, isLocal, isNPC) {
     const pos = point(p.x, p.y),
@@ -1068,6 +1185,28 @@ export function createVillage(
     }
     for (let i = 0; i < decorations.length; i++)
       ornament(ctx, decorations[i], i, worldW, worldH, offsetX, offsetY, elapsed);
+    signs.length = 0;
+    for (const place of places) {
+      if (!place.sign) continue;
+      const { x, y, label, icon } = place.sign;
+      const pos = point(x, y);
+      const near = Math.hypot((local.x - place.x) * ASPECT, local.y - place.y) < 0.137;
+      const title = near && keyboard ? 'E · ' + label : label;
+      const width = plaque(ctx, pos.x, pos.y, icon, title, clamp(worldH / 680, 0.87, 1.13), near || hover === place);
+      signs.push({ x, y, width, place });
+    }
+    while (footprints.length && elapsed - footprints[0].born > 2.5) footprints.shift();
+    for (const foot of footprints) {
+      const pos = point(foot.x, foot.y), scale = scaleAt(foot.y);
+      ctx.save();
+      ctx.translate(pos.x, pos.y);
+      ctx.rotate(foot.angle);
+      ctx.scale(scale, scale);
+      ctx.globalAlpha = Math.max(0, 1 - (elapsed - foot.born) / 2.5);
+      ellipse(ctx, -4, 4.1 * foot.side, 4.4, 2.2, '#574e902f');
+      ellipse(ctx, -6, 4.1 * foot.side + 1.8, 3.1, 0.7, '#fffaff88');
+      ctx.restore();
+    }
     if (clickPos && elapsed - sparkleAt < 0.9) {
       const p = point(clickPos.x, clickPos.y),
         n = (elapsed - sparkleAt) / 0.9;
@@ -1079,16 +1218,15 @@ export function createVillage(
       ctx.stroke();
       ctx.restore();
     }
-    const people = [...villagers, ...remotes.values(), local, rankingBoard].sort(
-      (a, b) => a.y - b.y,
-    );
-    for (const person of people) {
-      if (person === rankingBoard) {
-        const pos = point(person.x, person.y);
-        boardArt(ctx, pos.x, pos.y, worldH / 386, hover?.kind === 'ranking');
-      } else paintPerson(person, person === local, Boolean(person.animal));
+    const people = [...residents, ...remotes.values(), local];
+    if (plaza) {
+      const pos = point(rankingBoard.x, rankingBoard.y);
+      boardArt(ctx, pos.x, pos.y, clamp(worldH / 466, 0.96, 1.78), hover?.kind === 'ranking');
     }
+    people.sort((a, b) => a.y - b.y);
+    for (const person of people) paintPerson(person, person === local, Boolean(person.animal));
     paintSnowballs();
+    ribbons.draw(ctx, local, w, worldW, worldH, offsetX, offsetY, elapsed, reducedMotion, keyboard);
     if (snowVisible) {
       for (const flake of flakes) {
         const fy = ((flake.y + elapsed * flake.speed) % 1.03) * h - 3;
@@ -1103,7 +1241,7 @@ export function createVillage(
     if (destroyed) return;
     if (!last) last = stamp;
     const dt = (stamp - last) / 1000;
-    if (dt >= 1 / 32) {
+    if (dt >= 1 / (keys.size || destination || pointerStart ? 64 : 32)) {
       last = stamp;
       if (seen && !document.hidden) {
         elapsed += Math.min(dt, 0.07);
@@ -1117,9 +1255,13 @@ export function createVillage(
   return {
     setPlayers(players = []) {
       const rows = Array.isArray(players) ? players : Object.values(players || {});
+      if (arriving) {
+        arriving = false;
+        if (!destination && !keys.size) destination = arrivalSpot(area, local, rows);
+      }
       const ids = new Set();
       for (const row of rows) {
-        if (!row?.id || row.id === local.id || row.area === 'church' || !validPoint(row)) continue;
+        if (!row?.id || row.id === local.id || (row.area && row.area !== area) || !validPoint(row)) continue;
         ids.add(row.id);
         const next = walkable(row.x, row.y),
           old = remotes.get(row.id);
@@ -1151,11 +1293,27 @@ export function createVillage(
     setPosition(position) {
       if (validPoint(position)) {
         Object.assign(local, walkable(position.x, position.y));
+        arriving = !plaza;
         if (['front', 'back', 'left', 'right'].includes(position.direction))
           local.direction = position.direction;
         destination = null;
         interaction = null;
+        keys.clear();
+        footprints.length = 0;
+        clickPos = null;
+        hover = null;
+        walking = false;
+        steps = 0;
+        cameraX = local.x;
+        cameraY = local.y;
+        panX = null;
+        pointerStart = null;
+        lastCoords = null;
+        positionCamera();
       }
+    },
+    setCollectedRibbons(ids) {
+      ribbons.setCollected(ids);
     },
     setDecorations(list = []) {
       decorations = Array.isArray(list) ? list.slice(-120) : [];
@@ -1166,7 +1324,7 @@ export function createVillage(
       if (emoteText === '눈송이 퐁!') throwSnow(local);
     },
     setSnow(enabled) {
-      snowVisible = Boolean(enabled) && !reducedMotion;
+      snowVisible = plaza && Boolean(enabled) && !reducedMotion;
     },
     destroy() {
       destroyed = true;
@@ -1179,6 +1337,7 @@ export function createVillage(
       canvas.removeEventListener('pointerdown', press);
       canvas.removeEventListener('pointerup', release);
       canvas.removeEventListener('pointercancel', cancelPress);
+      canvas.removeEventListener('lostpointercapture', cancelPress);
       canvas.removeEventListener('pointermove', pointerHover);
       canvas.removeEventListener('pointerleave', unhover);
       canvas.style.touchAction = oldTouch;

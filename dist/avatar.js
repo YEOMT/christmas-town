@@ -218,11 +218,12 @@ function heart(c, x, y, s, fill) {
   c.fill();
   c.restore();
 }
-function footwear(c, p, side, depth, phase, seated) {
+function footwear(c, p, side, depth, phase, seated, back) {
   const swing = Math.sin(phase) * depth;
-  const dx = side ? depth * 1.65 + swing * 3.9 : depth * 5.1;
+  const dx = side ? depth * 1.65 + swing * 4.1 : depth * (5.1 - Math.abs(swing) * 0.65);
   const knee = seated ? (side ? 4.1 : 0) : side ? swing * 2.1 : 0;
-  const lift = seated ? -1.8 : Math.min(0, -swing) * 1.6;
+  const stride = back ? -swing : swing;
+  const lift = seated ? -1.8 : Math.min(0, -stride) * (side ? 2.15 : 3.3);
   c.save();
   c.translate(dx, side && !seated ? -0.7 * depth : 0);
   poly(
@@ -1762,12 +1763,12 @@ function body(c, p, dir, gait, emotion, beat, blink, seated) {
   if (dir === 'left') c.scale(-1, 1);
   if (seated) c.translate(0, 3.3);
   c.translate(0, -joy);
-  for (const depth of [-1, 1]) footwear(c, p, side, depth, seated ? 0 : angle, seated);
+  for (const depth of [-1, 1]) footwear(c, p, side, depth, seated ? 0 : angle, seated, back);
   const bob = gait
     ? -Math.abs(Math.sin(angle)) *
       (p.species === 'rabbit' ? 2.85 : p.species === 'bear' ? 1.1 : 1.5)
     : 0;
-  c.translate(gait && !side ? Math.sin(angle) * 0.5 : 0, bob + (seated ? 3.1 : 0));
+  c.translate(gait && !side ? Math.sin(angle) * 0.95 : 0, bob + (seated ? 3.1 : 0));
   const swing = Math.sin(angle);
   if (!back) animalTail(c, p, side, false, swing + (emotion === 'joy' ? wave * 2 : 0));
   const armAngle = (hand) => {
@@ -1776,7 +1777,7 @@ function body(c, p, dir, gait, emotion, beat, blink, seated) {
     if (emotion === 'clap') return hand * (0.91 + wave * 0.31);
     if (emotion === 'love') return hand * 0.78;
     if (emotion === 'surprise') return -hand * 1.39;
-    return side ? hand * swing * 0.75 - 0.04 : hand * (-0.22 + swing * 0.19);
+    return side ? hand * swing * 0.78 - 0.04 : -hand * 0.22 + swing * 0.28;
   };
   sleeve(c, p, side ? -2 : -9, -28, armAngle(-1), true);
   outerwear(c, p, side, back);

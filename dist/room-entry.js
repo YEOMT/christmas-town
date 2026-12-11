@@ -72,7 +72,7 @@ export function chooseRoom({ error = '', previous = '', onlineAvailable = true }
     if (!onlineAvailable) {
       dialog.querySelector('h1').textContent = '크리스마스 타운에 오신 걸 환영해요';
       body.querySelector('p').textContent =
-        '함께 모이는 기능을 준비하고 있어요. 지금은 캐릭터를 꾸미고, 예배당과 11가지 게임을 혼자 즐길 수 있어요.';
+        '마을과 예배당, 카페를 둘러보고 빨간 리본 쪽지를 찾아보세요. 진행자 한 기기에서 행사를 열 수도 있어요.';
       dialog.querySelector('.event-entry-choices').hidden = true;
       if (error) note.textContent = error + ' 혼자 둘러보기의 기록은 이 브라우저에만 저장돼요.';
       solo.classList.add('event-submit');

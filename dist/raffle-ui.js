@@ -2,12 +2,14 @@ import {
   configureRaffle,
   correctRaffle,
   drawRaffle,
-  eligibleParticipants,
+  eligibleEntries,
   freshRaffle,
+  getRibbonTickets,
   parseParticipants,
   raffleCSV,
   remainingPrizes,
   restoreRaffle,
+  ticketSerial,
   validateRaffleSnapshot,
 } from './raffle-model.js';
 
@@ -191,6 +193,27 @@ function boxArt() {
   return wrap;
 }
 
+function ticketSummary(tickets) {
+  return (
+    formatted(new Set(tickets.map((t) => t.ownerId)).size) +
+    '명 · 경품권 ' +
+    formatted(tickets.length) +
+    '장'
+  );
+}
+function ticketRoster(tickets) {
+  const list = node('ol', 'rf-ticket-roster');
+  list.setAttribute('aria-label', '경품권 번호와 소유자');
+  for (const t of tickets) {
+    const row = node('li');
+    row.append(node('code', null, ticketSerial(t.ticketId)), node('strong', null, t.name));
+    list.append(row);
+  }
+  return list;
+}
+const hasEntries = (state) => state.people.length > 0 || state.tickets?.length > 0;
+const winningNumber = (d) => (d.ticketId ? '경품권 ' + ticketSerial(d.ticketId) : '');
+
 export function openRaffle({ room = 'solo', getState, onClose } = {}) {
   const roomKey = String(
       typeof room === 'string' ? room : room?.code || room?.id || room?.room || 'solo',
@@ -275,7 +298,7 @@ export function openRaffle({ room = 'solo', getState, onClose } = {}) {
           draftRevision = saved.revision;
         }
       } catch {}
-      tab = state.people.length && state.prizes.length && !draft ? 'draw' : 'setup';
+      tab = hasEntries(state) && state.prizes.length && !draft ? 'draw' : 'setup';
       status.textContent = '';
       render();
     })
@@ -373,6 +396,7 @@ export function openRaffle({ room = 'solo', getState, onClose } = {}) {
       draftRevision = state.revision;
       draft = {
         people: state.people.join('\n'),
+        tickets: state.tickets || [],
         prizes: state.prizes.length
           ? state.prizes.map((p) => ({ ...p }))
           : [{ id: null, label: '', quantity: 1 }],
@@ -444,7 +468,67 @@ export function openRaffle({ room = 'solo', getState, onClose } = {}) {
       },
       'raffle-link-button',
     );
-    if (typeof getState === 'function' || liveState?.players) peopleBox.append(addOnline);
+    const ticketMode = Array.isArray(draft.tickets) && draft.tickets.length > 0;
+    const rule = node('p', 'rf-ticket-rule');
+    function updateRule() {
+      rule.textContent = draft.excludeWinners
+        ? '쪽지 한 장당 한 번 응모해요. 당첨되면 그 사람이 가진 다른 경품권도 추첨에서 빠져요.'
+        : '쪽지 한 장당 한 번 응모해요. 당첨된 번호만 빠지고 같은 사람의 다른 경품권은 유효해요.';
+    }
+    if (ticketMode) {
+      updateRule();
+      const top = node('div', 'raffle-line rf-ticket-total');
+      top.append(
+        node('h3', 'raffle-legend', '빨간 리본 쪽지'),
+        node('span', 'raffle-count', ticketSummary(draft.tickets)),
+      );
+      peopleBox.replaceChildren(top, ticketRoster(draft.tickets), rule);
+    } else if (typeof getState === 'function' || liveState?.players) peopleBox.append(addOnline);
+    const sourceActions = node('div', 'rf-source-actions');
+    if (typeof getState === 'function' || liveState?.ribbons) {
+      sourceActions.append(
+        btn(
+          ticketMode ? '경품권 새로 불러오기' : '빨간 리본 경품권 불러오기',
+          () => {
+            const tickets = getRibbonTickets(getState?.() ?? liveState);
+            if (!tickets.length) {
+              message('아직 받은 경품권이 없어요. 마을에서 빨간 리본 쪽지를 찾아보세요.');
+              return;
+            }
+            draft.tickets = tickets;
+            saveDraft();
+            render();
+            message(
+              ticketSummary(tickets) +
+                '을 불러왔어요. 이후에 찾은 쪽지는 경품권을 새로 불러오면 추가돼요.',
+            );
+          },
+          'raffle-button rf-import-tickets',
+        ),
+      );
+    }
+    if (ticketMode)
+      sourceActions.append(
+        btn(
+          '명단 직접 입력',
+          () => {
+            draft.tickets = [];
+            saveDraft();
+            render();
+            message('직접 입력한 명단으로 추첨해요. 경품권 당첨 내역은 보관돼요.');
+          },
+          'raffle-link-button',
+        ),
+      );
+    if (sourceActions.children.length) peopleBox.append(sourceActions);
+    if (state.draws.some((d) => d.voidedAt === null && !!d.ticketId !== ticketMode))
+      peopleBox.append(
+        node(
+          'p',
+          'rf-ticket-rule',
+          '중복 당첨은 명단별로 확인해요. 직접 입력은 이름이나 번호로, 경품권은 소유자로 구분해요.',
+        ),
+      );
     prizesBox.append(node('h3', 'raffle-legend', '경품과 수량'));
     const rows = node('div', 'raffle-prize-rows');
     prizesBox.append(rows);
@@ -504,6 +588,7 @@ export function openRaffle({ room = 'solo', getState, onClose } = {}) {
     checkInput.checked = draft.excludeWinners;
     checkInput.addEventListener('change', () => {
       draft.excludeWinners = checkInput.checked;
+      if (ticketMode) updateRule();
       saveDraft();
     });
     check.append(checkInput, node('span', null, '한 사람에게 한 번만 당첨'));
@@ -520,7 +605,11 @@ export function openRaffle({ room = 'solo', getState, onClose } = {}) {
         forgetDraft();
         tab = 'draw';
         shownId = null;
-        message('참가자와 경품을 저장했어요.');
+        message(
+          ticketMode
+            ? '경품권과 경품을 저장했어요. 추가로 찾은 쪽지는 명단·경품에서 새로 불러오세요.'
+            : '참가자와 경품을 저장했어요.',
+        );
         render();
       } else if (!closed && draftRevision !== state.revision) {
         const reload = btn(
@@ -543,22 +632,25 @@ export function openRaffle({ room = 'solo', getState, onClose } = {}) {
     revealing = false;
     render();
     const last = state.draws.find((d) => d.id === shownId);
-    if (last) message(last.prizeLabel + ' 당첨자, ' + last.participant + '님!');
+    if (last)
+      message(last.prizeLabel + ' 당첨자, ' + last.participant + '님! ' + winningNumber(last));
   }
   function drawView() {
-    if (!state.people.length || !state.prizes.length) {
+    if (!hasEntries(state) || !state.prizes.length) {
       body.append(
         node('p', 'raffle-empty', '참가자와 경품을 등록하면 선물상자를 열 수 있어요.'),
         btn('명단과 경품 등록', () => switchTab('setup'), 'raffle-primary'),
       );
       return;
     }
-    const pool = eligibleParticipants(state),
+    const ticketMode = !!state.tickets?.length;
+    const pool = eligibleEntries(state),
       available = state.prizes.filter((p) => remainingPrizes(state, p.id) > 0);
     if (!available.some((p) => p.id === selected)) selected = available[0]?.id || '';
     const last =
-      state.draws.find((d) => d.id === shownId && d.voidedAt === null) ||
-      state.draws.filter((d) => d.voidedAt === null).at(-1);
+      state.draws.find(
+        (d) => d.id === shownId && d.voidedAt === null && !!d.ticketId === ticketMode,
+      ) || state.draws.filter((d) => d.voidedAt === null && !!d.ticketId === ticketMode).at(-1);
     const stage = node(
       'div',
       'raffle-stage' + (revealing ? ' rf-opening' : last ? ' rf-winner' : ''),
@@ -579,7 +671,7 @@ export function openRaffle({ room = 'solo', getState, onClose } = {}) {
           'rf-winner-name' + ([...last.participant].length > 15 ? ' rf-long-name' : ''),
           last.participant,
         ),
-        node('span', 'rf-congrats', '축하합니다!'),
+        node('span', 'rf-congrats', winningNumber(last) || '축하합니다!'),
       );
     } else {
       announcement.append(
@@ -637,7 +729,12 @@ export function openRaffle({ room = 'solo', getState, onClose } = {}) {
         revealing = !fast && !reduced;
         render();
         if (revealing) timer = setTimeout(revealNow, 1540);
-        else message(updated.draws.at(-1).participant + '님, 축하합니다!');
+        else
+          message(
+            updated.draws.at(-1).participant +
+              '님, 축하합니다! ' +
+              winningNumber(updated.draws.at(-1)),
+          );
       },
       'raffle-primary',
     );
@@ -661,13 +758,33 @@ export function openRaffle({ room = 'solo', getState, onClose } = {}) {
         'span',
         'raffle-note',
         '추첨 대상 ' +
-          formatted(pool.length) +
-          '명 · ' +
-          (state.excludeWinners ? '중복 당첨 제외' : '중복 당첨 허용'),
+          (ticketMode ? ticketSummary(pool) : formatted(pool.length) + '명') +
+          ' · ' +
+          (state.excludeWinners ? '1인 1회 당첨' : '중복 당첨 허용'),
       ),
       fastLabel,
     );
     body.append(foot);
+    if (ticketMode && !revealing) {
+      const disclosure = node('details', 'rf-eligible');
+      disclosure.append(node('summary', null, '남은 경품권 번호와 소유자 보기'));
+      disclosure.addEventListener('toggle', () => {
+        if (disclosure.open && disclosure.children.length === 1)
+          disclosure.append(
+            ticketRoster(
+              pool.map((entry) => ({ ticketId: entry.ticketId, name: entry.participant })),
+            ),
+          );
+      });
+      if (pool.length) body.append(disclosure);
+      body.append(
+        node(
+          'p',
+          'rf-ticket-rule',
+          '새로 찾은 쪽지는 명단·경품에서 경품권을 다시 불러오면 추첨에 포함돼요.',
+        ),
+      );
+    }
     if (!pool.length && available.length)
       body.append(
         node(
@@ -696,6 +813,7 @@ export function openRaffle({ room = 'solo', getState, onClose } = {}) {
         const li = node('li', d.voidedAt == null ? '' : 'rf-void'),
           line = node('div', 'rf-log-name');
         line.append(node('strong', null, d.participant), node('span', null, d.prizeLabel));
+        if (d.ticketId) line.append(node('code', 'rf-log-ticket', winningNumber(d)));
         const stamp = node(
           'small',
           'rf-log-date',
@@ -766,9 +884,10 @@ export function openRaffle({ room = 'solo', getState, onClose } = {}) {
         node(
           'p',
           null,
-          '참가자 ' +
-            restoreCandidate.people.length +
-            '명 · 경품 ' +
+          (restoreCandidate.tickets?.length
+            ? ticketSummary(restoreCandidate.tickets)
+            : '참가자 ' + restoreCandidate.people.length + '명') +
+            ' · 경품 ' +
             restoreCandidate.prizes.length +
             '종 · 추첨 기록 ' +
             restoreCandidate.draws.length +

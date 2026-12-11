@@ -1,4 +1,6 @@
 import { drawAvatar } from './avatar.js';
+import { collectRibbon, createRibbonTrail } from './scene-ribbons.js';
+import { arrivalSpot } from './arrival.js';
 import { SANCTUARY_ENTRY, SANCTUARY_PEWS, SANCTUARY_SEATS } from './sanctuary-layout.js';
 export { SANCTUARY_ENTRY, SANCTUARY_PEWS, SANCTUARY_SEATS } from './sanctuary-layout.js';
 
@@ -888,6 +890,9 @@ export function createSanctuary(
     keys = new Set(),
     listeners = [];
   const soft = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  const ribbons = createRibbonTrail('church');
+  let arriving = false;
+  const keyboard = !(window.matchMedia?.('(pointer: coarse)').matches ?? false);
   let width = 1,
     height = 1,
     pixel = 1,
@@ -895,6 +900,7 @@ export function createSanctuary(
     left = 0,
     top = 0,
     center = 0.5,
+    focusY = SANCTUARY_ENTRY.y,
     look = null;
   let route = [],
     goal = null,
@@ -917,7 +923,7 @@ export function createSanctuary(
     selected = null;
   const previousStyle = { cursor: canvas.style.cursor, touchAction: canvas.style.touchAction };
   const previousLabel = canvas.getAttribute('aria-label');
-  canvas.style.touchAction = 'pan-y';
+  canvas.style.touchAction = 'none';
   canvas.setAttribute(
     'aria-label',
     '별빛교회 예배당. 중앙 통로 양쪽에 3인용 장의자가 다섯 줄씩 있어요. 앉을 위치나 체험할 강단과 악기를 누르세요. 좁은 화면에서는 옆으로 밀어 둘러볼 수 있어요.',
@@ -930,11 +936,12 @@ export function createSanctuary(
     const dw = W * zoom,
       dh = H * zoom;
     left = clamp(width / 2 - center * dw, width - dw, 0);
-    top = (height - dh) * 0.5;
+    top = clamp(height * 0.75 - focusY * dh, height - dh, 0);
   }
   function cameraFocus() {
     const seat = seatFor(local.seat);
-    return look ?? (seat ? (seat.x + 0.5) / 2 : local.x);
+    const inset = 0.21 * width / (W * zoom);
+    return look ?? (seat ? seat.x + clamp((0.5 - seat.x) / 2, -inset, inset) : local.x);
   }
   function resize() {
     const b = canvas.getBoundingClientRect();
@@ -944,7 +951,7 @@ export function createSanctuary(
     pixel = clamp(window.devicePixelRatio || 1, 1, 2);
     canvas.width = Math.round(width * pixel);
     canvas.height = Math.round(height * pixel);
-    zoom = Math.max(width / W, Math.min(height / H, (width * 2.22) / W));
+    zoom = Math.max(width / W, height / H);
     camera();
   }
   const ro = new ResizeObserver(resize);
@@ -988,7 +995,9 @@ export function createSanctuary(
   function perform(action) {
     if (!action) return;
     selected = null;
-    if (action.type === 'seat') {
+    if (action.type === 'ribbon') {
+      if (ribbons.active(action) && ribbons.near(local) === action) collectRibbon(onInteract, action, local);
+    } else if (action.type === 'seat') {
       const who = occupied(action.id);
       if (who && who !== local) {
         notice = {
@@ -1027,7 +1036,7 @@ export function createSanctuary(
     keys.clear();
   }
   function choose(p) {
-    const station = hitStation(p);
+    const station = ribbons.hit(p, W * zoom, H * zoom) || hitStation(p);
     if (station) {
       plan(station.at, station);
       return;
@@ -1056,7 +1065,7 @@ export function createSanctuary(
     if (!pointer) {
       if (e.pointerType === 'touch') return;
       const p = position(e);
-      hover = hitStation(p) || matchSeat(p);
+      hover = ribbons.hit(p, W * zoom, H * zoom) || hitStation(p) || matchSeat(p);
       canvas.style.cursor = hover ? 'pointer' : p.y > 0.625 ? 'crosshair' : 'default';
       return;
     }
@@ -1088,10 +1097,15 @@ export function createSanctuary(
     if (!was.moved && Math.hypot(e.clientX - was.x, e.clientY - was.y) <= 9) choose(position(e));
   }
   function interactNear() {
+    route = [];
+    goal = null;
+    keys.clear();
     if (local.seat != null) {
       onInteract('stand');
       return;
     }
+    const ribbon = ribbons.near(local);
+    if (ribbon) return perform(ribbon);
     const near = [...stations, door].map((s) => ({ action: s, d: dist(local, s.at) }));
     for (const s of SANCTUARY_SEATS)
       near.push({
@@ -1108,13 +1122,14 @@ export function createSanctuary(
     if (document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]:not([hidden])'))
       return;
     const key = e.key.toLowerCase();
-    if ([' ', 'enter', 'e'].includes(key) && document.activeElement === canvas) {
+    if (key === 'e' || ([' ', 'enter'].includes(key) && document.activeElement === canvas)) {
       e.preventDefault();
       if (!e.repeat) interactNear();
       return;
     }
     if (!moves.has(key)) return;
     e.preventDefault();
+    if (document.activeElement !== canvas) canvas.focus({ preventScroll: true });
     keys.add(key);
     look = null;
     route = [];
@@ -1180,10 +1195,11 @@ export function createSanctuary(
         else if (clearLine(local, { x: local.x, y: ny })) local.y = ny;
       }
       local.direction = orientation(dx, dy, local.direction);
-      local.walking = dist(local, { x: x0, y: y0 }) > 0.00001;
+      const travelled = dist(local, { x: x0, y: y0 });
+      local.walking = travelled > 0.00001;
       if (local.walking) {
         settled = false;
-        local.gait += dt * 12;
+        local.gait += travelled * 35;
         flushMove();
       } else if (!settled) {
         settled = true;
@@ -1212,14 +1228,16 @@ export function createSanctuary(
         delta = Math.hypot(dx, dy);
       p.walking = delta > 0.002;
       if (p.walking) {
-        p.gait += dt * 12;
+        p.gait += delta * Math.min(1, dt * 12) * 35;
         p.direction = p.face || orientation(dx, dy, p.direction);
       } else p.gait = 0;
       const ease = Math.min(1, dt * 12);
       p.x += (p.tx - p.x) * ease;
       p.y += (p.ty - p.y) * ease;
     }
-    center += (cameraFocus() - center) * Math.min(1, dt * 5);
+    const ease = soft ? 1 : 1 - Math.exp(-dt * 8);
+    center += (cameraFocus() - center) * ease;
+    focusY += (local.y - focusY) * ease;
     camera();
     notes = notes.filter((n) => n.end > time);
   }
@@ -1235,8 +1253,8 @@ export function createSanctuary(
           : '';
     drawAvatar(ctx, p, x, y - (seated ? 16 * seatSize(seated) : 0), scale, {
       direction: seated ? 'back' : p.direction || 'front',
-      time,
-      step: p.walking ? p.gait : 0,
+      time: soft ? 0 : time,
+      step: p.walking && !soft ? p.gait : 0,
       seated: !!seated,
       emotion: msg,
       shadow: !seated,
@@ -1340,7 +1358,7 @@ export function createSanctuary(
         '#594433f0',
         labelScale,
       );
-    } else if (hover?.title) {
+    } else if (hover?.title && hover.type !== 'ribbon') {
       bubble(ctx, hover.title, hover.x * W, hover.y * H - 20, '#4f3d2ff0', labelScale);
     }
     if (notice && notice.end > time)
@@ -1374,6 +1392,8 @@ export function createSanctuary(
       ctx.fillText('♪', n.x * W + Math.sin(progress * 5) * 6, n.y * H - progress * 25);
       ctx.restore();
     }
+    ctx.setTransform(pixel, 0, 0, pixel, 0, 0);
+    ribbons.draw(ctx, local, width, W * zoom, H * zoom, left, top, time, soft, keyboard);
   }
   function frame(now) {
     if (!active) return;
@@ -1448,6 +1468,11 @@ export function createSanctuary(
   }
   return {
     setPlayers(players = []) {
+      if (arriving) {
+        arriving = false;
+        const spot = arrivalSpot('church', local, players);
+        if (spot && !route.length && !keys.size) plan(spot);
+      }
       const present = new Set();
       for (const row of players) {
         if (!row?.id || (row.area && row.area !== 'church')) continue;
@@ -1482,19 +1507,27 @@ export function createSanctuary(
       Object.assign(local, p);
       remotes.delete(local.id);
     },
+    setCollectedRibbons(ids) {
+      ribbons.setCollected(ids);
+    },
     setPosition(p = {}) {
       if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
       const position = p.seat != null || onFloor(p.x, p.y) ? p : nearestNode(p);
       local.x = position.x;
       local.y = position.y;
+      arriving = true;
       local.direction = p.direction || 'back';
       if ('seat' in p) local.seat = seatFor(p.seat)?.id ?? null;
       route = [];
       goal = null;
       selected = null;
       afterStand = null;
+      awaitingStand = false;
+      keys.clear();
+      pointer = null;
       lastMove = null;
       look = null;
+      focusY = local.y;
       center = cameraFocus();
       camera();
     },

@@ -112,10 +112,13 @@ try {
     walking: false,
   });
   await action(guest, 'quest', { teamId: 'shared', action: { type: 'collect', pieceId: 0 } });
+  await action(guest, 'move', { x: 0.105, y: 0.831, direction: 'left' });
+  await action(guest, 'ribbonCollect', { ribbonId: 'snow-lamp' });
   const saved = JSON.parse(await readFile(join(dataDir, room + '.json'), 'utf8'));
   assert.equal(saved.partyResults[board.mini.id]['team-2'].rawScore, 8877);
   assert.equal(saved.quests.shared.collected[0], true);
   assert.equal(saved.questLeaders.shared, guest.id);
+  assert.equal(saved.ribbons[guest.id]['snow-lamp'].ticketId, guest.id + ':snow-lamp');
   const elapsed = partyElapsed(saved.party, saved.party.snapshotAt);
   await stop();
   await start();
@@ -133,6 +136,8 @@ try {
   assert.equal(state.partyResults[board.mini.id]['team-2'].playerId, guest.id);
   assert.equal(state.quests.shared.collected[0], true);
   assert.equal(state.questLeaders.shared, guest.id);
+  assert.deepEqual(state.ribbons, saved.ribbons);
+  await action(returnedGuest, 'ribbonCollect', { ribbonId: 'snow-lamp' });
   assert.deepEqual(state.questPlayers, {}, 'live avatar coordinates are not revived after restart');
   await action(returnedHost, 'party', { action: { type: 'resume' } });
   await action(returnedGuest, 'partyResult', result);
