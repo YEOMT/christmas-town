@@ -19,6 +19,7 @@ import {
   gameRulesVersion,
   formatRecord,
 } from './score-rules.js';
+import { CHRISTMAS_VERSES as notes } from './christmas-verses.js';
 import { sharedRibbons } from './ribbon-locations.js';
 import { drawTreeOrnament, BARE_PLAZA_URL } from './tree-decorations.js';
 import { treeOrnamentPoint } from './tree-layout.js';
@@ -449,7 +450,7 @@ async function collectRibbon({ id, position }) {
   collectingRibbons.add(id);
   try {
     if (await send('ribbonCollect', { ribbonId: id, position, area: activeArea })) {
-      if (!dialog.open && !gameSession && !wardrobeOpen && !photoMode) showJournal();
+      if (!dialog.open && !gameSession && !wardrobeOpen && !photoMode) showVerse(id);
       else toast('말씀 수첩에 쪽지를 담았어요.');
     }
   } finally {
@@ -944,9 +945,157 @@ function showDaily() {
   );
   $('try-verse').onclick = showJournal;
 }
-function showJournal() {
-  show('journal','말씀 수첩','book-open','<p class="modal-desc">우리 모임의 쪽지 '+Object.keys(sharedRibbons(state.ribbons)).length+' / 12장</p>');
+function showVerse(id, reading = false) {
+  const v = notes.find((row) => row.id === id);
+  if (!v) return;
+  const source = v.url
+    ? '<a href="' + v.url + '" target="_blank" rel="noopener noreferrer">' + esc(v.credit) + '</a>'
+    : esc(v.credit);
+  const found = sharedRibbons(state.ribbons);
+  const complete = notes.every((n) => found[n.id]);
+  show(
+    'verse',
+    v.title,
+    'scroll-text',
+    '<article class="christmas-page"><div>' +
+      v.chapter +
+      ' · ' +
+      v.number +
+      ' / 12</div><h3>' +
+      v.ref +
+      '</h3><blockquote>' +
+      esc(v.text) +
+      '</blockquote><small>' +
+      source +
+      '</small></article>' +
+      '<p class="modal-desc">' +
+      esc(v.reflection) +
+      '</p><p class="modal-note">' +
+      esc(v.location) +
+      (found[id] && !localOnly() ? ' · 처음 찾은 사람 ' + esc(found[id].name) : '') +
+      '</p><div class="modal-actions"><button class="btn subtle" id="book-index">수첩 보기</button>' +
+      (reading
+        ? '<button class="btn gold" id="read-next">' +
+          (v.number === 12 ? '함께 읽기 마치기' : '다음 말씀') +
+          '</button>'
+        : complete
+          ? '<button class="btn gold" id="read-next">열두 장 함께 읽기</button>'
+          : '<button class="btn gold" id="continue-walk">산책 계속하기</button>') +
+      '</div>',
+  );
+  $('book-index').onclick = showJournal;
+  if ($('continue-walk')) $('continue-walk').onclick = dismiss;
+  if ($('read-next'))
+    $('read-next').onclick = () => {
+      if (!reading) return showVerse(notes[0].id, true);
+      if (v.number < 12) return showVerse(notes[v.number].id, true);
+      show(
+        'light',
+        '우리와 함께하시는 예수님',
+        'flame',
+        '<img alt="아기 예수님이 태어나신 밤" src="art/nativity-puzzle.webp" class="town-exhibit"><p class="passage">오시겠다고 약속하신 예수님이 우리 가운데 오셨어요. 열두 장 중 가장 기억에 남는 말씀을 한 구절씩 나눠 볼까요?</p><div class="modal-actions"><button class="btn gold" id="light-end">' +
+          (inChurch() ? '촛불 밝히기' : '예배당으로 가기') +
+          '</button><button id="read-again" class="btn subtle">수첩 보기</button></div>',
+      );
+      $('read-again').onclick = showJournal;
+      $('light-end').onclick = () => {
+        if (!inChurch()) return changeArea('church');
+        dismiss();
+        lightCandle();
+      };
+    };
 }
+function showJournal() {
+  const found = sharedRibbons(state.ribbons),
+    mine = state.ribbons?.[getId()] || {},
+    count = Object.keys(found).length;
+  const chapter = (i) =>
+    '<h3 class="chapter-label">' +
+    notes[i].chapter +
+    '<small>' +
+    notes.slice(i, i + 6).filter((v) => found[v.id]).length +
+    ' / 6</small></h3><div class="note-grid">' +
+    notes
+      .slice(i, i + 6)
+      .map(
+        (v) =>
+          '<button type="button" class="note-row ' +
+          (found[v.id] ? 'open' : '') +
+          '" data-note="' +
+          v.id +
+          '"><span>' +
+          String(v.number).padStart(2, '0') +
+          '</span><div><b>' +
+          esc(found[v.id] ? v.ref : v.location) +
+          '</b><small>' +
+          esc(
+            found[v.id]
+              ? (mine[v.id] ? '내가 찾음' : '함께 찾음') + ' · ' + v.title
+              : { plaza: '마을', church: '교회', cafe: '카페' }[v.area] + ' · 힌트 보기',
+          ) +
+          '</small></div></button>',
+      )
+      .join('') +
+    '</div>';
+  show(
+    'journal',
+    '성탄 말씀 수첩',
+    'book-open',
+    '<p class="modal-desc">' +
+      (localOnly() ? '찾은 쪽지' : '우리 모임') +
+      ' <b>' +
+      count +
+      ' / 12</b>장' +
+      (localOnly()
+        ? ''
+        : ' · 내가 찾은 쪽지 ' + Object.keys(mine).filter((id) => found[id]).length + '장') +
+      '</p>' +
+      (count === 12
+        ? '<button class="btn gold" id="read-all">열두 장 함께 읽기</button>'
+        : '<p class="modal-note">빨간 리본을 찾아보세요. 순서에 상관없이 한 장씩 펼쳐져요. 열두 장을 모으면 처음부터 이어 읽을 수 있어요.</p>') +
+      chapter(0) +
+      chapter(6),
+  );
+  if ($('read-all')) $('read-all').onclick = () => showVerse(notes[0].id, true);
+  dialog.querySelectorAll('[data-note]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        const v = notes.find((v) => v.id === b.dataset.note);
+        if (found[v.id]) return showVerse(v.id);
+        const outside = v.area === 'plaza',
+          here = v.area === activeArea;
+        const hint = outside
+          ? '눈길을 걸으며 반짝이는 빨간 리본을 찾아보세요.'
+          : v.area === 'cafe'
+            ? '카운터 오른쪽, 오락기 왼편의 작은 책장을 살펴보세요.'
+            : {
+                'chapel-window': '왼쪽 회랑의 색유리창 아래를 살펴보세요.',
+                'chapel-pew': '오른쪽 뒷줄 장의자 끝을 살펴보세요.',
+                'chapel-manger': '강단 왼쪽, 구유 전시 곁을 살펴보세요.',
+              }[v.id];
+        showActions(
+          'hint',
+          v.location,
+          'map-pin',
+          [
+            [
+              !here ? AREAS[v.area] + ' 가기' : outside ? '근처까지 걷기' : '직접 찾아보기',
+              'footprints',
+              () => {
+                if (!here) return changeArea(v.area);
+                dismiss();
+                $('village').focus({ preventScroll: true });
+                if (outside) world.walkTo(v.at.x * WIDTH, v.at.y * HEIGHT);
+              },
+            ],
+            ['수첩 보기', 'book-open', showJournal],
+          ],
+          '<p class="modal-desc">' + hint + '</p>',
+        );
+      }),
+  );
+}
+
 function showHelp(credits = false) {
   const rows = [
     [
