@@ -1,9 +1,9 @@
 import { createVillage, drawPortrait } from './village.js';
-import { GAMES, VERSES, getCollectedVerses, openGame } from './games.js';
+import { GAMES, openGame } from './games.js';
 import { connectTown, townBackend } from './town-net.js';
 import { createSanctuary } from './sanctuary.js';
 import { createCafe } from './cafe.js';
-import { openTicketWallet } from './ticket-wallet.js';
+import { travelStops, WIDTH, HEIGHT } from './winter-map.js';
 import { openWardrobe } from './wardrobe.js';
 import { EMOTIONS } from './avatar.js';
 import { CHURCH_CAPACITY, makeKey } from './room-core.js';
@@ -19,9 +19,9 @@ import {
   gameRulesVersion,
   formatRecord,
 } from './score-rules.js';
-import { openParty } from './party-ui.js';
-import { openRaffle } from './raffle-ui.js';
-import { NATIVITY_VERSES, freshNativityProgress } from './nativity-model.js';
+import { sharedRibbons } from './ribbon-locations.js';
+import { drawTreeOrnament, BARE_PLAZA_URL } from './tree-decorations.js';
+import { treeOrnamentPoint } from './tree-layout.js';
 import { NATIVITY_LICENSE_NOTICE, NATIVITY_TEXTS } from './nativity-texts.js';
 
 const $ = (id) => document.getElementById(id);
@@ -51,14 +51,11 @@ let room = '',
   lastCarolTime = -1,
   lastCarolPlayer = '';
 let treeEditor = null;
-let partySession = null,
-  raffleSession = null,
-  eventDeskTimer = null;
-const RANKED_GAMES = GAMES.filter((g) => !g.cooperative);
-const questSubscribers = new Set();
+let eventDeskTimer = null;
+const RANKED_GAMES = GAMES;
 const AREAS = { plaza: '별빛 마을', church: '별빛교회 예배당', cafe: '코코아 카페' };
 const chatPanel = $('chat-panel');
-let walletSession = null;
+
 let lastTravelId = null;
 const collectingRibbons = new Set();
 let serverOffset = 0;
@@ -104,147 +101,14 @@ const getId = () => connection?.id;
 const self = () => state.players.find((p) => p.id === getId());
 const host = () => !!getId() && state.hostId === getId();
 const localOnly = () => soloPreview || status === 'local';
-function openBoard() {
-  if (!connection) return toast('마을 연결을 잠시 기다려 주세요.');
-  dismiss();
-  gameSession?.controller?.close();
-  partySession?.close();
-  partySession = openParty({
-    room,
-    playerId: getId(),
-    localOnly: localOnly(),
-    profile,
-    games: RANKED_GAMES,
-    openGame,
-    getState: () => state,
-    send: (type, payload) => connection.send(type, payload),
-    effectsEnabled: () => read('town-effects', true),
-    openQuest,
-    openRaffle: openGiftRaffle,
-    onClose: () => {
-      partySession = null;
-      pauseMusic();
-    },
-  });
-  pauseMusic();
-}
-function openGiftRaffle() {
-  if (!host() && !localOnly()) return toast('선물 추첨은 진행자의 화면에서 함께 즐겨 주세요.');
-  dismiss();
-  raffleSession?.close();
-  raffleSession = openRaffle({
-    room,
-    playerId: getId(),
-    getState: () => state,
-    onClose: () => {
-      raffleSession = null;
-      pauseMusic();
-    },
-  });
-  pauseMusic();
-}
-function openQuest(teamChoice) {
-  if (!connection) return toast('마을 연결을 잠시 기다려 주세요.');
-  if (gameSession?.id === 'verse') return;
-  if (state.party && (host() || localOnly()) && !teamChoice) {
-    show(
-      'quest-team',
-      '함께 말씀 여정',
-      'book-open',
-      '<p class="modal-desc">PC 한 대로는 팀을 번갈아 진행할 수 있어요. 각 팀의 조각과 낭독 기록을 따로 보관합니다.</p><div class="modal-actions">' +
-        state.party.teams
-          .map(
-            (t) =>
-              '<button class="btn gold" data-quest-team="' +
-              esc(t.id) +
-              '">' +
-              esc(t.name) +
-              '</button>',
-          )
-          .join('') +
-        '<button class="btn subtle" data-quest-team="shared">모두 함께 한 그림</button></div>',
-    );
-    dialog
-      .querySelectorAll('[data-quest-team]')
-      .forEach((b) => (b.onclick = () => openQuest(b.dataset.questTeam)));
-    return;
-  }
-  const membership = state.partyMembers?.[getId()];
-  const teamId =
-    typeof teamChoice === 'string'
-      ? teamChoice
-      : membership && state.party && membership.partyId === state.party.id
-        ? membership.teamId
-        : 'shared';
-  const team = state.party?.teams.find((t) => t.id === teamId);
-  dismiss();
-  gameSession?.controller?.close();
-  let position = { x: 365, y: 655, direction: 'front', walking: false };
-  const session = { id: 'verse', mode: 'cooperative' };
-  const getProgress = () => state.quests?.[teamId] || freshNativityProgress();
-  const coop = {
-    state: getProgress(),
-    getState: getProgress,
-    teamName: team?.name || '모두 함께하는 말씀 여정',
-    storageKey:
-      'christmas-town:quest:' +
-      room +
-      ':' +
-      (teamId === 'shared' ? 'shared' : state.party?.id + ':' + teamId),
-    isLeader: () => host() || localOnly() || state.questLeaders?.[teamId] === getId(),
-    getPeers: () =>
-      Object.entries(state.questPlayers || {})
-        .filter(([id, p]) => id !== getId() && p.teamId === teamId)
-        .map(([id, p]) => ({ ...state.players.find((x) => x.id === id), ...p, id })),
-    subscribe: (fn) => {
-      const listener = () => fn(getProgress());
-      questSubscribers.add(listener);
-      return () => questSubscribers.delete(listener);
-    },
-    send: async (action) => {
-      if (action.type === 'collect') {
-        const moved = await connection.send('questMove', {
-          teamId,
-          ...position,
-          ...action.position,
-        });
-        if (!moved.ok) return moved;
-      }
-      return connection.send('quest', { teamId, action });
-    },
-  };
-  gameSession = session;
-  session.controller = openGame({
-    id: 'verse',
-    mode: 'cooperative',
-    profile: { ...profile, id: getId() },
-    musicEnabled: music.enabled(),
-    coop,
-    onMove: (p) => {
-      position = p;
-      connection.send('questMove', { teamId, ...p }).catch(() => {});
-    },
-    onComplete: () => {
-      toast('다섯 말씀을 함께 읽었어요. 우리의 성탄 여정 완성!');
-      renderPassport();
-    },
-    onClose: () => {
-      if (gameSession === session) gameSession = null;
-      connection.send('questLeave', {}).catch(() => {});
-      pauseMusic();
-      invalidateLaunch();
-    },
-  });
-  connection.send('questMove', { teamId, ...position }).catch(() => {});
-  pauseMusic();
-}
+
 function showEventDesk() {
   clearInterval(eventDeskTimer);
   const stages = [
-    ['환영과 팀 소개', 5],
-    ['합심 썰매 레이스', 32],
-    ['협동 말씀 여정', 8],
-    ['성탄 선물 추첨', 10],
+    ['환영과 캐릭터 꾸미기', 5],
+    ['마을 산책과 쪽지 찾기', 15],
+    ['네 종목 성탄 경기', 20],
+    ['함께 말씀 읽기와 촛불', 15],
     ['찬양과 마무리', 5],
   ];
   const key = 'christmas-town:event-flow:' + room;
@@ -272,7 +136,7 @@ function showEventDesk() {
         .join('') +
       '</ol><div class="event-clock"><strong id="event-clock-value"></strong><button id="event-pause" class="btn subtle">' +
       (flow.startedAt ? '잠깐 쉬기' : '타이머 시작') +
-      '</button></div><div class="modal-actions"><button id="desk-board" class="btn gold">합심 썰매 열기</button><button id="desk-quest" class="btn subtle">말씀 여정</button><button id="desk-raffle" class="btn subtle">선물 추첨소</button><button id="desk-church" class="btn subtle">예배당으로</button></div><p class="modal-note">진행 시계는 이 기기에 저장됩니다. 각 게임의 진행 저장·복원은 게임 안 운영 도구에서 할 수 있어요.</p>',
+      '</button></div><div class="modal-actions"><button id="desk-games" class="btn gold">게임 네 가지</button><button id="desk-notes" class="btn subtle">말씀 수첩</button><button id="desk-church" class="btn subtle">예배당으로</button></div><p class="modal-note">진행 시계는 이 기기에 저장돼요. 본경기와 단체 이동은 행사 진행에서 시작하세요.</p>',
   );
   const updateClock = () => {
     if (currentModal !== 'event-desk') {
@@ -307,9 +171,8 @@ function showEventDesk() {
     persist();
     showEventDesk();
   };
-  $('desk-board').onclick = openBoard;
-  $('desk-quest').onclick = () => openQuest();
-  $('desk-raffle').onclick = openGiftRaffle;
+  $('desk-games').onclick = showCafeGames;
+  $('desk-notes').onclick = showJournal;
   $('desk-church').onclick = () => {
     changeArea('church');
   };
@@ -387,6 +250,92 @@ async function send(type, payload = {}, quiet = false) {
     return false;
   }
 }
+let photoMode = false,
+  hasCocoa = false,
+  miniMap = read('town-mini-map', true),
+  chimes;
+const zoomLevels = [0.66, 0.81, 1, 1.2, 1.44, 1.7];
+const zoomByArea = { plaza: 2, church: 2, cafe: 2 };
+function updateZoom(delta = 0) {
+  const index = (zoomByArea[activeArea] = Math.max(
+    activeArea === 'cafe' ? 2 : 0,
+    Math.min(zoomLevels.length - 1, zoomByArea[activeArea] + delta),
+  ));
+  $('camera-plus').disabled = index === zoomLevels.length - 1;
+  $('camera-minus').disabled = index === (activeArea === 'cafe' ? 2 : 0);
+  return zoomLevels[index];
+}
+function photo(v) {
+  photoMode = v;
+  $('plaza').classList.toggle('photo-mode', v);
+  world.setPhoto?.(v);
+  $('village').focus({ preventScroll: true });
+}
+function ring() {
+  world.emote('♪ ♫');
+
+  try {
+    if (localStorage.getItem('christmas-town:effects') === 'off') return;
+    chimes ??= new AudioContext();
+    chimes.resume().catch(() => {});
+    [523.25, 659.25, 784, 1046.5].forEach((hz, i) => {
+      const o = chimes.createOscillator(),
+        g = chimes.createGain(),
+        t = chimes.currentTime + i * 0.21;
+      o.frequency.value = hz;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.06, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.7);
+      o.connect(g);
+      g.connect(chimes.destination);
+      o.start(t);
+      o.stop(t + 1.8);
+    });
+  } catch {}
+}
+function showVista() {
+  show(
+    'vista',
+    '베들레헴 언덕 · 마을 전망대',
+    'mountain-snow',
+    '<canvas id="town-view" class="town-exhibit" width="1837" height="856" aria-label="우리가 꾸민 트리와 교회가 보이는 마을 야경"></canvas><p class="modal-desc">창마다 하나둘 불이 켜졌어요. 우리가 장식한 트리도 보이나요?</p><div class="modal-actions"><button class="btn gold" id="vista-star">별빛 날리기</button><button class="btn subtle" id="vista-photo">풍경 저장</button></div>',
+  );
+  const canvas = $('town-view'),
+    g = canvas.getContext('2d'),
+    img = new Image();
+  $('vista-photo').disabled = true;
+  img.onload = () => {
+    if (!canvas.isConnected) return;
+    g.drawImage(img, 0, 0, canvas.width, canvas.height);
+    state.ornaments.forEach((d, i) => {
+      const a = treeOrnamentPoint(d, i);
+      drawTreeOrnament(g, d, a.x * canvas.width, a.y * canvas.height, 10);
+    });
+    $('vista-photo').disabled = false;
+  };
+  img.src = BARE_PLAZA_URL;
+  $('vista-star').onclick = () => gameInfo('starlight');
+  $('vista-photo').onclick = () => savePhoto(canvas);
+}
+function savePhoto(canvas) {
+  canvas.toBlob((blob) => {
+    if (!blob) return toast('사진을 만들지 못했어요.');
+    const a = document.createElement('a');
+    a.download = 'christmas-town-' + Date.now() + '.png';
+    a.href = URL.createObjectURL(blob);
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  });
+}
+async function lightCandle() {
+  if (state.candles?.[getId()]) return toast('내 촛불이 이미 켜져 있어요.');
+  if (await send('candle')) {
+    ring();
+    toast('예수님의 오심을 기뻐하며 촛불을 밝혔어요.');
+  }
+}
 function makeScene(area) {
   const canvas = $('village');
   const config = {
@@ -395,16 +344,13 @@ function makeScene(area) {
       if (area === activeArea) send('move', { ...position, area }, true);
     },
     onInteract: (kind, value) => {
-      if (
-        dialog.open ||
-        gameSession ||
-        wardrobeOpen ||
-        partySession ||
-        raffleSession ||
-        walletSession ||
-        area !== activeArea
-      )
+      if (kind === 'region' && area === activeArea) {
+        $('scene-name').textContent = value;
+        $('world-card').setAttribute('aria-label', value);
         return;
+      }
+      if (photoMode) return;
+      if (dialog.open || gameSession || wardrobeOpen || area !== activeArea) return;
       if (kind === 'church') return changeArea('church');
       if (kind === 'cafe') return changeArea('cafe');
       if (kind === 'exit') return changeArea('plaza');
@@ -416,7 +362,31 @@ function makeScene(area) {
       if (kind === 'instrument') return performInstrument(value);
       if (kind === 'ranking') return showRanking();
       if (kind === 'tree') return showTree();
-      if (kind === 'gifts') return gameInfo('gifts');
+      if (Object.hasOwn(gamesById, kind)) return gameInfo(kind);
+      if (kind === 'candle') return lightCandle();
+      if (kind === 'hint') return toast(value);
+      if (kind === 'bell') {
+        ring();
+        return toast('작은 종소리가 마을에 울려 퍼져요.');
+      }
+      if (kind === 'treat') {
+        hasCocoa = true;
+        world.setDrink?.(true);
+        return toast('따뜻한 코코아 한 잔! 마을에도 들고 갈 수 있어요.');
+      }
+      if (kind === 'book') return showJournal();
+      if (kind === 'view') return showVista();
+      if (kind === 'rabbit') return toast('작은 토끼가 북쪽 언덕 쪽을 바라봐요.');
+      if (kind === 'discovery')
+        return show(
+          'discovery',
+          value.title,
+          'sparkles',
+          (value.image ? '<img alt="" class="town-exhibit" src="' + esc(value.image) + '">' : '') +
+            '<p class="passage">' +
+            esc(value.text) +
+            '</p>',
+        );
       if (kind === 'npc')
         show(
           'npc',
@@ -427,7 +397,12 @@ function makeScene(area) {
     },
   };
   const createScene = { plaza: createVillage, church: createSanctuary, cafe: createCafe }[area];
-  return createScene(canvas, config);
+  const scene = createScene(canvas, config);
+  scene.setZoom?.(updateZoom());
+  scene.setPhoto?.(photoMode);
+  scene.setDrink?.(hasCocoa);
+  scene.setMini?.(miniMap);
+  return scene;
 }
 let world = makeScene('plaza');
 async function changeArea(area) {
@@ -456,14 +431,14 @@ function switchArea(area) {
     inside
       ? '예배당 안. 빈 의자를 눌러 앉거나 강단과 악기를 눌러 보세요.'
       : area === 'cafe'
-        ? '코코아 카페. 카운터에서 미니게임을 골라요.'
+        ? '코코아 카페. 카운터에서 코코아를 받고 오락기에서 게임을 골라요.'
         : '별빛 마을. 화면을 누르거나 방향키로 걸어요.',
   );
   $('world-card').setAttribute('aria-label', $('scene-name').textContent);
   $('move-tip').textContent = inside
     ? '빈 의자를 눌러 앉기'
     : area === 'cafe'
-      ? '카운터에서 게임 고르기'
+      ? '카운터에서 코코아 받기'
       : '땅을 눌러 걷기';
   world = makeScene(area);
   restoreSpawn = true;
@@ -473,9 +448,9 @@ async function collectRibbon({ id, position }) {
   if (collectingRibbons.has(id) || state.ribbons?.[getId()]?.[id]) return;
   collectingRibbons.add(id);
   try {
-    if (localOnly() && position) await send('move', { ...position, area: activeArea }, true);
     if (await send('ribbonCollect', { ribbonId: id, position, area: activeArea })) {
-      toast('빨간 리본 쪽지를 찾았어요. 경품권 1장이 생겼어요!');
+      if (!dialog.open && !gameSession && !wardrobeOpen && !photoMode) showJournal();
+      else toast('말씀 수첩에 쪽지를 담았어요.');
     }
   } finally {
     collectingRibbons.delete(id);
@@ -706,45 +681,44 @@ function showActions(key, title, mark, items, intro = '') {
   });
 }
 function showTravel() {
+  const items = Object.entries(AREAS)
+    .filter(([area]) => area !== activeArea)
+    .map(([area, label]) => [
+      label + ' 입장',
+      { plaza: 'tree-pine', church: 'church', cafe: 'coffee' }[area],
+      () => changeArea(area),
+    ]);
+  if (activeArea === 'plaza')
+    for (const [icon, label, x, y] of travelStops)
+      items.push([
+        label,
+        icon,
+        () => {
+          dismiss();
+          world.walkTo(x, y);
+          $('village').focus({ preventScroll: true });
+        },
+      ]);
   showActions(
     'travel',
     '장소 이동',
     'map-pin',
-    Object.entries(AREAS).map(([area, label]) => [
-      label + (area === activeArea ? ' · 현재' : ''),
-      { plaza: 'tree-pine', church: 'church', cafe: 'coffee' }[area],
-      () => (area === activeArea ? dismiss() : changeArea(area)),
-    ]),
+    items,
+    activeArea === 'plaza'
+      ? '<p class="modal-desc">실내는 바로 입장해요. 산책할 곳을 고르면 눈길을 따라 걸어가요. 이동 중 땅을 누르면 방향을 바꿀 수 있어요.</p>'
+      : '',
   );
 }
 function showCafeGames() {
-  const features = [
-    ['합심 썰매 레이스', 'flag', openBoard],
-    ['협동 말씀 여정', 'book-open', () => openQuest()],
-  ];
   const art = {
     race: 'party-race-night',
     gifts: 'party-crane-night',
-    escape: 'party-escape-night',
-    snowball: 'party-gallery-night',
   };
   show(
     'cafe-games',
-    '코코아 카페 게임판',
-    'coffee',
-    '<div class="town-modal-grid">' +
-      features
-        .map(
-          ([title, symbol], i) =>
-            '<button type="button" class="btn gold" data-cafe-feature="' +
-            i +
-            '">' +
-            icon(symbol) +
-            title +
-            '</button>',
-        )
-        .join('') +
-      '</div><p class="modal-note">아케이드 · 종목을 눌러 연습하거나 내 기록에 도전하세요.</p><div class="town-cafe-games">' +
+    '성탄 게임 네 가지',
+    'gamepad-2',
+    '<p class="modal-note">마을 곳곳에서도 만날 수 있어요. 연습하거나 내 기록에 도전해 보세요.</p><div class="town-cafe-games">' +
       RANKED_GAMES.map(
         (game) =>
           '<button type="button" class="town-cafe-game" data-cafe-game="' +
@@ -759,16 +733,14 @@ function showCafeGames() {
       ).join('') +
       '</div>',
   );
-  dialog
-    .querySelectorAll('[data-cafe-feature]')
-    .forEach((b) => (b.onclick = features[Number(b.dataset.cafeFeature)][2]));
+
   dialog
     .querySelectorAll('[data-cafe-game]')
     .forEach((b) => (b.onclick = () => gameInfo(b.dataset.cafeGame)));
 }
 function showTownMenu() {
   const items = [
-    ['경품권 ' + Object.keys(state.ribbons?.[getId()] || {}).length + '장', 'ticket', showWallet],
+    ['실시간 랭킹', 'trophy', () => showRanking()],
     ['마을 채팅', 'messages-square', showChat],
     ['감정 표현', 'smile', showEmotions],
     ['말씀 수첩', 'book-open', showJournal],
@@ -784,7 +756,27 @@ function showTownMenu() {
         gesture('눈송이 퐁!');
       },
     ]);
-  if (activeArea === 'cafe') items.push(['카페 게임판', 'gamepad-2', showCafeGames]);
+  if (activeArea === 'plaza')
+    items.push([
+      miniMap ? '미니맵 숨기기' : '미니맵 켜기',
+      'map',
+      () => {
+        miniMap = !miniMap;
+        save('town-mini-map', miniMap);
+        world.setMini(miniMap);
+        dismiss();
+      },
+    ]);
+  if (hasCocoa)
+    items.push([
+      '컵 내려놓기',
+      'coffee',
+      () => {
+        hasCocoa = false;
+        world.setDrink?.(false);
+        dismiss();
+      },
+    ]);
   if (inChurch())
     items.push(['예배 좌석', 'armchair', showSeats], ['악기 연주', 'music-2', showInstruments]);
   if (host() || localOnly()) items.push(['행사 진행', 'sliders-horizontal', showHost]);
@@ -802,17 +794,7 @@ function showChat() {
   $('chat-log').scrollTop = $('chat-log').scrollHeight;
   $('chat-input').focus({ preventScroll: true });
 }
-function showWallet() {
-  dismiss();
-  walletSession?.close();
-  walletSession = openTicketWallet({
-    playerId: getId(),
-    getState: () => state,
-    onClose: () => {
-      walletSession = null;
-    },
-  });
-}
+
 function showPassport() {
   show(
     'passport',
@@ -948,60 +930,29 @@ function showTree() {
     if (button.isConnected) button.disabled = !location;
   };
 }
+let journalVersion = '';
 function showDaily() {
   show(
     'daily',
-    inChurch() ? '강단의 말씀' : '성탄절 말씀',
+    '강단의 말씀',
     'book-open',
     '<div class="passage"><b>누가복음 2:11</b><p>' +
       esc(NATIVITY_TEXTS[4]) +
       '</p></div><p class="modal-note">' +
       esc(NATIVITY_LICENSE_NOTICE) +
-      '</p><div class="modal-actions"><button class="btn gold" id="try-verse">' +
-      icon('scroll-text') +
-      '함께 말씀 여정</button></div>',
+      '</p><div class="modal-actions"><button class="btn gold" id="try-verse">말씀 수첩 펼치기</button></div>',
   );
-  $('try-verse').onclick = () => gameInfo('verse');
+  $('try-verse').onclick = showJournal;
 }
 function showJournal() {
-  const found = getCollectedVerses();
-  const entries = found
-    .map(
-      (v) =>
-        '<div class="journal-row">' +
-        icon('scroll-text') +
-        '<div><b>' +
-        esc(v.ref) +
-        '</b><p>' +
-        esc(v.text) +
-        '</p></div></div>',
-    )
-    .join('');
-  show(
-    'journal',
-    '말씀 수첩',
-    'book-open',
-    '<p class="modal-desc">말씀찾기에서 발견한 쪽지 <b>' +
-      found.length +
-      ' / ' +
-      (VERSES.length + NATIVITY_VERSES.length) +
-      '</b>장</p><p class="modal-note">새 성탄 여정과 이전에 찾은 말씀을 함께 보관합니다. 조각 수집과 말씀 낭독 완료는 별도로 표시해요.</p>' +
-      (entries ||
-        '<div class="empty-box">아직 수첩이 비어 있어요.<br>말씀찾기에서 첫 쪽지를 찾아보세요.</div>') +
-      '<p class="modal-note">' +
-      esc(NATIVITY_LICENSE_NOTICE) +
-      '</p><div class="modal-actions"><button class="btn gold" id="find-notes">' +
-      icon('search') +
-      '말씀찾기 도전</button></div>',
-  );
-  $('find-notes').onclick = () => gameInfo('verse');
+  show('journal','말씀 수첩','book-open','<p class="modal-desc">우리 모임의 쪽지 '+Object.keys(sharedRibbons(state.ribbons)).length+' / 12장</p>');
 }
 function showHelp(credits = false) {
   const rows = [
     [
       'mouse-pointer-2',
       '마을을 걸어요',
-      '화면을 누르거나 방향키와 WASD로 걸어요. 가까이에 있는 문과 물건은 누르거나 E 키로 살펴봐요.',
+      '땅을 눌러 걷고 화면을 밀어 둘러보세요. 미니맵에서 목적지를 눌러도 돼요. 방향키와 WASD로 걷고 E 키로 살펴볼 수도 있어요.',
     ],
     [
       'church',
@@ -1010,13 +961,13 @@ function showHelp(credits = false) {
     ],
     [
       'flag',
-      '카페에서 경기해요',
-      '카운터에서 연습이나 기록 도전을 골라요. 호스트가 단체 경기를 시작하면 참가자 화면에 경기가 열려요.',
+      '마을 곳곳에서 경기해요',
+      '언덕, 캠프, 공방, 트리에서 게임을 즐겨요. 아래 게임 버튼으로도 시작할 수 있어요. 진행자가 본경기를 열면 참가자 화면에 경기가 열려요.',
     ],
     [
-      'ticket',
+      'scroll-text',
       '빨간 리본 쪽지를 찾아요',
-      '마을, 예배당, 카페에 숨은 빨간 리본 쪽지는 하나마다 경품권 한 장이 돼요. 메뉴의 경품권에서 확인하세요.',
+      '마을 8장, 교회 3장, 카페 1장. 함께 모은 열두 장에 담긴 말씀을 읽고 예배당에서 촛불을 밝혀요.',
     ],
   ];
 
@@ -1030,7 +981,7 @@ function showHelp(credits = false) {
         .join('') +
       '</ul>' +
       (credits
-        ? '<p class="modal-note">아이콘은 <a href="https://github.com/lucide-icons/lucide" target="_blank" rel="noopener">Lucide</a>, 초대 코드는 <a href="https://github.com/davidshimjs/qrcodejs" target="_blank" rel="noopener">QRCode.js</a>, 한글 글꼴은 <a href="https://github.com/orioncactus/pretendard" target="_blank" rel="noopener">Pretendard</a>를 사용합니다. 주사위와 크레인 물리는 <a href="https://github.com/pmndrs/cannon-es" target="_blank" rel="noopener">cannon-es</a> (MIT)입니다. <a href="vendor/cannon-es.LICENSE" target="_blank">라이선스 보기</a></p>'
+        ? '<p class="modal-note">아이콘은 <a href="https://github.com/lucide-icons/lucide" target="_blank" rel="noopener">Lucide</a>, 초대 코드는 <a href="https://github.com/davidshimjs/qrcodejs" target="_blank" rel="noopener">QRCode.js</a>, 한글 글꼴은 <a href="https://github.com/orioncactus/pretendard" target="_blank" rel="noopener">Pretendard</a>를 사용합니다. 크레인 물리는 <a href="https://github.com/pmndrs/cannon-es" target="_blank" rel="noopener">cannon-es</a> (MIT)입니다. <a href="vendor/cannon-es.LICENSE" target="_blank">라이선스 보기</a></p>'
         : ''),
   );
 }
@@ -1245,18 +1196,6 @@ function renderPassport() {
     (RANKED_GAMES.length * 100).toLocaleString('ko-KR') +
     '점';
   $('passport-stamps').innerHTML = GAMES.map((g) => {
-    if (g.cooperative) {
-      const q = state.quests?.[state.partyMembers?.[getId()]?.teamId || 'shared'];
-      return (
-        '<button class="passport-stamp ' +
-        (q?.complete ? 'gold' : '') +
-        '" data-passport="verse"><span class="stamp-art"><img src="art/nativity-puzzle.webp" alt=""></span><b>우리의 성탄 이야기</b><span>' +
-        (q?.complete
-          ? '다섯 말씀 낭독 완료'
-          : Object.keys(q?.collected || {}).length + ' / 5조각 · 함께 읽기') +
-        '</span></button>'
-      );
-    }
     const best = entry?.games?.[g.id];
     const medal = !best
       ? ''
@@ -1313,7 +1252,6 @@ function rankRows() {
             : '');
 }
 function showRanking(filter = 'total') {
-  if (filter === 'verse') return openQuest();
   rankFilter = gamesById[filter] || filter === 'ceremony' ? filter : 'total';
   show(
     'ranking',
@@ -1394,7 +1332,7 @@ function showHost() {
       round +
       travel +
       '</div>' +
-      '<div class="town-modal-grid"><button class="btn subtle" id="host-party-board">합심 썰매 레이스</button><button class="btn subtle" id="host-event-desk">60분 진행표</button><button class="btn subtle" id="host-raffle">경품 추첨</button>' +
+      '<div class="town-modal-grid"><button class="btn subtle" id="host-notes">말씀 수첩</button><button class="btn subtle" id="host-event-desk">60분 진행표</button>' +
       (!r && state.scores.length
         ? '<button class="btn subtle" id="award">최종 순위 발표</button>'
         : '') +
@@ -1403,9 +1341,9 @@ function showHost() {
         ? inviteContents(true)
         : '<p class="modal-note">다른 휴대폰을 초대하려면 온라인 행사방에서 진행하세요.</p>'),
   );
-  $('host-party-board').onclick = openBoard;
+  $('host-notes').onclick = showJournal;
   $('host-event-desk').onclick = showEventDesk;
-  $('host-raffle').onclick = openGiftRaffle;
+
   if (online) mountInvite(dialog.querySelector('.event-qr-card'), true);
   if ($('award'))
     $('award').onclick = async () => {
@@ -1457,8 +1395,8 @@ setInterval(() => {
 
 let playPending = false;
 async function play(id, mode = 'challenge') {
-  if (id === 'verse') return openQuest();
   if (playPending && mode !== 'official') return;
+  if (photoMode) photo(false);
   const launchVersion = screenVersion;
   const round = mode === 'official' ? state.round : null;
   if (
@@ -1528,7 +1466,6 @@ async function play(id, mode = 'challenge') {
   session.controller = started;
 }
 function gameInfo(id) {
-  if (id === 'verse') return openQuest();
   const g = gamesById[id];
   if (!g) return;
   const active =
@@ -1544,6 +1481,8 @@ function gameInfo(id) {
       esc(g.image) +
       '" alt=""><p class="modal-desc">' +
       esc(g.description || g.subtitle) +
+      '</p><p class="modal-note">' +
+      esc(g.rule) +
       '</p><div class="round-info"><b>' +
       esc(g.ref) +
       '</b><p class="modal-note">' +
@@ -1653,15 +1592,12 @@ function onState(next) {
   state = next;
   if (Number.isFinite(next.serverNow) && next.serverNow !== previousState.serverNow)
     serverOffset = next.serverNow - Date.now();
-  partySession?.update(next);
-  raffleSession?.update?.(next);
-  walletSession?.update(next);
-  for (const fn of questSubscribers) fn(next);
+
   document.querySelectorAll('[data-live-count]').forEach((el) => {
     const count = String(next.players.length);
     if (el.textContent !== count) el.textContent = count;
   });
-  if (hostWelcome && host() && !partySession && !raffleSession) {
+  if (hostWelcome && host()) {
     hostWelcome = false;
     showHost();
   }
@@ -1673,9 +1609,7 @@ function onState(next) {
     lastTravelId = travel.id;
     restoreSpawn = true;
     if (!host() && roomNow() - travel.issuedAt < 30000) {
-      partySession?.close();
-      raffleSession?.close();
-      walletSession?.close();
+      if (photoMode) photo(false);
       gameSession?.controller?.close();
       dismiss();
       toast('진행자가 모두를 ' + AREAS[travel.area] + '으로 이동시켰어요.');
@@ -1689,6 +1623,21 @@ function onState(next) {
   }
   world.setPlayers(visible);
   world.setCollectedRibbons?.(Object.keys(next.ribbons?.[getId()] || {}));
+  world.setFloors?.(Math.max(0, ...next.scores.map((e) => e.games?.tower?.floors || 0)));
+  world.setCandles?.(Object.keys(next.candles || {}).length, !!next.candles?.[getId()]);
+  const journalSignature = JSON.stringify([
+    sharedRibbons(next.ribbons),
+    Object.keys(next.ribbons?.[getId()] || {}),
+  ]);
+  if (journalSignature !== journalVersion) {
+    journalVersion = journalSignature;
+    $('note-count').textContent = '말씀 ' + Object.keys(sharedRibbons(next.ribbons)).length + '/12';
+    if (currentModal === 'journal' && dialog.open) {
+      const y = $('dialog-body').scrollTop;
+      showJournal();
+      $('dialog-body').scrollTop = y;
+    }
+  }
   if (inChurch() && previousState.players.some((p) => p.id === getId() && p.area === 'church')) {
     const before = new Map(previousState.players.map((p) => [p.id, p.instrument?.time]));
     const latest = visible
@@ -1752,7 +1701,7 @@ function onState(next) {
   ].join('|');
   if (currentModal === 'host' && hs !== hostSignature) showHost();
   hostSignature = hs;
-  const rs = JSON.stringify([next.scores, next.finalResults?.time, next.quests]);
+  const rs = JSON.stringify([next.scores, next.finalResults?.time]);
   if (rs !== rankSignature) {
     renderPassport();
     if (currentModal === 'ranking') rankRows();
@@ -1776,26 +1725,36 @@ function onState(next) {
   ) {
     seenRound = round.id;
     if (round.forced && (!host() || localOnly())) {
-      partySession?.close();
-      raffleSession?.close();
-      walletSession?.close();
       play(round.gameId, 'official');
-    } else if (!round.forced && !gameSession && !playPending && !partySession && !raffleSession) {
+    } else if (!round.forced && !gameSession && !playPending) {
       play(round.gameId, 'official');
     }
   }
   if (
     (roundEnded || awarded) &&
     !gameSession &&
-    !partySession &&
-    !raffleSession &&
     !dialog.open &&
     !wardrobeOpen &&
     next.scores.length
   )
     showRanking();
 }
-$('all-scores').onclick = () => showRanking();
+$('game-list').onclick = showCafeGames;
+for (const [id, d] of [
+  ['camera-plus', 1],
+  ['camera-minus', -1],
+]) {
+  $(id).onclick = () => {
+    world.setZoom(updateZoom(d));
+    $('village').focus({ preventScroll: true });
+  };
+}
+$('camera-start').onclick = () => photo(true);
+$('camera-end').onclick = () => photo(false);
+$('camera-save').onclick = () => savePhoto($('village'));
+window.addEventListener('keydown', (e) => {
+  if (photoMode && e.key === 'Escape') photo(false);
+});
 $('chat-form').onsubmit = async (e) => {
   e.preventDefault();
   const input = $('chat-input'),
@@ -1811,13 +1770,10 @@ function gesture(text) {
 }
 $('edit-avatar').onclick = showProfile;
 $('people').onclick = showPeople;
-$('daily').onclick = showDaily;
+$('daily').onclick = showJournal;
 $('host-btn').onclick = showHost;
 $('town-menu').onclick = showTownMenu;
 $('travel-open').onclick = showTravel;
-window.addEventListener('town:verse-found', () => {
-  if (currentModal === 'journal') showJournal();
-});
 
 function soundUI(enabled) {
   window.dispatchEvent(new CustomEvent('town:music', { detail: { enabled } }));
@@ -1827,7 +1783,7 @@ const music = createCarolAudio({
   onChange: soundUI,
 });
 function pauseMusic() {
-  music.pause(document.hidden || !!gameSession || !!partySession || !!raffleSession);
+  music.pause(document.hidden || !!gameSession);
 }
 document.addEventListener('visibilitychange', pauseMusic);
 window.addEventListener('pageshow', pauseMusic);

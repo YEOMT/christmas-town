@@ -1,7 +1,5 @@
 import { arcadeMastery } from './score-rules.js';
 import { craneStation } from './party-crane.js';
-import { galleryStation } from './party-gallery.js';
-import { sneakStation } from './party-sneak.js';
 
 // All input listeners, sound nodes and the active timer live inside the existing game's lifecycle.
 function station(id, title, factory) {
@@ -90,7 +88,7 @@ function station(id, title, factory) {
         row.append(ctx.element('span', '', key), ctx.element('strong', '', String(val)));
         recap.append(row);
       }
-      const rawScore = id === 'snowball' ? Math.round(points) : Math.max(0, Math.round(points));
+      const rawScore = Math.max(0, Math.round(points));
       ctx.finish(arcadeMastery(id, rawScore), summary, recap, Math.max(0.1, elapsed), { rawScore });
     }
     ctx.onCleanup(() => {
@@ -121,7 +119,5 @@ function station(id, title, factory) {
   };
 }
 export const partyArcadeStations = Object.freeze({
-  gifts: station('gifts', '동방박사의 경배', craneStation),
-  escape: station('escape', '헤롯을 피해라', sneakStation),
-  snowball: station('snowball', '눈덩이 명사수', galleryStation),
+  gifts: station('gifts', '예물 뽑기', craneStation),
 });

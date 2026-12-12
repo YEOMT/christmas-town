@@ -54,7 +54,7 @@ test('non-host can improve a record, retries are idempotent, ties use faster tim
 });
 
 test('v2 and v3 records preserve the previous result; older tabs cannot replace newer rules', () => {
-  assert.equal(ONE_BUTTON_VERSION, 4);
+  assert.equal(ONE_BUTTON_VERSION, 5);
   for (const gameId of gameIds.filter((id) => id !== 'tower')) {
     const s = room(),
       who = s.players[1].id;
@@ -85,43 +85,26 @@ test('v2 and v3 records preserve the previous result; older tabs cannot replace 
   }
 });
 
-test('only redesigned games advance to v4; unchanged v3 race records remain competitive', () => {
-  const redesigned = ['gifts', 'escape', 'snowball', 'starlight'];
-  assert.deepEqual(gameIds.filter((id) => gameRulesVersion(id) === 4).sort(), redesigned.sort());
-  for (const gameId of gameIds.filter((id) => id !== 'tower')) {
+test('race and starlight migrate to v5 while gifts keeps its v4 records', () => {
+  for (const [gameId, oldVersion, rulesVersion] of [
+    ['race', 3, 5],
+    ['starlight', 4, 5],
+    ['gifts', 3, 4],
+  ]) {
+    assert.equal(gameRulesVersion(gameId), rulesVersion);
     const s = room(),
       who = s.players[1].id;
-    complete(s, who, gameId, 90, 2, {
-      rawScore: ARCADE_SCORE_TARGETS[gameId] * 0.9,
-      rulesVersion: 3,
-    });
-    const previous = structuredClone(s.scores[0].games[gameId]);
-    if (redesigned.includes(gameId)) {
-      complete(s, who, gameId, 60, 3, {
-        rawScore: ARCADE_SCORE_TARGETS[gameId] * 0.6,
-        rulesVersion: 4,
-      });
-      const entry = s.scores[0];
-      assert.equal(entry.games[gameId].rulesVersion, 4);
-      assert.deepEqual(
-        entry.previousGames[gameId],
-        previous,
-        'v3 remains available as a previous record',
-      );
-      complete(s, who, gameId, 100, 1, { rawScore: 999999, rulesVersion: 3 });
-      assert.equal(entry.games[gameId].rulesVersion, 4);
-      assert.equal(entry.games[gameId].rawScore, ARCADE_SCORE_TARGETS[gameId] * 0.6);
-    } else {
-      assert.equal(gameRulesVersion(gameId), 3);
-      complete(s, who, gameId, 100, 1, { rawScore: 999999, rulesVersion: 4 });
-      assert.deepEqual(
-        s.scores[0].games[gameId],
-        previous,
-        'an unsupported v4 score cannot supersede unchanged rules',
-      );
-      assert.equal(s.scores[0].previousGames, undefined);
-      assert.equal(visibleState(s).scores[0].total, gameId === 'verse' ? 0 : 90);
-    }
+    complete(s, who, gameId, 90, 2, { rulesVersion: oldVersion });
+    const entry = s.scores[0],
+      previous = structuredClone(entry.games[gameId]);
+    complete(s, who, gameId, 60, 3, { rulesVersion });
+    assert.deepEqual(entry.previousGames[gameId], previous);
+    assert.equal(entry.games[gameId].rulesVersion, rulesVersion);
+    assert.equal(entry.total, 60);
+    complete(s, who, gameId, 100, 1, { rulesVersion: oldVersion });
+    complete(s, who, gameId, 40, 2, { rulesVersion });
+    assert.equal(entry.games[gameId].score, 60);
+    assert.deepEqual(entry.previousGames[gameId], previous);
   }
 });
 
@@ -133,31 +116,20 @@ test('gift tower scoring and its records remain unchanged', () => {
   assert.equal(s.scores[0].games.tower.rawScore, 5500);
   assert.equal(s.scores[0].previousGames, undefined);
 });
-test('eleven competitive bests count toward 1100 while verse records and the ceremony snapshot are preserved', () => {
+test('the four active games count toward 400 with a frozen ceremony snapshot', () => {
   const s = room(),
     id = s.players[1].id;
-  assert.equal(gameIds.length, 12);
+  assert.deepEqual([...gameIds].sort(), ['gifts', 'race', 'starlight', 'tower']);
   assert.deepEqual(Object.keys(ARCADE_SCORE_TARGETS).sort(), [...gameIds].sort());
-  assert.equal(new Set(LEGACY_GAME_IDS).size, 8);
-  for (const legacyGame of LEGACY_GAME_IDS) assert.equal(ARCADE_SCORE_TARGETS[legacyGame], 10000);
-  assert.deepEqual(gameIds.filter((id) => !LEGACY_GAME_IDS.includes(id)).sort(), [
-    'preparation',
-    'snowball',
-    'starlight',
-    'tower',
-  ]);
+  assert.equal(new Set(LEGACY_GAME_IDS).size, 2);
   for (const g of gameIds) complete(s, id, g, 90);
-  const competitiveCount = gameIds.filter((gameId) => gameId !== 'verse').length;
-  assert.equal(competitiveCount, 11);
   applyAction(s, s.hostId, 'publishResults', {}, 20000);
   complete(s, id, 'race', 100);
-  assert.equal(s.scores[0].total, 90 * competitiveCount + 10);
-  assert.equal(s.finalResults.scores[0].total, 90 * competitiveCount);
-  assert.equal(s.scores[0].games.verse.score, 90);
+  assert.equal(s.scores[0].total, 370);
+  assert.equal(s.finalResults.scores[0].total, 360);
   for (const g of gameIds) complete(s, id, g, 100);
-  assert.equal(s.scores[0].total, 1100);
-  assert.equal(s.scores[0].games.verse.score, 100);
-  assert.deepEqual(Object.keys(s.scores[0].games).sort(), [...gameIds].sort());
+  assert.equal(s.scores[0].total, 400);
+  assert.equal(visibleState(s).finalResults.scores[0].total, 360);
 });
 test('server computes arcade mastery from raw points independently of submitted mastery', () => {
   for (const [gameId, target] of Object.entries(ARCADE_SCORE_TARGETS)) {
@@ -165,12 +137,12 @@ test('server computes arcade mastery from raw points independently of submitted 
       who = s.players[1].id;
     complete(s, who, gameId, 99, 2, { rawScore: target / 2 });
     const entry = s.scores[0];
-    assert.equal(entry.total, gameId === 'verse' ? 0 : 50);
+    assert.equal(entry.total, 50);
     assert.equal(entry.games[gameId].score, 50);
     assert.equal(entry.games[gameId].rawScore, target / 2);
     assert.equal(standings(s.scores, gameId)[0].points, target / 2);
     complete(s, who, gameId, 1, 2, { rawScore: target + 370 });
-    assert.equal(entry.total, gameId === 'verse' ? 0 : 100);
+    assert.equal(entry.total, 100);
     assert.equal(entry.games[gameId].rawScore, target + 370);
   }
 });
@@ -203,22 +175,22 @@ test('raw bests can improve after mastery caps, and identical raw records rank b
   complete(s, a, game, 1, 2, { rawScore: target + 100 });
   assert.equal(standings(s.scores, game)[0].id, a);
 });
-test('negative snowball records rank by their actual points while contributing zero mastery', () => {
-  const s = room(),
-    [a, b] = s.players.map((p) => p.id);
-  complete(s, a, 'snowball', 100, 1, { rawScore: -250 });
-  complete(s, b, 'snowball', 0, 3, { rawScore: -35 });
-  assert.deepEqual(
-    standings(s.scores, 'snowball').map((p) => [p.id, p.points]),
-    [
-      [b, -35],
-      [a, -250],
-    ],
-  );
-  assert.ok(s.scores.every((p) => p.total === 0));
-  complete(s, a, 'snowball', 0, 2, { rawScore: 0 });
-  assert.equal(standings(s.scores, 'snowball')[0].points, 0);
-  assert.equal(s.scores.find((p) => p.id === a).total, 0);
+test('retired games cannot start as personal or official attempts', () => {
+  const s = room();
+  for (const gameId of [
+    'snowball',
+    'escape',
+    'bells',
+    'pairs',
+    'lanterns',
+    'stars',
+    'verse',
+    'preparation',
+  ]) {
+    assert.throws(() => applyAction(s, s.hostId, 'start', { gameId }));
+    assert.throws(() => applyAction(s, s.hostId, 'startAttempt', { gameId, attemptId: makeKey() }));
+  }
+  assert.equal(s.round, null);
 });
 test('malformed raw scores are rejected for every game; only legacy clients can omit raw scores', () => {
   const badValues = [undefined, null, '4', 2.5, NaN, Infinity, 1000001];
@@ -236,7 +208,7 @@ test('malformed raw scores are rejected for every game; only legacy clients can 
         seconds: 2,
         ...(group ? { roundId: s.round.id } : { attemptId }),
       };
-      const invalid = [...badValues, gameId === 'snowball' ? -100001 : -1];
+      const invalid = [...badValues, -1];
       for (const rawScore of invalid) {
         assert.throws(() => applyAction(s, who, type, { ...payload, rawScore }, 15000));
         assert.deepEqual(s.scores, []);
@@ -253,14 +225,14 @@ test('malformed raw scores are rejected for every game; only legacy clients can 
       applyAction(s, who, type, valid, 15000);
       applyAction(s, who, type, valid, 15500);
       assert.equal(s.scores[0].rounds, 1);
-      assert.equal(s.scores[0].total, gameId === 'verse' ? 0 : 100);
+      assert.equal(s.scores[0].total, 100);
     }
   }
 });
-test('legacy disk records retain every game while competitive totals exclude verse', () => {
+test('legacy records are preserved on disk without retired scores affecting the active board', () => {
   const s = room(),
     who = s.players[1];
-  const originalGames = LEGACY_GAME_IDS;
+  const originalGames = ['race', 'gifts', 'verse', 'escape', 'bells', 'pairs', 'lanterns', 'stars'];
   assert.equal(originalGames.length, 8);
   const games = Object.fromEntries(
     originalGames.map((id, i) => [
@@ -270,17 +242,19 @@ test('legacy disk records retain every game while competitive totals exclude ver
   );
   const previous = structuredClone(games);
   const originalTotal = Object.values(games).reduce((sum, g) => sum + g.score, 0);
-  const competitiveTotal = originalTotal - games.verse.score;
+  const competitiveTotal = games.race.score + games.gifts.score;
   s.scores.push({ id: who.id, name: who.name, games, rounds: 8, total: originalTotal });
   assert.equal(visibleState(s).scores[0].total, competitiveTotal);
-  assert.deepEqual(visibleState(s).scores[0].games.verse, previous.verse);
-  for (const gameId of originalGames) {
+  assert.deepEqual(Object.keys(visibleState(s).scores[0].games).sort(), ['gifts', 'race']);
+  assert.deepEqual(s.scores[0].games, previous);
+  for (const gameId of LEGACY_GAME_IDS) {
     const equivalent = previous[gameId].score * 100;
     complete(s, who.id, gameId, 100, 1, { rawScore: equivalent - 1 });
     complete(s, who.id, gameId, 100, 3, { rawScore: equivalent });
   }
-  complete(s, who.id, 'preparation', 50);
-  for (const gameId of originalGames) {
+  complete(s, who.id, 'tower', 50);
+  assert.deepEqual(s.scores[0].games.verse, previous.verse);
+  for (const gameId of LEGACY_GAME_IDS) {
     assert.deepEqual(s.scores[0].games[gameId], previous[gameId]);
     assert.deepEqual(
       standings(s.scores, gameId).map((p) => [p.points, p.seconds]),
@@ -303,7 +277,37 @@ test('legacy disk records retain every game while competitive totals exclude ver
   assert.ok(!Object.hasOwn(s.scores[0].games.race, 'legacyConverted'));
   assert.equal(s.scores[0].total, competitiveTotal + 50);
 });
-test('an older client can finish its existing individual or group session for all eight original games', () => {
+test('retired-only results stay in storage without creating a zero-point podium entry', () => {
+  const s = room();
+  const player = s.players[1];
+  const original = {
+    id: player.id,
+    name: player.name,
+    total: 100,
+    games: { verse: { score: 100 } },
+    rounds: 1,
+    latest: { gameId: 'verse', score: 100 },
+  };
+  s.scores.push(structuredClone(original));
+  s.finalResults = {
+    time: 500,
+    scores: [{ id: player.id, name: player.name, total: 100, rounds: 1 }],
+  };
+  assert.equal(visibleState(s).finalResults, null);
+  assert.deepEqual(visibleState(s).scores, []);
+  assert.throws(() => applyAction(s, s.hostId, 'publishResults', {}));
+  complete(s, s.hostId, 'race', 80);
+  applyAction(s, s.hostId, 'publishResults', {});
+  assert.deepEqual(
+    visibleState(s).finalResults.scores.map(({ id }) => id),
+    [s.hostId],
+  );
+  assert.deepEqual(
+    s.scores.find((entry) => entry.id === player.id),
+    original,
+  );
+});
+test('an older client can finish its existing individual or group session for both active legacy games', () => {
   for (const gameId of LEGACY_GAME_IDS)
     for (const group of [false, true]) {
       const s = room(),
@@ -334,13 +338,13 @@ test('an older client can finish its existing individual or group session for al
           migrated.seconds,
           migrated.legacyConverted,
         ],
-        [gameId === 'verse' ? 0 : 83, 1, 83, 8300, 2.4, true],
+        [83, 1, 83, 8300, 2.4, true],
       );
       complete(s, who, gameId, 5, 1, { rawScore: 8299 });
       assert.deepEqual(entry.games[gameId], migrated);
       complete(s, who, gameId, 5, 2, { rawScore: 8301 });
       assert.equal(entry.games[gameId].rawScore, 8301);
-      assert.equal(entry.total, gameId === 'verse' ? 0 : 83);
+      assert.equal(entry.total, 83);
       assert.ok(!Object.hasOwn(entry.games[gameId], 'legacyConverted'));
     }
 });
@@ -370,11 +374,11 @@ test('sanctuary has thirty distinct seats and rejects occupied seats or excess e
 });
 test('a late movement packet cannot restore an abandoned game avatar', () => {
   const s = room();
-  applyAction(s, s.hostId, 'start', { gameId: 'escape' });
+  applyAction(s, s.hostId, 'start', { gameId: 'race' });
   const id = s.players[1].id,
     roundId = s.round.id;
   applyAction(s, id, 'gameMove', {
-    id: 'escape',
+    id: 'race',
     roundId,
     sequence: 10,
     status: 'left',
@@ -382,7 +386,7 @@ test('a late movement packet cannot restore an abandoned game avatar', () => {
     y: 0.2,
   });
   applyAction(s, id, 'gameMove', {
-    id: 'escape',
+    id: 'race',
     roundId,
     sequence: 9,
     status: 'playing',

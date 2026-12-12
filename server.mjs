@@ -6,7 +6,7 @@ import { resolve, dirname, sep, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
 import { EVENT_ROOM, roomName } from './dist/room-entry.js';
-import { reduceParty } from './dist/party-model.js';
+import { activeTotal } from './dist/score-rules.js';
 import {
   applyAction,
   freshState,
@@ -14,7 +14,6 @@ import {
   newPlayer,
   setAppearance,
   visibleState,
-  hydrateParty,
 } from './dist/room-core.js';
 
 const base = dirname(fileURLToPath(import.meta.url));
@@ -55,23 +54,21 @@ const identity = (room, token) =>
 
 async function loadRoom(name) {
   const state = freshState();
+  const legacy = {};
   try {
     const saved = JSON.parse(await readFile(join(dataDir, name + '.json'), 'utf8'));
     if (Array.isArray(saved.scores))
       state.scores = saved.scores.map((entry) => ({
         ...entry,
-        total: Object.entries(entry.games || {}).reduce(
-          (sum, [gameId, game]) => sum + (gameId === 'verse' ? 0 : game.score),
-          0,
-        ),
+        total: activeTotal(entry.games),
       }));
     if (Array.isArray(saved.ornaments)) state.ornaments = saved.ornaments;
     if (Array.isArray(saved.finalResults?.scores)) state.finalResults = saved.finalResults;
-    if (saved.party) {
-      const checkpoint = hydrateParty(saved.party);
-      state.party = hydrateParty(reduceParty(checkpoint, { type: 'restore', state: checkpoint }));
+    // Keep archived activity data on disk only, outside the live room state.
+    for (const key of ['party', 'partyMembers', 'partyResults', 'quests', 'questLeaders']) {
+      if (saved[key] != null) legacy[key] = saved[key];
     }
-    for (const key of ['partyMembers', 'partyResults', 'quests', 'questLeaders', 'ribbons']) {
+    for (const key of ['ribbons', 'candles']) {
       if (saved[key] && typeof saved[key] === 'object' && !Array.isArray(saved[key]))
         state[key] = saved[key];
     }
@@ -83,6 +80,7 @@ async function loadRoom(name) {
   return {
     name,
     state,
+    legacy,
     sessions: new Map(),
     recentAttempts: new Map(),
     dirty: false,
@@ -108,11 +106,8 @@ function saveRoom(room) {
     scores: room.state.scores,
     ornaments: room.state.ornaments,
     finalResults: room.state.finalResults,
-    party: room.state.party ? { ...room.state.party, snapshotAt: Date.now() } : null,
-    partyMembers: room.state.partyMembers,
-    partyResults: room.state.partyResults,
-    quests: room.state.quests,
-    questLeaders: room.state.questLeaders,
+    ...room.legacy,
+    candles: room.state.candles,
     ribbons: room.state.ribbons,
   });
   const file = join(dataDir, room.name + '.json');
@@ -165,7 +160,6 @@ function leave(room, id) {
     }
   }
   room.state.players = room.state.players.filter((p) => p.id !== id);
-  if (room.state.questPlayers) delete room.state.questPlayers[id];
   identifyHost(room.state);
   if (!room.state.players.length) room.state.round = null;
   mark(room);
@@ -197,10 +191,19 @@ function checkOrigin(req) {
   if (origin && new URL(origin).host !== req.headers.host && origin !== 'null')
     throw fail(403, '같은 행사 주소를 사용해 주세요.');
 }
+// Containers may allow HTTP while denying inspection of network interfaces.
+// LAN address suggestions are optional and must not prevent a local server boot.
+function availableInterfaces() {
+  try {
+    return networkInterfaces();
+  } catch {
+    return {};
+  }
+}
 const lanHosts = () =>
   [
     ...new Set(
-      Object.values(networkInterfaces())
+      Object.values(availableInterfaces())
         .flat()
         .filter(
           (i) =>
@@ -295,15 +298,7 @@ async function handleApi(req, res, name, operation) {
     return reply(res, 200, { ok: true });
   }
   if (operation !== 'action' || req.method !== 'POST') throw fail(404, '주소를 확인해 주세요.');
-  // A host's exported board includes its history and can exceed a chat-sized
-  // request. Other callers and ordinary actions retain the small input limit.
-  const action = await bodyOf(req, room.state.hostId === id ? 800000 : 4096);
-  const { type, payload } = action;
-  if (
-    !(type === 'party' && payload?.action?.type === 'restore') &&
-    Buffer.byteLength(JSON.stringify(action)) > 4096
-  )
-    throw fail(413, '메시지가 너무 길어요.');
+  const { type, payload } = await bodyOf(req);
   const now = Date.now();
   if (now - session.window >= 1000) {
     session.window = now;
@@ -327,7 +322,7 @@ async function handleApi(req, res, name, operation) {
     type === 'publishResults' ||
     type === 'start' ||
     type === 'ornament' ||
-    ['party', 'partyJoin', 'partyResult', 'quest', 'questLeave', 'ribbonCollect'].includes(type) ||
+    ['ribbonCollect', 'candle'].includes(type) ||
     (type === 'profile' && room.state.scores.some((s) => s.id === id))
   )
     await saveRoom(room);

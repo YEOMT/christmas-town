@@ -24,7 +24,7 @@ export function createOneButtonKit(ctx, config) {
   ctx.field.closest?.('.ct-game-dialog')?.classList.add('ob-dialog');
   const button = el('button', 'ob-action', '준비됐어요 · 시작');
   button.type = 'button';
-  const help = el('p', 'ob-control-note', '이 버튼 하나만 사용해요 · 컴퓨터는 스페이스');
+  const help = el('p', 'ob-control-note', '화면 터치 · 버튼 · 스페이스');
   ctx.footer.replaceChildren(button, help);
   ctx.footer.classList.add('ob-controls');
   const k = {
@@ -61,19 +61,26 @@ export function createOneButtonKit(ctx, config) {
     const now = performance.now();
     if (now - lastPress < 110) return;
     lastPress = now;
-    if (!k.started) {
-      k.started = true;
-      button.textContent = label;
-      hint.textContent = config.instruction;
-      k.onStart?.();
-      return;
-    }
-    k.onPress?.();
+    if (!k.started) k.begin();
+    else k.onPress?.();
   }
+  k.begin = () => {
+    if (k.started || disposed || k.ended) return;
+    k.started = true;
+    button.textContent = label;
+    hint.textContent = config.instruction;
+    k.onStart?.();
+  };
+  function tap(e) {
+    if (e.button !== 0 || !e.isPrimary) return;
+    e.preventDefault();
+    press();
+  }
+  canvas.addEventListener('pointerdown', tap);
   button.addEventListener('click', press);
   function key(e) {
     if (!['Space', 'Enter'].includes(e.code) || disposed || k.ended) return;
-    if (e.target?.closest?.('input,textarea,select,a')) return;
+    if (e.target?.closest?.('input,textarea,select,a,summary')) return;
     if (e.target?.closest?.('button') && e.target !== button) return;
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -84,6 +91,7 @@ export function createOneButtonKit(ctx, config) {
     disposed = true;
     k.ended = true;
     button.removeEventListener('click', press);
+    canvas.removeEventListener('pointerdown', tap);
     window.removeEventListener('keydown', key, true);
     stopAudio();
     particles.length = 0;

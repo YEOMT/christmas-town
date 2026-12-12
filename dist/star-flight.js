@@ -3,11 +3,11 @@ import {
   createStarWorld,
   groundHeight,
   launchStar,
-  stepStar,
+  advanceStarView,
   objectPosition,
   nearStarObjects,
   windmillBlades,
-  STAR_FLIGHT_SPEED,
+  bestStarDistance,
 } from './star-physics.js';
 
 const TAU = Math.PI * 2;
@@ -641,7 +641,7 @@ export function drawStarCourseObject(g, o, sx, sy, scale, time, state = null) {
 export function starFlightStation(ctx) {
   const k = createOneButtonKit(ctx, {
     id: 'starlight',
-    title: '별빛 멀리 날리기',
+    title: '별빛 날리기',
     total: 1,
     instruction: '각도를 고른 뒤, 힘이 금빛 구간에 왔을 때 날려요.',
     buttonLabel: '이 각도로 고정',
@@ -653,7 +653,7 @@ export function starFlightStation(ctx) {
   const comboEl = ctx.field.querySelector('.ob-combo');
   const instructionEl = ctx.field.querySelector('.ob-instruction');
   const action = ctx.footer.querySelector('button');
-  const controls = ctx.element('div', 'sf-angle-controls');
+  const controls = ctx.element('details', 'sf-angle-controls');
   const angleLabel = ctx.element('label', '', '정밀 각도');
   const slider = ctx.element('input', 'sf-angle-slider');
   slider.type = 'range';
@@ -664,10 +664,10 @@ export function starFlightStation(ctx) {
   slider.setAttribute('aria-label', '별을 날릴 각도, 12도부터 78도까지');
   const angleValue = ctx.element('output', '', '42.0°');
   angleLabel.append(slider, angleValue);
-  controls.append(angleLabel);
+  controls.append(ctx.element('summary', '', '정밀 각도 설정'), angleLabel);
   ctx.footer.append(controls);
   const note = ctx.footer.querySelector('.ob-control-note');
-  note.textContent = '큰 버튼으로 각도 고정 → 발사 · 각도 막대로 0.1°씩 조절';
+  note.textContent = '화면 터치 · 버튼 · 스페이스';
   let phase = 'angle',
     angle = 42,
     manualAngle = false,
@@ -704,9 +704,7 @@ export function starFlightStation(ctx) {
   });
   k.onStart = () => {
     k.setStage('1 · 각도 고르기');
-    k.setHint(
-      '낮게 쏘면 빠르게, 높게 쏘면 멀리 넘어가요. 각도 막대를 움직이면 자동 조준이 멈춰요.',
-    );
+    k.setHint('원하는 각도에서 한 번 눌러요.');
   };
   function fire() {
     phase = 'flight';
@@ -715,7 +713,7 @@ export function starFlightStation(ctx) {
     k.setStage('3 · 별의 여행');
     k.setButton('별이 멈출 때까지 지켜봐요');
     action.disabled = true;
-    instructionEl.textContent = '별이 튕기고 구르다 멈춘 곳까지의 거리를 기록해요.';
+    instructionEl.textContent = '별이 뒤로 튕겨도 가장 멀리 간 거리가 남아요.';
     k.feedback(
       body.overhit
         ? '힘을 너무 줬어요! 삐끗… 그래도 별은 여행을 떠나요.'
@@ -775,10 +773,10 @@ export function starFlightStation(ctx) {
         });
   }
   function finish() {
-    k.score = Math.round(body.distance * 10);
+    k.score = Math.round(bestStarDistance(body) * 10);
     k.progress(1);
-    k.finish('별이 ' + body.distance.toFixed(1) + 'm를 여행했어요', [
-      ['최종 거리', body.distance.toFixed(1) + 'm'],
+    k.finish('별이 ' + bestStarDistance(body).toFixed(1) + 'm까지 날아갔어요', [
+      ['멈춘 지점', body.distance.toFixed(1) + 'm'],
       [
         '선택한 각도 · 힘',
         angle.toFixed(1) +
@@ -788,7 +786,7 @@ export function starFlightStation(ctx) {
           (body.overhit ? ' (힘 초과)' : ''),
       ],
       ['통통 튄 횟수', body.bounces + '회'],
-      ['가속 오브젝트', body.boosts + '개'],
+      ['속도를 얻은 횟수', body.boosts + '회'],
       ['점수 환산', '거리 0.1m = 1점'],
     ]);
   }
@@ -821,6 +819,27 @@ export function starFlightStation(ctx) {
         ]);
       points.push([660, 360]);
       shape(g, points, ['#50677d', '#6b8295', '#8da0af'][layer]);
+    }
+    // The lit village moves more slowly than the foreground trees.
+    for (let i = 0; i < 25; i++) {
+      const x = ((((i * 32 - cameraX * 0.19) % 800) + 800) % 800) - 80;
+      const y = 255 + Math.sin(i * 0.76) * 12;
+      const h = i % 7 === 0 ? 40 : 14 + (i % 3) * 6;
+      const w = i % 7 === 0 ? 17 : 26;
+      box(g, x, y - h, w, h + 18, '#475f77', 1);
+      shape(
+        g,
+        [
+          [x - 3, y - h],
+          [x + w / 2, y - h - (i % 7 === 0 ? 25 : 10)],
+          [x + w + 3, y - h],
+        ],
+        '#d1dce1',
+      );
+      for (let r = 0; r < 2; r++) {
+        box(g, x + 4 + r * (w - 11), y - h + 5, 3, 5, (r + i) % 3 === 1 ? '#96a4b2' : '#ffda89', 1);
+      }
+      if (i % 7 === 0) drawStar(g, x + w / 2, y - h - 28, 4, '#fff3ac');
     }
     for (let i = 0; i < 16; i++) {
       const x = ((((i * 91 - cameraX * 0.3) % 740) + 740) % 740) - 40;
@@ -1010,7 +1029,7 @@ export function starFlightStation(ctx) {
     box(g, 16, 14, 164, 50, '#18283fdd', 10, '#ffffff20');
     text(
       g,
-      body ? body.distance.toFixed(1) + 'm' : angle.toFixed(1) + '°',
+      body ? bestStarDistance(body).toFixed(1) + 'm' : angle.toFixed(1) + '°',
       30,
       45,
       23,
@@ -1018,7 +1037,7 @@ export function starFlightStation(ctx) {
       'left',
       800,
     );
-    text(g, body ? '현재 거리' : '발사 각도', 30, 24, 10, '#bbccda', 'left');
+    text(g, body ? '최장 거리' : '발사 각도', 30, 24, 10, '#bbccda', 'left');
     if (phase === 'angle' && k.started) {
       box(g, 190, 15, 275, 40, '#233c53dd', 10);
       text(g, '금빛 표지 = 다시 날려주는 친구', 327, 35, 13, '#ede8d2');
@@ -1091,7 +1110,7 @@ export function starFlightStation(ctx) {
       const y = 344;
       box(g, 20, y - 3, 600, 7, '#3c5264aa', 4);
       const chartRange = Math.max(1500, Math.ceil(body.maxX / 1000) * 1000);
-      const starX = 20 + clamp(body.distance / chartRange, 0, 1) * 600;
+      const starX = 20 + clamp(bestStarDistance(body) / chartRange, 0, 1) * 600;
       box(g, 20, y - 3, Math.max(1, starX - 20), 7, '#edcf87', 4);
       drawStar(g, starX, y, 7, '#fff1bd');
       text(g, chartRange + 'm', 618, y - 14, 10, '#e9e9dd', 'right');
@@ -1156,8 +1175,8 @@ export function starFlightStation(ctx) {
       g.restore();
       if (body.stopped) {
         box(g, 166, 108, 308, 97, '#1b304bec', 17, '#e3cf8e');
-        text(g, '별이 도착했어요!', 320, 133, 17, '#dbe4e8');
-        text(g, body.distance.toFixed(1) + 'm', 320, 172, 36, '#ffe3a0', 'center', 800);
+        text(g, '가장 멀리 간 거리', 320, 133, 17, '#dbe4e8');
+        text(g, bestStarDistance(body).toFixed(1) + 'm', 320, 172, 36, '#ffe3a0', 'center', 800);
       }
     }
     if (flash > 0) {
@@ -1168,6 +1187,7 @@ export function starFlightStation(ctx) {
     k.paintEffects();
     g.restore();
   }
+  if (ctx.autoStart) k.begin();
   paint();
   return (dt) => {
     if (!k.step(dt)) {
@@ -1186,7 +1206,7 @@ export function starFlightStation(ctx) {
         angleValue.textContent = angle.toFixed(1) + '°';
       }
       scoreEl.textContent = angle.toFixed(1) + '°';
-      comboEl.textContent = manualAngle ? '정밀 조준 고정' : '자동 조준 · 막대로 직접 조절 가능';
+      comboEl.textContent = manualAngle ? '정밀 조준 고정' : '자동 조준';
     } else if (phase === 'power') {
       power = Math.min(1.22, phaseTime * 0.31);
       scoreEl.textContent = Math.round(power * 100) + '%';
@@ -1202,13 +1222,13 @@ export function starFlightStation(ctx) {
       }
       if (phaseTime > 4.2) fire();
     } else if (phase === 'flight') {
-      stepStar(body, world, d, { speed: STAR_FLIGHT_SPEED });
+      advanceStarView(body, world, d, phaseTime);
       const localGround = groundHeight(body.x);
       const desiredZoom = clamp(218 / Math.max(68, body.y - localGround + 20), 0.55, 3.2);
       zoom += (desiredZoom - zoom) * (1 - Math.exp(-d * 3));
       cameraY += (localGround - cameraY) * (1 - Math.exp(-d * 4));
       const desiredX = Math.max(-25, body.x - (body.vx > 55 ? 185 : 210) / zoom);
-      cameraX += (desiredX - cameraX) * (1 - Math.exp(-d * 7));
+      cameraX += (desiredX - cameraX) * (1 - Math.exp(-d * 11));
       if (!reduced && !body.stopped) trail.push({ x: body.x, y: body.y, life: 0.9 });
       for (const e of body.events)
         if (e.id > lastEvent) {
@@ -1225,16 +1245,16 @@ export function starFlightStation(ctx) {
       }
       for (let i = particles.length - 1; i >= 0; i--)
         if (particles[i].life <= 0) particles.splice(i, 1);
-      scoreEl.textContent = body.distance.toFixed(1) + 'm';
+      scoreEl.textContent = bestStarDistance(body).toFixed(1) + 'm';
       comboEl.textContent = '각도 ' + angle.toFixed(1) + '° · 힘 ' + Math.round(power * 100) + '%';
       if (body.stopped) {
         stopAge += d;
-        if (stopAge > 1.4) finish();
+        if (stopAge > 0.8) finish();
       }
       k.canvas.setAttribute(
         'aria-label',
-        '날아가는 별. 현재 거리 ' +
-          body.distance.toFixed(1) +
+        '날아가는 별. 최장 거리 ' +
+          bestStarDistance(body).toFixed(1) +
           '미터, 튕김 ' +
           body.bounces +
           '회, 가속 ' +

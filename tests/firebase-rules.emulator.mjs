@@ -191,7 +191,7 @@ await deny('chat text bounded', `${room}/chat/message3`, {
 });
 const round = {
   id: 'round1',
-  gameId: 'bells',
+  gameId: 'gifts',
   startedAt: now,
   members: [alice, bob],
   memberIds: { [alice]: true, [bob]: true },
@@ -234,7 +234,7 @@ const score = {
   rounds: 1,
   total: 100,
   games: {
-    bells: {
+    gifts: {
       score: 100,
       rawScore: 11400,
       seconds: 27.2,
@@ -252,14 +252,14 @@ await allow('own bounded record saved', `${room}/records/${bob}`, {
 });
 const upgraded = {
   ...score,
-  games: { bells: { ...score.games.bells, rawScore: 8200, score: 82, rulesVersion: 3 } },
-  previousGames: { bells: score.games.bells },
+  games: { gifts: { ...score.games.gifts, rawScore: 8200, score: 82, rulesVersion: 3 } },
+  previousGames: { gifts: score.games.gifts },
   total: 82,
   latest: {
-    ...score.games.bells,
+    ...score.games.gifts,
     rawScore: 8200,
     score: 82,
-    gameId: 'bells',
+    gameId: 'gifts',
     rulesVersion: 3,
     improved: true,
   },
@@ -272,19 +272,19 @@ await allow('v3 upgrades a v2 record and archives the old rules', `${room}/recor
 await deny('old v2 client cannot replace v3 with a larger raw score', `${room}/records/${bob}`, {
   uid: bob,
   method: 'PUT',
-  body: { ...score, games: { bells: { ...score.games.bells, rawScore: 999999 } } },
+  body: { ...score, games: { gifts: { ...score.games.gifts, rawScore: 999999 } } },
 });
-const unversioned = { ...score.games.bells };
+const unversioned = { ...score.games.gifts };
 delete unversioned.rulesVersion;
-await deny('unversioned client cannot replace v3', `${room}/records/${bob}/games/bells`, {
+await deny('unversioned client cannot replace v3', `${room}/records/${bob}/games/gifts`, {
   uid: bob,
   method: 'PUT',
   body: unversioned,
 });
-for (const version of [0, 2, 2.5, 4])
+for (const version of [0, 2, 2.5, 5])
   await deny(
     `invalid or lower rules version ${version} rejected`,
-    `${room}/records/${bob}/games/bells/rulesVersion`,
+    `${room}/records/${bob}/games/gifts/rulesVersion`,
     {
       uid: bob,
       method: 'PUT',
@@ -297,40 +297,42 @@ await allow(
   {
     uid: bob,
     method: 'PUT',
-    body: { ...score.games.bells, rulesVersion: 1 },
+    body: { ...score.games.gifts, rulesVersion: 1 },
   },
 );
-assert.equal(gameIds.length, 12);
+assert.equal(gameIds.length, 4);
 const allGames = Object.fromEntries(
   gameIds.map((gameId) => [
     gameId,
     {
-      ...score.games.bells,
+      ...score.games.gifts,
       rawScore: ARCADE_SCORE_TARGETS[gameId],
-      ...(gameId === 'tower' ? { rulesVersion: 1 } : { rulesVersion: 3 }),
+      ...(gameId === 'tower'
+        ? { rulesVersion: 1, floors: 35 }
+        : { rulesVersion: gameId === 'gifts' ? 4 : 5 }),
     },
   ]),
 );
 await allow(
-  'all twelve games including star distance save with total 1200',
+  'all four games including star distance save with total 400',
   `${room}/records/${bob}`,
   {
     uid: bob,
     method: 'PUT',
-    body: { ...upgraded, total: 1200, games: allGames },
+    body: { ...upgraded, total: 400, games: allGames },
   },
 );
-await deny('total above twelve-game cap rejected', `${room}/records/${bob}/total`, {
+await deny('total above four-game cap rejected', `${room}/records/${bob}/total`, {
   uid: bob,
   method: 'PUT',
-  body: 1201,
+  body: 401,
 });
 await deny('another record cannot be changed', `${room}/records/${bob}/total`, {
   uid: alice,
   method: 'PUT',
   body: 3,
 });
-await deny('invalid mastery rejected', `${room}/records/${bob}/games/bells/score`, {
+await deny('invalid mastery rejected', `${room}/records/${bob}/games/gifts/score`, {
   uid: bob,
   method: 'PUT',
   body: 500,
@@ -338,7 +340,7 @@ await deny('invalid mastery rejected', `${room}/records/${bob}/games/bells/score
 await deny('unknown game rejected', `${room}/records/${bob}/games/unknown`, {
   uid: bob,
   method: 'PUT',
-  body: score.games.bells,
+  body: score.games.gifts,
 });
 await deny('whole-room overwrite denied', room, { uid: alice, method: 'PUT', body: { meta } });
 await deny('cross-room read denied', 'towns/CT-WXYZ-6789/players', { uid: bob });
@@ -363,9 +365,54 @@ await allow('star flight presence accepted', `${room}/players/${bob}/game`, {
   method: 'PUT',
   body: { id: 'starlight', roundId: 'star-attempt', x: 0.5, y: 0.5, progress: 12345 },
 });
-await allow('twelve-game ceremony total accepted', `${room}/control/finalResults`, {
+await allow('four-game ceremony total accepted', `${room}/control/finalResults`, {
   uid: alice,
   method: 'PUT',
-  body: { time: now, scores: [{ id: bob, name: '마을 친구', total: 1200, rounds: 12 }] },
+  body: { edition: 3, time: now, scores: [{ id: bob, name: '마을 친구', total: 400, rounds: 4 }] },
+});
+await deny(
+  'negative points denied for active games',
+  `${room}/records/${bob}/games/race/rawScore`,
+  { uid: bob, method: 'PUT', body: -1 },
+);
+await deny(
+  'v4 client cannot overwrite v5 even with more points',
+  `${room}/records/${bob}/games/race`,
+  { uid: bob, method: 'PUT', body: { ...allGames.race, rawScore: 12000, rulesVersion: 4 } },
+);
+await deny('retired role not accepted on an official round', `${room}/control/round/roles/${bob}`, {
+  uid: alice,
+  method: 'PUT',
+  body: 'soldier',
+});
+await deny('excess tower floors rejected', `${room}/records/${bob}/games/tower/floors`, {
+  uid: bob,
+  method: 'PUT',
+  body: 51,
+});
+await deny('retired game cannot start', `${room}/control/round`, {
+  uid: alice,
+  method: 'PUT',
+  body: { ...round, gameId: 'bells' },
+});
+await deny('retired game cannot create a record', `${room}/records/${bob}/games/bells`, {
+  uid: bob,
+  method: 'PUT',
+  body: score.games.gifts,
+});
+await allow('old record fixture', `${room}/records/${bob}/games/bells`, {
+  admin: true,
+  method: 'PUT',
+  body: score.games.gifts,
+});
+await allow('new client keeps old entries unchanged', `${room}/records/${bob}`, {
+  uid: bob,
+  method: 'PUT',
+  body: { ...upgraded, total: 400, games: { ...allGames, bells: score.games.gifts } },
+});
+await deny('retired game cannot change a record', `${room}/records/${bob}/games/bells/score`, {
+  uid: bob,
+  method: 'PUT',
+  body: 55,
 });
 console.log(`Firebase emulator: ${passed} permission and schema assertions passed.`);

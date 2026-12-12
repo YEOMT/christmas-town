@@ -487,7 +487,15 @@ function topView(g, m) {
     1.4,
   );
 }
+function alignedGift(m) {
+  if (m.phase !== 'aim') return;
+  return m.objects.find((o) => {
+    const p = o.body.position;
+    return !o.delivered && GIFT_NAMES[o.id] && Math.hypot(p.x - m.claw.x, p.z - m.claw.z) < 0.22;
+  });
+}
 export function drawCrane(g, m) {
+  const aligned = alignedGift(m);
   const c = m.claw,
     t = m.elapsed;
   frameBack(g, t);
@@ -500,7 +508,7 @@ export function drawCrane(g, m) {
   const shadow = P(c.x, 0.012, c.z);
   ellipse(g, ...shadow, 39, 12, '#d3dfa62a');
   g.save();
-  g.strokeStyle = '#fee69c';
+  g.strokeStyle = aligned ? '#8cffe4' : '#fee69c';
   g.lineWidth = 1.8;
   g.setLineDash([5, 4]);
   g.beginPath();
@@ -622,7 +630,9 @@ export function drawCrane(g, m) {
   text(
     g,
     m.phase === 'aim'
-      ? '그림자를 예물 발밑에 맞춰요'
+      ? aligned
+        ? GIFT_NAMES[aligned.id] + ' 중앙 · 집게를 내려 보세요!'
+        : '그림자를 예물 발밑에 맞춰요'
       : {
           lower: '집게 내려가는 중',
           close: '세 발이 닫혀요',
@@ -745,6 +755,8 @@ export function craneStation(ui) {
       m.aim(x, z);
     }
   });
+  let toast = '',
+    toastAt = -10;
   let count = -1,
     done = false;
   function draw(dt) {
@@ -752,7 +764,11 @@ export function craneStation(ui) {
     m.step(dt);
     for (const event of m.events.splice(0)) {
       if (event.kind === 'prize') {
-        ui.hint((GIFT_NAMES[event.id] || '공방 장난감') + '이 배출구에 도착했어요!');
+        toast = GIFT_NAMES[event.id]
+          ? GIFT_NAMES[event.id] + ' 획득!  +2,700점'
+          : '장난감이에요 · 예물을 찾아봐요';
+        toastAt = m.elapsed;
+        ui.hint(toast);
         ui.tone(GIFT_NAMES[event.id] ? 83 : 72, 0.28);
       } else if (event.kind === 'lift') ui.tone(66, 0.12);
       else if (event.kind === 'open') ui.tone(70, 0.13);
@@ -764,6 +780,19 @@ export function craneStation(ui) {
     }
     ui.badge(Math.ceil(Math.max(0, m.total - m.elapsed)) + '초');
     drawCrane(ui.g, m);
+    const age = m.elapsed - toastAt;
+    if (age < 1.6) {
+      const g = ui.g;
+      g.save();
+      g.globalAlpha = Math.min(1, (1.6 - age) * 3);
+      rect(g, 235, 86, 330, 42, 16, '#193439ed', '#f0d18b', 2);
+      text(g, toast, 400, 107, 20, '#ffe3a4');
+      g.restore();
+    }
+    const aligned = alignedGift(m);
+    const label = aligned ? GIFT_NAMES[aligned.id] + ' 잡기' : '집게 내리기';
+    if (primary.textContent !== label) primary.textContent = label;
+
     if (m.finished) {
       done = true;
       const success = count === 3,
@@ -773,6 +802,16 @@ export function craneStation(ui) {
         success ? '세 예물을 아기 예수님께 드렸어요' : '예물 공방을 마쳤어요',
         [
           ['모은 예물', count + ' / 3'],
+          ['예물 점수', (count * 2700).toLocaleString('ko-KR') + '점'],
+          ...(success
+            ? [
+                ['완성 보너스', '2,000점'],
+                [
+                  '시간 보너스',
+                  Math.round(Math.max(0, 60 - m.elapsed) * 36).toLocaleString('ko-KR') + '점',
+                ],
+              ]
+            : []),
           ['집게를 내린 횟수', m.tries + '회'],
           ['배출한 물건', m.deliveries.length + '개'],
         ],
