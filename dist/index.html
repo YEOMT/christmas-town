@@ -16,16 +16,10 @@
     <link rel="stylesheet" href="sanctuary.css" />
     <link rel="stylesheet" href="festival.css" />
     <link rel="stylesheet" href="arcade-games.css" />
-    <link rel="stylesheet" href="classic-action-games.css" />
-    <link rel="stylesheet" href="classic-field-games.css" />
-    <link rel="stylesheet" href="classic-puzzles.css" />
-    <link rel="stylesheet" href="classic-map-games.css" />
     <link rel="stylesheet" href="star-flight.css" />
     <link rel="stylesheet" href="one-button.css" />
     <link rel="stylesheet" href="event-room.css" />
-    <link rel="stylesheet" href="party-ui.css" />
     <link rel="stylesheet" href="party-arcade.css" />
-    <link rel="stylesheet" href="raffle-ui.css" />
     <link rel="stylesheet" href="town-world.css" />
     <script defer src="assets/lucide.min.js"></script>
     <script defer src="assets/qrcode.min.js"></script>
@@ -56,15 +50,26 @@
               </button>
             </div>
           </header>
+          <div class="camera-tool" aria-label="시야 조절">
+            <button id="camera-plus" aria-label="확대"><i data-lucide="plus"></i></button>
+            <button id="camera-minus" aria-label="축소"><i data-lucide="minus"></i></button>
+            <button id="camera-start" aria-label="사진 모드"><i data-lucide="camera"></i></button>
+          </div>
+          <div class="photo-actions">
+            <button id="camera-save" class="btn gold"><i data-lucide="camera"></i>사진 저장</button
+            ><button id="camera-end" class="btn subtle">돌아가기</button>
+          </div>
           <p id="town-connection-note" class="town-connection-note" role="status" hidden></p>
           <div class="town-walk-tip" id="move-tip">땅을 눌러 걷기 <span>· 방향키 / WASD</span></div>
         </div>
       </section>
       <nav class="town-dock" aria-label="마을 메뉴">
         <button id="travel-open"><i data-lucide="map-pin"></i><span>장소 이동</span></button>
-        <button id="edit-avatar"><i data-lucide="shirt"></i><span>캐릭터 꾸미기</span></button>
-        <button id="all-scores"><i data-lucide="trophy"></i><span>실시간 랭킹</span></button>
-        <button id="daily"><i data-lucide="book-open"></i><span>성탄절</span></button>
+        <button id="edit-avatar"><i data-lucide="shirt"></i><span>꾸미기</span></button>
+        <button id="game-list"><i data-lucide="gamepad-2"></i><span>게임</span></button>
+        <button id="daily">
+          <i data-lucide="book-open"></i><span id="note-count">말씀 0/12</span>
+        </button>
         <button id="town-menu"><i data-lucide="menu"></i><span>메뉴</span></button>
       </nav>
     </main>

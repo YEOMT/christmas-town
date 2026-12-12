@@ -303,3 +303,227 @@ body > .toast {
     grid-template-columns: 1fr;
   }
 }
+.event-agenda {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 7px;
+}
+.event-agenda button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  background: #ffffff08;
+  border: 1px solid #ffffff15;
+  border-radius: 10px;
+  color: inherit;
+  padding: 15px;
+  cursor: pointer;
+}
+.event-agenda .current button {
+  border-color: #d9b87b;
+  background: #d9b87b15;
+}
+.event-clock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin: 20px 0;
+}
+.event-clock strong {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 760px) {
+  .event-clock {
+    flex-wrap: wrap;
+  }
+}
+.camera-tool {
+  position: absolute;
+  right: max(12px, env(safe-area-inset-right));
+  top: calc(88px + env(safe-area-inset-top));
+  display: grid;
+  gap: 5px;
+  z-index: 4;
+}
+.camera-tool button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  background: rgba(20, 29, 51, 0.88);
+  border: 1px solid #f1d5926b;
+  border-radius: 13px;
+  color: #ffebbe;
+  box-shadow: 0 2px 9px #17153333;
+}
+.camera-tool svg {
+  width: 18px;
+  height: 18px;
+}
+.camera-tool button:disabled {
+  opacity: 0.48;
+}
+.camera-tool button:hover {
+  background: #324065;
+}
+#camera-start {
+  margin-top: 5px;
+}
+.photo-actions,
+.photo-mode :is(.town-hud, .town-dock, .town-walk-tip, .camera-tool, .town-connection-note) {
+  display: none;
+}
+.photo-mode .photo-actions {
+  display: flex;
+  gap: 8px;
+  position: absolute;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.town-exhibit {
+  display: block;
+  width: 100%;
+  max-height: 60dvh;
+  object-fit: contain;
+  border-radius: 14px;
+  margin-bottom: 14px;
+}
+.christmas-page {
+  color: #45302b;
+  background: radial-gradient(ellipse at top left, #fffaf1, #f6e2bf);
+  padding: 24px;
+  border-radius: 15px;
+  box-shadow:
+    inset 0 0 0 5px #fff9eb,
+    inset 0 0 0 6px #ae884d75;
+  margin: 6px 0 18px;
+  word-break: keep-all;
+}
+.christmas-page > div,
+.chapter-label {
+  font-weight: 700;
+  color: #965043;
+  font-size: 14px;
+}
+.christmas-page h3 {
+  font-size: 19px;
+  margin: 7px 0 14px;
+  color: #5e3427;
+}
+.christmas-page blockquote {
+  font-family: Batang, 'Noto Serif KR', serif;
+  font-size: clamp(17px, 2vw, 20px);
+  line-height: 1.85;
+  margin: 0 0 15px;
+  padding: 0;
+}
+.christmas-page small,
+.christmas-page a {
+  color: #76564a;
+  font-size: 12px;
+}
+.chapter-label {
+  margin: 17px 0 9px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 16px;
+  color: #f4d395;
+}
+.chapter-label small {
+  font-weight: 600;
+  font-size: 12px;
+  opacity: 0.75;
+}
+.note-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.note-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-align: left;
+  border-radius: 12px;
+  background: #ffffff07;
+  border: 1px solid #ffffff1f;
+  color: #e0dfdc;
+  padding: 12px 10px;
+  min-height: 62px;
+  word-break: keep-all;
+}
+.note-row.open {
+  color: #ffedc6;
+  border-color: #c4ad7563;
+  background: #ddab5512;
+}
+.note-row:hover {
+  background: #ffffff17;
+}
+.note-row span {
+  font-weight: 700;
+  color: #929bb5;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.note-row.open span {
+  color: #fda795;
+}
+.note-row b {
+  display: block;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.note-row small {
+  display: block;
+  margin-top: 5px;
+  color: #c2c3d1;
+  font-size: 11px;
+  line-height: 1.45;
+}
+@media (max-width: 490px) {
+  .note-row {
+    padding: 8px 7px;
+    gap: 5px;
+  }
+  .note-row span {
+    font-size: 10px;
+  }
+  .note-row b {
+    font-size: 13px;
+  }
+  .town-dock button {
+    white-space: nowrap;
+  }
+  .town-walk-tip {
+    left: 12px;
+    transform: none;
+    max-width: calc(100% - 146px);
+  }
+}
+@media (max-width: 365px) {
+  .note-row span {
+    display: none;
+  }
+  .note-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-height: 440px) {
+  .camera-tool {
+    top: 66px;
+    gap: 2px;
+  }
+  .camera-tool button {
+    height: 30px;
+    width: 32px;
+  }
+  .town-walk-tip {
+    display: none;
+  }
+}

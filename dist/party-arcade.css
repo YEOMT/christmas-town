@@ -121,3 +121,10 @@
     padding: 4px 7px;
   }
 }
+
+.party-game-dialog .ctg-clock {
+  display: none;
+}
+.party-game-dialog .ctg-hud {
+  justify-content: space-between;
+}

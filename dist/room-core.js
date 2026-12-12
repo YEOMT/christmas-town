@@ -1,10 +1,10 @@
 // Shared rules for the Node server and single-browser rehearsal.
 import { SANCTUARY_ENTRY, SANCTUARY_SEATS } from './sanctuary-layout.js';
-import { reduceParty, validatePartySnapshot } from './party-model.js';
-import { applyNativityAction } from './nativity-model.js';
 import { isTreeBranch } from './tree-layout.js';
 import { RIBBON_LOCATIONS } from './ribbon-locations.js';
 import {
+  ACTIVE_GAME_IDS,
+  activeTotal,
   arcadeMastery,
   isArcade,
   isBetterRecord,
@@ -13,25 +13,22 @@ import {
   gameRulesVersion,
   usesOneButton,
 } from './score-rules.js';
-export const gameIds = [
-  'verse',
-  'race',
-  'gifts',
-  'escape',
-  'bells',
-  'stars',
-  'pairs',
-  'lanterns',
-  'snowball',
-  'tower',
-  'preparation',
-  'starlight',
-];
+export { ACTIVE_GAME_IDS };
+export const gameIds = ACTIVE_GAME_IDS;
+export const PLAZA_ENTRY = Object.freeze({ x: 0.477, y: 0.575 });
 export const CHURCH_CAPACITY = 30;
 export const ROUND_RESULT_GRACE_MS = 15000;
 export const CAFE_ENTRY = Object.freeze({ x: 0.5, y: 0.881 });
 export const peerLifetime = 45000;
-export const sharedActions = ['start', 'end', 'finish', 'chat', 'ornament'];
+export const sharedActions = [
+  'start',
+  'end',
+  'finish',
+  'chat',
+  'ornament',
+  'ribbonCollect',
+  'candle',
+];
 export const cleanText = (value, max) =>
   typeof value === 'string'
     ? Array.from(
@@ -56,58 +53,10 @@ export function freshState() {
     finalResults: null,
     travel: null,
     ribbons: {},
-    party: null,
-    partyMembers: {},
-    partyResults: {},
-    quests: {},
-    questPlayers: {},
-    questLeaders: {},
+    candles: {},
   };
 }
 
-// Realtime Database omits empty objects/arrays. Restore reducer collections
-// before a saved board is read or reduced, without trusting arbitrary input.
-export function hydrateParty(value) {
-  if (!value) return null;
-  const party = structuredClone(value);
-  if (!/^[a-zA-Z0-9_-]{1,80}$/.test(party.id || '')) throw Error('행사 식별자를 확인해 주세요.');
-  const list = (item) => (Array.isArray(item) ? item : Object.values(item || {}));
-  party.teams = list(party.teams).map((team) => ({
-    ...team,
-    items: list(team.items),
-    members: list(team.members),
-  }));
-  for (const key of ['deck', 'history', 'recentActions']) party[key] = list(party[key]);
-  if (party.roll) party.roll.values = list(party.roll.values);
-  if (party.mini) {
-    party.mini.results ||= {};
-    party.mini.representatives ||= {};
-    if (party.mini.awards) party.mini.awards = list(party.mini.awards);
-  }
-  party.teamIds = Object.fromEntries(party.teams.map((team) => [team.id, true]));
-  return validatePartySnapshot(party);
-}
-export function canJoinQuest(state, playerId, teamId) {
-  if (teamId === 'shared') return true;
-  if (!state.party?.teams.some((team) => team.id === teamId)) return false;
-  const membership = state.partyMembers?.[playerId];
-  return (
-    state.hostId === playerId ||
-    (membership?.teamId === teamId && membership.partyId === state.party.id)
-  );
-}
-function refreshQuestLeaders(state) {
-  const candidates = state.players.filter((p) => {
-    const position = state.questPlayers?.[p.id];
-    return position && canJoinQuest(state, p.id, position.teamId);
-  });
-  for (const { id } of candidates) {
-    const teamId = state.questPlayers[id].teamId;
-    const leaderId = state.questLeaders?.[teamId];
-    if (!candidates.some((p) => p.id === leaderId && state.questPlayers[p.id].teamId === teamId))
-      (state.questLeaders ||= {})[teamId] = id;
-  }
-}
 const appearanceOptions = {
   species: ['human', 'dog', 'cat', 'rabbit', 'fox', 'bear'],
   marking: ['plain', 'blaze', 'patch', 'speckles'],
@@ -128,8 +77,7 @@ export function setAppearance(player, profile = {}) {
   }
 }
 export function newPlayer(id, profile, now = Date.now()) {
-  const x = 0.32 + (parseInt(id.slice(0, 4), 16) / 65535) * 0.38;
-  const y = 0.77 + (parseInt(id.slice(4, 8), 16) / 65535) * 0.13;
+  const { x, y } = PLAZA_ENTRY;
   const player = {
     id,
     joinedAt: now,
@@ -145,12 +93,11 @@ export function newPlayer(id, profile, now = Date.now()) {
   setAppearance(player, profile);
   return player;
 }
-export function identifyHost(state, repairQuests = true) {
+export function identifyHost(state) {
   state.players.sort((a, b) => a.joinedAt - b.joinedAt || a.id.localeCompare(b.id));
   state.hostId = state.event
     ? (state.players.find((p) => p.id === state.event.creatorId)?.id ?? null)
     : (state.players[0]?.id ?? null);
-  if (repairQuests) refreshQuestLeaders(state);
   return state;
 }
 export function makeKey() {
@@ -159,11 +106,9 @@ export function makeKey() {
     .join('');
 }
 export function updateBestRecord(state, player, payload, recordId, now) {
-  const arcade = isArcade(payload.gameId);
+  if (!isArcade(payload.gameId)) throw Error('도전 종목을 다시 골라 주세요.');
   const rawScore = recordPoints(payload, payload.gameId);
-  const points = arcade
-    ? arcadeMastery(payload.gameId, rawScore)
-    : Math.min(100, Math.round(payload.score));
+  const points = arcadeMastery(payload.gameId, rawScore);
   const seconds = Math.round(payload.seconds * 100) / 100;
   const record = {
     score: points,
@@ -176,8 +121,10 @@ export function updateBestRecord(state, player, payload, recordId, now) {
     payload.rulesVersion <= gameRulesVersion(payload.gameId)
       ? { rulesVersion: payload.rulesVersion }
       : {}),
-    ...(arcade
-      ? { rawScore, ...(!Object.hasOwn(payload, 'rawScore') ? { legacyConverted: true } : {}) }
+    rawScore,
+    ...(!Object.hasOwn(payload, 'rawScore') ? { legacyConverted: true } : {}),
+    ...(payload.gameId === 'tower' && payload.floors !== undefined
+      ? { floors: payload.floors }
       : {}),
   };
   let entry = state.scores.find((record) => record.id === player.id);
@@ -194,7 +141,8 @@ export function updateBestRecord(state, player, payload, recordId, now) {
   }
   entry.name = player.name;
   entry.color = player.color;
-  entry.rounds++;
+  entry.rounds = (entry.rounds || 0) + 1;
+  entry.games ||= {};
   const previous = entry.games[payload.gameId];
   if (
     previous &&
@@ -206,22 +154,32 @@ export function updateBestRecord(state, player, payload, recordId, now) {
   }
   const improved = isBetterRecord(record, previous, payload.gameId);
   if (improved) entry.games[payload.gameId] = record;
-  entry.total = Object.entries(entry.games).reduce(
-    (sum, [gameId, game]) => sum + (gameId === 'verse' ? 0 : game.score),
-    0,
-  );
+  // The tallest tower may differ from the highest scoring run.
+  if (payload.gameId === 'tower' && (previous?.floors != null || record.floors != null)) {
+    entry.games.tower = {
+      ...entry.games.tower,
+      floors: Math.max(previous?.floors || 0, record.floors || 0),
+    };
+  }
+  entry.total = activeTotal(entry.games);
   entry.latest = { gameId: payload.gameId, ...record, improved };
   state.scores.sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'ko'));
   return improved;
 }
 function validResult(payload) {
+  if (!isArcade(payload.gameId)) throw Error('도전 종목을 다시 골라 주세요.');
   if (
-    isArcade(payload.gameId) &&
+    payload.floors !== undefined &&
+    (payload.gameId !== 'tower' ||
+      !Number.isInteger(payload.floors) ||
+      payload.floors < 0 ||
+      payload.floors > 750 ||
+      payload.floors * 100 > payload.rawScore)
+  )
+    throw Error('선물탑 층수를 확인해 주세요.');
+  if (
     !(LEGACY_GAME_IDS.includes(payload.gameId) && !Object.hasOwn(payload, 'rawScore')) &&
-    (!Number.isInteger(payload.rawScore) ||
-      payload.rawScore < -100000 ||
-      payload.rawScore > 1000000 ||
-      (payload.gameId !== 'snowball' && payload.rawScore < 0))
+    (!Number.isInteger(payload.rawScore) || payload.rawScore > 1000000 || payload.rawScore < 0)
   )
     throw Error('종목 점수를 확인해 주세요.');
   if (
@@ -239,127 +197,6 @@ export function applyAction(state, playerId, type, payload = {}, now = Date.now(
   if (!player) throw Error('다시 입장해 주세요.');
   if (!payload || typeof payload !== 'object') throw Error('동작을 확인해 주세요.');
   switch (type) {
-    case 'party': {
-      if (state.hostId !== playerId) throw Error('진행자만 썰매 대항전을 진행할 수 있어요.');
-      if (!payload.action || typeof payload.action.type !== 'string')
-        throw Error('행사 동작을 확인해 주세요.');
-      const previousId = state.party?.id;
-      state.party = hydrateParty(reduceParty(hydrateParty(state.party), payload.action, now));
-      if (previousId !== state.party.id) {
-        state.partyMembers = {};
-        state.partyResults = {};
-        for (const key of Object.keys(state.quests || {}))
-          if (key !== 'shared') delete state.quests[key];
-        for (const key of Object.keys(state.questLeaders || {}))
-          if (key !== 'shared') delete state.questLeaders[key];
-        for (const key of Object.keys(state.questPlayers || {}))
-          if (state.questPlayers[key].teamId !== 'shared') delete state.questPlayers[key];
-      }
-      break;
-    }
-    case 'partyJoin': {
-      const party = state.party;
-      if (!party?.teams.some((team) => team.id === payload.teamId))
-        throw Error('현재 행사에 있는 팀을 골라 주세요.');
-      const previous = state.partyMembers?.[playerId];
-      if (
-        party.phase === 'mini-playing' &&
-        previous?.partyId === party.id &&
-        previous.teamId !== payload.teamId
-      )
-        throw Error('미니게임 중에는 팀을 바꿀 수 없어요.');
-      if (party.phase === 'mini-playing' && previous?.partyId !== party.id)
-        throw Error('현재 미니게임이 끝난 뒤 팀에 합류해 주세요.');
-      if (previous?.partyId === party.id && previous.teamId === payload.teamId) break;
-      (state.partyMembers ||= {})[playerId] = {
-        teamId: payload.teamId,
-        partyId: party.id,
-        joinedAt: now,
-      };
-      break;
-    }
-    case 'partyResult': {
-      const party = state.party,
-        member = state.partyMembers?.[playerId];
-      if (
-        !party ||
-        party.id !== payload.partyId ||
-        party.mini?.id !== payload.miniId ||
-        party.mini.gameId !== payload.gameId
-      )
-        throw Error('현재 미니게임의 결과만 제출할 수 있어요.');
-      if (member?.partyId !== party.id || member.teamId !== payload.teamId)
-        throw Error('내가 참가한 팀의 기록만 제출할 수 있어요.');
-      if (
-        !Number.isFinite(payload.rawScore) ||
-        payload.rawScore < (payload.gameId === 'snowball' ? -100000 : 0) ||
-        payload.rawScore > 1000000 ||
-        !Number.isFinite(payload.seconds) ||
-        payload.seconds < 0 ||
-        payload.seconds > 3600
-      )
-        throw Error('팀의 점수와 시간을 확인해 주세요.');
-      const result = {
-        partyId: party.id,
-        miniId: party.mini.id,
-        gameId: party.mini.gameId,
-        teamId: member.teamId,
-        playerId,
-        rawScore: Math.round(payload.rawScore),
-        seconds: Math.round(payload.seconds * 100) / 100,
-      };
-      const existing = state.partyResults?.[payload.miniId]?.[member.teamId];
-      if (existing) {
-        if (
-          existing.playerId === playerId &&
-          existing.rawScore === result.rawScore &&
-          existing.seconds === result.seconds
-        )
-          break;
-        throw Error('이 팀은 이미 기록을 제출했어요. 진행자에게 확인해 주세요.');
-      }
-      if (party.phase !== 'mini-playing' || party.pausedAt)
-        throw Error('열린 미니게임에서만 결과를 제출할 수 있어요.');
-      ((state.partyResults ||= {})[payload.miniId] ||= {})[member.teamId] = result;
-      break;
-    }
-    case 'questMove': {
-      const { teamId, x, y } = payload;
-      if (!canJoinQuest(state, playerId, teamId))
-        throw Error('참가한 팀의 말씀 모험에 입장해 주세요.');
-      if (!Number.isFinite(x) || !Number.isFinite(y) || x < 22 || x > 2378 || y < 26 || y > 1298)
-        throw Error('모험 지도의 위치를 확인해 주세요.');
-      if (!['front', 'back', 'left', 'right'].includes(payload.direction))
-        throw Error('바라보는 방향을 확인해 주세요.');
-      (state.questPlayers ||= {})[playerId] = {
-        teamId,
-        x,
-        y,
-        direction: payload.direction,
-        walking: payload.walking === true,
-        updatedAt: now,
-      };
-      refreshQuestLeaders(state);
-      break;
-    }
-    case 'questLeave':
-      if (state.questPlayers) delete state.questPlayers[playerId];
-      refreshQuestLeaders(state);
-      break;
-    case 'quest': {
-      const { teamId, action } = payload;
-      if (!canJoinQuest(state, playerId, teamId))
-        throw Error('참가한 팀의 말씀 퍼즐만 진행할 수 있어요.');
-      const position = state.questPlayers?.[playerId];
-      if (!position || position.teamId !== teamId) throw Error('모험 지도에 먼저 입장해 주세요.');
-      refreshQuestLeaders(state);
-      const canLead = state.hostId === playerId || state.questLeaders[teamId] === playerId;
-      (state.quests ||= {})[teamId] = applyNativityAction(state.quests?.[teamId], action, {
-        position,
-        canLead,
-      });
-      break;
-    }
     case 'startAttempt': {
       if (!gameIds.includes(payload.gameId) || !/^[a-f0-9]{24}$/.test(payload.attemptId))
         throw Error('도전 종목을 다시 골라 주세요.');
@@ -412,8 +249,8 @@ export function applyAction(state, playerId, type, payload = {}, now = Date.now(
         player.y = CAFE_ENTRY.y;
         player.direction = 'back';
       } else {
-        player.x = player.plazaPosition?.x ?? 0.34;
-        player.y = player.plazaPosition?.y ?? 0.76;
+        player.x = player.plazaPosition?.x ?? PLAZA_ENTRY.x;
+        player.y = player.plazaPosition?.y ?? PLAZA_ENTRY.y;
         player.direction = 'front';
       }
       player.area = area;
@@ -437,7 +274,6 @@ export function applyAction(state, playerId, type, payload = {}, now = Date.now(
         memberIds: Object.fromEntries(state.players.map((p) => [p.id, true])),
       };
       state.round = null;
-      state.questPlayers = {};
       for (const member of state.players) {
         applyAction(state, member.id, 'enterArea', { area: payload.area }, now);
         member.travelId = state.travel.id;
@@ -454,15 +290,17 @@ export function applyAction(state, playerId, type, payload = {}, now = Date.now(
         Math.hypot(player.x - location.at.x, player.y - location.at.y) > 0.075
       )
         throw Error('빨간 리본 쪽지 가까이 다가가 주세요.');
-      const ticketId = playerId + ':' + location.id;
       ((state.ribbons ||= {})[playerId] ||= {})[location.id] = {
-        ticketId,
         ownerId: playerId,
         name: cleanText(player.name, 16),
-        number: ticketId,
         location: location.id,
         earnedAt: now,
       };
+      break;
+    }
+    case 'candle': {
+      if (player.area !== 'church') throw Error('예배당에서 촛불을 밝혀 주세요.');
+      (state.candles ||= {})[playerId] = true;
       break;
     }
     case 'seat': {
@@ -550,15 +388,11 @@ export function applyAction(state, playerId, type, payload = {}, now = Date.now(
           payload.durationSeconds > 600)
       )
         throw Error('경기 시간은 15초부터 600초까지 정해 주세요.');
-      if (timed && payload.gameId === 'verse')
-        throw Error('말씀 여정은 시간제 경쟁 종목이 아니에요.');
       const members = state.players.map((p) => p.id);
-      const roles = {};
       state.round = {
         id: makeKey(),
         gameId: payload.gameId,
         startedAt: now,
-        roles,
         members,
         finished: [],
         ...(timed
@@ -579,18 +413,20 @@ export function applyAction(state, playerId, type, payload = {}, now = Date.now(
     case 'publishResults':
       if (state.hostId !== playerId) throw Error('진행자만 최종 순위를 발표할 수 있어요.');
       if (state.round) throw Error('현재 라운드를 마친 후 발표해 주세요.');
-      if (!state.scores.length) throw Error('첫 도전을 마치면 순위를 발표할 수 있어요.');
+      if (!state.scores.some(hasActiveScore))
+        throw Error('첫 도전을 마치면 순위를 발표할 수 있어요.');
       state.finalResults = {
+        edition: 3,
         time: now,
-        scores: state.scores.map(({ id, name, games, rounds }) => ({
-          id,
-          name,
-          total: Object.entries(games || {}).reduce(
-            (sum, [gameId, game]) => sum + (gameId === 'verse' ? 0 : game.score),
-            0,
-          ),
-          rounds,
-        })),
+        scores: state.scores
+          .filter(hasActiveScore)
+          .map(({ id, name, games, rounds }) => ({
+            id,
+            name,
+            total: activeTotal(games),
+            rounds,
+          }))
+          .sort(byScore),
       };
       break;
     case 'gameMove': {
@@ -609,7 +445,6 @@ export function applyAction(state, playerId, type, payload = {}, now = Date.now(
       player.game = {
         id: round.gameId,
         roundId: round.id,
-        role: round.roles[playerId],
         x: coord(payload.x, 0.5),
         y: coord(payload.y, 0.5),
       };
@@ -621,13 +456,9 @@ export function applyAction(state, playerId, type, payload = {}, now = Date.now(
         'facing',
         'direction',
         'checkpoint',
-        'caught',
         'done',
         'finished',
         'status',
-        'targetId',
-        'tagged',
-        'tag',
       ]) {
         const value = payload[key];
         if (typeof value === 'boolean' || Number.isFinite(value)) player.game[key] = value;
@@ -654,14 +485,6 @@ export function applyAction(state, playerId, type, payload = {}, now = Date.now(
         throw Error('공식 경기의 시작과 제출 시간을 확인해 주세요.');
       validResult(payload);
       updateBestRecord(state, player, payload, round.id, now);
-      if (
-        round.gameId === 'escape' &&
-        round.roles[playerId] === 'soldier' &&
-        round.members.includes(payload.taggedPlayerId) &&
-        round.roles[payload.taggedPlayerId] === 'family'
-      ) {
-        (round.tags ||= []).push({ soldier: playerId, family: payload.taggedPlayerId });
-      }
       round.finished.push(playerId);
       break;
     }
@@ -670,29 +493,36 @@ export function applyAction(state, playerId, type, payload = {}, now = Date.now(
   }
   return state;
 }
+const hasActiveScore = (entry) => gameIds.some((id) => entry.games?.[id]);
+const byScore = (a, b) => b.total - a.total || a.name.localeCompare(b.name, 'ko');
 export function visibleState(state, now = Date.now()) {
+  // Preserve old records in storage. Only current games participate in this
+  // edition's rankings and published snapshots.
+  const round = isArcade(state.round?.gameId) ? state.round : null;
   return {
-    ...state,
+    ...(state.event ? { event: state.event } : {}),
+    hostId: state.hostId,
+    travel: state.travel || null,
+    round,
+    chat: state.chat,
+    ornaments: state.ornaments,
+    candles: state.candles || {},
+    ribbons: state.ribbons || {},
+    finalResults: state.finalResults?.edition === 3 ? state.finalResults : null,
     serverNow: now,
     scores: state.scores
+      .filter(hasActiveScore)
       .map((entry) => ({
         ...entry,
-        total: Object.entries(entry.games || {}).reduce(
-          (sum, [gameId, game]) => sum + (gameId === 'verse' ? 0 : game.score),
-          0,
-        ),
+        games: Object.fromEntries(Object.entries(entry.games).filter(([id]) => isArcade(id))),
+        latest: isArcade(entry.latest?.gameId) ? entry.latest : null,
+        total: activeTotal(entry.games),
       }))
-      .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'ko')),
-    questPlayers: Object.fromEntries(
-      Object.entries(state.questPlayers || {}).filter(
-        ([id, position]) =>
-          state.players.some((p) => p.id === id) && canJoinQuest(state, id, position.teamId),
-      ),
-    ),
+      .sort(byScore),
     players: state.players.map((p) => ({
       ...p,
       emote: p.emoteUntil > now ? p.emote : '',
-      game: state.round && p.game?.roundId === state.round.id ? p.game : null,
+      game: round && p.game?.roundId === round.id ? p.game : null,
     })),
   };
 }

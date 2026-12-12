@@ -1,21 +1,36 @@
+import {
+  GLASS_ROWS as glassRows,
+  interior,
+  chapelLight,
+  windowLight,
+} from './sanctuary-architecture.js';
+import {
+  CHAPEL_WIDTH as W,
+  CHAPEL_HEIGHT as H,
+  STAGE_HEIGHT as STAGE_H,
+  SANCTUARY_ENTRY,
+  SANCTUARY_PEWS,
+  SANCTUARY_SEATS,
+} from './sanctuary-layout.js';
 import { drawAvatar } from './avatar.js';
 import { collectRibbon, createRibbonTrail } from './scene-ribbons.js';
 import { arrivalSpot } from './arrival.js';
-import { SANCTUARY_ENTRY, SANCTUARY_PEWS, SANCTUARY_SEATS } from './sanctuary-layout.js';
 export { SANCTUARY_ENTRY, SANCTUARY_PEWS, SANCTUARY_SEATS } from './sanctuary-layout.js';
 
 const ART = new URL('./art/sanctuary-evening.jpg', import.meta.url);
-const W = 1000;
-const H = (1000 * 866) / 1816;
+// The stage retains its original 1816:866 projection. Navigation and camera
+// span the entire nave, both side galleries and the narthex behind the pews.
+const FLOOR_Y = 0.376;
+const WALK_SPEED = 0.122;
 const ASPECT = W / H;
 const TAU = Math.PI * 2;
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 const dist = (a, b) => Math.hypot((a.x - b.x) * ASPECT, a.y - b.y);
 const seatFor = (id) => (Number.isInteger(id) ? SANCTUARY_SEATS[id] : undefined);
-const seatSize = (seat) => 0.82 + seat.row * 0.085;
-const actorScale = (y) => 0.49 + (y - 0.63) * 0.94;
+const seatSize = (seat) => 1.04 + seat.row * 0.047;
+const actorScale = (y) => 0.77 + (y - FLOOR_Y) * 0.36;
 
-const stations = [
+const stageStations = [
   {
     type: 'pulpit',
     title: '설교 강단',
@@ -57,8 +72,80 @@ const stations = [
     bounds: [0.637, 0.354, 0.739, 0.511],
   },
 ];
-const door = { type: 'exit', title: '마을 광장', x: 0.503, y: 0.989, at: SANCTUARY_ENTRY };
-const pewFootprints = SANCTUARY_PEWS.map((pew) => {
+const stations = stageStations.map(({ bounds: [l, t, r, b], at, x, y, ...rest }) => ({
+  ...rest,
+  x,
+  y: (y * STAGE_H) / H,
+  at: { x: at.x, y: (at.y * STAGE_H) / H + 0.013 },
+  bounds: [l, (t * STAGE_H) / H, r, (b * STAGE_H) / H],
+}));
+function exhibit(title, x, y, bounds, at, text, image) {
+  return { type: 'discovery', title, x, y, bounds, at, text, image };
+}
+stations.push(
+  exhibit(
+    '베들레헴의 구유',
+    0.131,
+    0.301,
+    [0.067, 0.201, 0.179, 0.37],
+    { x: 0.12, y: 0.411 },
+    '첫 성탄의 밤, 아기 예수님이 누우신 곳은 가축의 먹이를 담는 구유였어요. 목자들은 천사가 알려 준 그 표적을 찾아와 기쁜 소식을 전했어요.  누가복음 2장 7–17절',
+    'art/nativity-puzzle.webp',
+  ),
+  {
+    type: 'candle',
+    title: '촛불 밝히기',
+    x: 0.877,
+    y: 0.313,
+    bounds: [0.81, 0.226, 0.951, 0.384],
+    at: { x: 0.87, y: 0.409 },
+  },
+  exhibit(
+    '성탄 사진전',
+    0.244,
+    0.842,
+    [0.164, 0.789, 0.32, 0.888],
+    { x: 0.242, y: 0.912 },
+    '마을에서 가장 먼저 켜지는 불빛은 종탑의 십자가예요. 늦은 밤에도 길을 잃지 않도록, 눈이 오는 밤에는 더 환하게 빛나요.',
+    'art/winter-plaza.jpg',
+  ),
+  exhibit(
+    '성탄 카드',
+    0.757,
+    0.85,
+    [0.68, 0.8, 0.836, 0.888],
+    { x: 0.756, y: 0.912 },
+    '올해 곁을 지켜 준 사람을 한 명 떠올려 보세요. 그 사람에게 전하고 싶은 감사의 말을 담아 성탄 인사를 건네 볼까요?',
+  ),
+  ...glassRows.flatMap((row, i) => [
+    exhibit(
+      ['빛의 회랑', '별빛 창가', '소망의 창'][i],
+      0.041,
+      row - 0.064,
+      [0.002, row - 0.139, 0.076, row],
+      { x: 0.114, y: row + 0.012 },
+      [
+        '유리에 새긴 별을 찾아보세요. 동방박사들도 별을 보고 무척 기뻐했어요.  마태복음 2장 10절',
+        '유리 조각을 지나온 빛이 발밑에서 여러 빛깔로 만나요. 성탄의 기쁨을 함께 나누고 싶은 친구는 누구인가요?',
+        '어둠 속에서 걸어가던 백성이 큰 빛을 보았어요. 오래도록 기다리던 소망을 떠올려 보세요.  이사야 9장 2절',
+      ][i],
+    ),
+    exhibit(
+      ['고요한 눈길', '교회 마당', '눈 내리는 밤'][i],
+      0.959,
+      row - 0.064,
+      [0.924, row - 0.139, 0.998, row],
+      { x: 0.886, y: row + 0.012 },
+      [
+        '눈 내리는 마을에는 작은 발자국이 이어져요. 처음 성탄 소식을 들은 목자들의 발걸음은 어땠을까요?',
+        '밖에는 친구들이 함께 꾸미는 트리가 있어요. 마을에 나가면 나만의 장식을 한 개 걸어 보세요.',
+        '유리창 너머에 불이 켜진 집들이 보여요. 오늘 함께하지 못한 소중한 이들에게도 따뜻한 성탄 인사를 보내 주세요.',
+      ][i],
+    ),
+  ]),
+);
+const door = { type: 'exit', title: '마을 광장', x: 0.5, y: 0.984, at: SANCTUARY_ENTRY };
+const footprints = SANCTUARY_PEWS.map((pew) => {
   const size = seatSize(pew);
   return {
     left: pew.left - 0.003 * size,
@@ -68,18 +155,25 @@ const pewFootprints = SANCTUARY_PEWS.map((pew) => {
   };
 });
 
+footprints.push(
+  { left: 0.162, right: 0.32, top: 0.855, bottom: 0.886 },
+  { left: 0.68, right: 0.838, top: 0.855, bottom: 0.886 },
+  { left: 0.08, right: 0.149, top: 0.923, bottom: 0.976 },
+  { left: 0.851, right: 0.92, top: 0.923, bottom: 0.976 },
+);
 function onFloor(x, y) {
-  if (x < 0.035 || x > 0.965 || y > 0.995) return false;
-  const wall = 0.624 + Math.max(0, Math.abs(x - 0.5) - 0.37) * 0.92;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+  if (x < 0.088 || x > 0.912 || y > 0.984) return false;
+  const wall = FLOOR_Y + Math.max(0, Math.abs(x - 0.5) - 0.37) * 0.64;
   if (y < wall) return false;
-  return !pewFootprints.some((p) => x > p.left && x < p.right && y > p.top && y < p.bottom);
+  return !footprints.some((p) => x > p.left && x < p.right && y > p.top && y < p.bottom);
 }
 
 function clearLine(a, b) {
   if (!onFloor(b.x, b.y)) return false;
   const dx = b.x - a.x,
     dy = b.y - a.y;
-  for (const p of pewFootprints) {
+  for (const p of footprints) {
     if (
       Math.max(a.x, b.x) <= p.left ||
       Math.min(a.x, b.x) >= p.right ||
@@ -102,14 +196,14 @@ function clearLine(a, b) {
 // Walk between seat rows and along the central aisle. The graph is shared
 // across clicks and never rebuilt on animation frames.
 const columns = 71,
-  rows = 28,
+  rows = 55,
   nodes = [];
 function ensureNavigation() {
   if (nodes.length) return;
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < columns; col++) {
-      const x = 0.038 + (0.924 * col) / (columns - 1),
-        y = 0.63 + (0.362 * row) / (rows - 1);
+      const x = 0.089 + (0.822 * col) / (columns - 1),
+        y = 0.378 + (0.603 * row) / (rows - 1);
       nodes.push({ id: row * columns + col, x, y, open: onFloor(x, y), edges: [] });
     }
   }
@@ -173,6 +267,15 @@ function pathTo(start, requested) {
   }
   return waypoints;
 }
+
+// Keep the same walkability model available for validating room content.
+export {
+  pathTo as sanctuaryPath,
+  onFloor as isSanctuaryFloor,
+  clearLine as isClearSanctuaryPath,
+  stations as SANCTUARY_EXHIBITS,
+  WALK_SPEED as SANCTUARY_SPEED,
+};
 
 function shape(c, pts, paint, stroke, lineWidth = 1) {
   c.beginPath();
@@ -502,8 +605,10 @@ function nativityDisplay(c, x, feet) {
       [15, -13.5],
       [5.3, -13.5],
     ],
-    '#777655',
+    grad(c, 6, -22, 13, -13, ['#555a40', '#888457', '#75653e']),
   );
+  stroke(c, 11, -21.8, 14.2, -22.6, '#645737', 1.7);
+  oval(c, 14.2, -22.6, 0.86, 0.94, '#daaf7c');
   oval(c, 9, -27, 2.9, 3.1, '#ceaa79');
   shape(
     c,
@@ -525,8 +630,11 @@ function nativityDisplay(c, x, feet) {
       [-2.8, -15.5],
       [-13, -14],
     ],
-    '#708b92',
+    grad(c, -13, -22, -4, -13, ['#40596d', '#567f91', '#456487']),
   );
+  stroke(c, -11.9, -21.6, -12.7, -14.8, '#acbdac', 1.06);
+  stroke(c, -9.8, -20.5, -5.8, -19.8, '#7597ae', 1.9);
+  oval(c, -5.8, -19.8, 0.87, 0.86, '#efd1aa');
   oval(c, -8.6, -24.7, 2.6, 2.8, '#deb58b');
   c.beginPath();
   c.moveTo(-12.4, -20.7);
@@ -535,6 +643,24 @@ function nativityDisplay(c, x, feet) {
   c.strokeStyle = '#b1c7ba';
   c.lineWidth = 1.8;
   c.stroke();
+  // Both figures look toward the child in the manger.
+  stroke(c, -8, -24, -7.1, -24.3, '#684536', 0.34);
+  stroke(c, 7, -26.9, 7.9, -26.6, '#65402a', 0.34);
+  shape(
+    c,
+    [
+      [6.4, -26.2],
+      [8, -25],
+      [10.8, -26.6],
+      [9.5, -23.8],
+      [7.2, -23.2],
+    ],
+    '#71553e',
+  );
+  for (let i = 0; i < 16; i++) {
+    const x = -5.5 + i * 0.75;
+    stroke(c, x, -16.4, x + x * 0.51, -17.6 - (i % 3) * 0.51, i % 2 ? '#e1b86c' : '#f9da91', 0.32);
+  }
   stroke(c, -5, -16.4, 4.5, -11.7, '#6f4c31', 1.1);
   stroke(c, 5.1, -16.7, -3.3, -12, '#6f4c31', 1.1);
   shape(
@@ -553,6 +679,17 @@ function nativityDisplay(c, x, feet) {
   );
   oval(c, 0.5, -18.1, 3.9, 1.7, '#ede0bb');
   oval(c, -2.6, -19.1, 1.4, 1.4, '#e7bf91');
+  stroke(c, 0.2, -19.6, 1.8, -16.6, '#cfaf77', 0.38);
+  stroke(c, 1.8, -19.6, 3, -17.1, '#d4b477', 0.35);
+  stroke(c, -2.83, -19, -2.2, -19, '#8c5133', 0.23);
+  for (const [x, y] of [
+    [-12, -31],
+    [-4, -27],
+    [4, -32],
+    [0, -36],
+    [14, -23],
+  ])
+    bethlehemStar(c, x, y, 0.62);
   lamplight(c, 0.4, -46.4, 6, 0.53);
   bethlehemStar(c, 0.4, -46.4, 3.5);
   c.restore();
@@ -599,8 +736,8 @@ function glassLantern(c, x, y, size) {
   c.stroke();
   c.restore();
 }
-const propTop = H * 0.31,
-  propBottom = H * 0.62;
+const propTop = STAGE_H * 0.31,
+  propBottom = STAGE_H * 0.62;
 let stageProps;
 function drawStageProps(ctx) {
   if (!stageProps) {
@@ -613,15 +750,19 @@ function drawStageProps(ctx) {
     c.translate(0, -propTop);
     c.lineJoin = 'round';
     c.lineCap = 'round';
-    nativityDisplay(c, 145, H * 0.514);
-    ChristmasTree(c, 855, H * 0.516);
+    c.save();
+    c.translate(W * 0.13, STAGE_H * 0.615);
+    c.scale(3.18, 3.18);
+    nativityDisplay(c, 0, 0);
+    c.restore();
+    ChristmasTree(c, W * 0.776, STAGE_H * 0.516);
     for (const [x, y, size] of [
-      [129, 0.611, 1.04],
-      [138, 0.613, 0.7],
-      [864, 0.612, 1.04],
-      [855, 0.614, 0.7],
+      [99, 0.611, 1.5],
+      [111, 0.613, 1.05],
+      [1118, 0.612, 1.45],
+      [1136, 0.614, 1.15],
     ])
-      glassLantern(c, x, y * H, size);
+      glassLantern(c, x, y * STAGE_H, size);
     stageProps = tex;
   }
   ctx.drawImage(stageProps, 0, propTop, W, propBottom - propTop);
@@ -838,7 +979,7 @@ function hitStation(p) {
     ({ bounds: [l, t, r, b] }) => p.x >= l && p.x <= r && p.y >= t && p.y <= b,
   );
   if (st) return st;
-  if (p.y > 0.96 && Math.abs(p.x - door.x) < 0.055) return door;
+  if (p.y > 0.966 && Math.abs(p.x - door.x) < 0.055) return door;
   return null;
 }
 
@@ -876,7 +1017,17 @@ export function createSanctuary(
 ) {
   const ctx = canvas.getContext('2d', { alpha: false }),
     image = new Image();
-  image.decoding = 'async';
+  const art = { ChristmasTree, evergreenBow, glassLantern, bethlehemStar };
+  let backdrop;
+  const images = { plaza: new Image(), nativity: new Image() };
+  for (const img of [image, ...Object.values(images)]) {
+    img.decoding = 'async';
+    img.onload = () => {
+      backdrop = null;
+    };
+  }
+  images.nativity.src = new URL('./art/nativity-puzzle.webp', import.meta.url).href;
+  images.plaza.src = new URL('./art/winter-plaza.jpg', import.meta.url).href;
   image.src = ART.href;
   const local = {
     ...profile,
@@ -901,7 +1052,15 @@ export function createSanctuary(
     top = 0,
     center = 0.5,
     focusY = SANCTUARY_ENTRY.y,
-    look = null;
+    look = null,
+    panY = null,
+    zoomFactor = 1,
+    photo = false,
+    candleCount = 0,
+    myCandle = false,
+    intro = soft ? 2 : 0,
+    offsetX = 0,
+    offsetY = 0;
   let route = [],
     goal = null,
     afterStand = null,
@@ -926,22 +1085,42 @@ export function createSanctuary(
   canvas.style.touchAction = 'none';
   canvas.setAttribute(
     'aria-label',
-    '별빛교회 예배당. 중앙 통로 양쪽에 3인용 장의자가 다섯 줄씩 있어요. 앉을 위치나 체험할 강단과 악기를 누르세요. 좁은 화면에서는 옆으로 밀어 둘러볼 수 있어요.',
+    '별빛교회 예배당. 중앙 통로 양쪽에 3인용 장의자가 다섯 줄씩 있어요. 앉을 위치나 체험할 강단과 악기를 누르세요. 화면을 밀어 구유 전시와 창가, 촛불을 둘러보세요.',
   );
   function listen(target, type, fn, opts) {
     target.addEventListener(type, fn, opts);
     listeners.push(() => target.removeEventListener(type, fn, opts));
   }
   function camera() {
+    const portrait = width < height * 0.98;
+    const minimum = Math.max(width / W, height / H);
+    // Phone visitors see the ends of both pews along the central aisle.
+    // On a narrow landscape screen prefer the whole stage to oversized sprites.
+    const basis = portrait
+      ? Math.max(Math.min(1, width / 475), height / 970)
+      : Math.max(width / 1280, height / 708);
+    const normal = Math.max(minimum, basis * zoomFactor);
+    // A short establishing view introduces the cross, then settles on the lobby.
+    // Any input takes priority. Reduced-motion visitors start at their feet.
+    const k = clamp((intro - 0.38) / 1.27, 0, 1);
+    const ease = k * k * (3 - 2 * k);
+    zoom = minimum + (normal - minimum) * ease;
     const dw = W * zoom,
       dh = H * zoom;
     left = clamp(width / 2 - center * dw, width - dw, 0);
-    top = clamp(height * 0.75 - focusY * dh, height - dh, 0);
+    top = clamp((height * 0.59 - focusY * dh) * ease, height - dh, 0);
   }
   function cameraFocus() {
     const seat = seatFor(local.seat);
-    const inset = 0.21 * width / (W * zoom);
-    return look ?? (seat ? seat.x + clamp((0.5 - seat.x) / 2, -inset, inset) : local.x);
+    const inset = (0.2 * width) / (W * zoom);
+    return look ?? (seat ? seat.x + clamp((0.5 - seat.x) / 2, -inset, inset) : local.x + offsetX);
+  }
+  function cameraHeight() {
+    return panY ?? local.y + (local.seat == null ? offsetY : (-0.11 * height) / (zoom * H));
+  }
+  function restoreFollow() {
+    look = panY = null;
+    intro = 2;
   }
   function resize() {
     const b = canvas.getBoundingClientRect();
@@ -951,7 +1130,6 @@ export function createSanctuary(
     pixel = clamp(window.devicePixelRatio || 1, 1, 2);
     canvas.width = Math.round(width * pixel);
     canvas.height = Math.round(height * pixel);
-    zoom = Math.max(width / W, height / H);
     camera();
   }
   const ro = new ResizeObserver(resize);
@@ -996,7 +1174,8 @@ export function createSanctuary(
     if (!action) return;
     selected = null;
     if (action.type === 'ribbon') {
-      if (ribbons.active(action) && ribbons.near(local) === action) collectRibbon(onInteract, action, local);
+      if (ribbons.active(action) && ribbons.near(local) === action)
+        collectRibbon(onInteract, action, local);
     } else if (action.type === 'seat') {
       const who = occupied(action.id);
       if (who && who !== local) {
@@ -1009,10 +1188,12 @@ export function createSanctuary(
       }
       onInteract('seat', action.id);
     } else if (action.type === 'instrument') onInteract('instrument', action.title);
+    else if (action.type === 'discovery')
+      onInteract('discovery', { title: action.title, text: action.text, image: action.image });
     else onInteract(action.type);
   }
   function plan(p, action = null) {
-    look = null;
+    restoreFollow();
     if (local.seat != null) {
       if (action?.type === 'seat' && action.id === local.seat) {
         afterStand = null;
@@ -1033,10 +1214,35 @@ export function createSanctuary(
     goal = action;
     selected = action?.type === 'seat' ? action.id : null;
     route = pathTo(local, p);
+    if (!route.length) {
+      goal = null;
+      selected = null;
+    }
     keys.clear();
   }
+  let mapBox = null;
+  const prompts = [];
+  function screenMarker(p) {
+    const sx = left + p.x * zoom * W,
+      sy = top + p.y * zoom * H;
+    const m = mapBox;
+    if (m && sx >= m.x && sx <= m.x + m.w && sy >= m.y && sy <= m.y + m.h) {
+      return {
+        type: 'walk',
+        at: { x: (sx - m.x) / m.w, y: m.top + ((sy - m.y) * (1 - m.top)) / m.h },
+      };
+    }
+    return prompts.find(
+      (mark) => Math.abs(sx - mark.x) < mark.width / 2 && Math.abs(sy - mark.y) < 19,
+    )?.station;
+  }
   function choose(p) {
-    const station = ribbons.hit(p, W * zoom, H * zoom) || hitStation(p);
+    const mark = screenMarker(p);
+    const station =
+      mark?.type === 'walk'
+        ? mark
+        : (!photo && ribbons.hit(p, W * zoom, H * zoom)) || mark || hitStation(p);
+    if (station?.type === 'walk') return plan(station.at);
     if (station) {
       plan(station.at, station);
       return;
@@ -1046,7 +1252,7 @@ export function createSanctuary(
       plan({ x: seat.standX, y: seat.standY }, { type: 'seat', id: seat.id });
       return;
     }
-    if (p.y > 0.618 && p.y <= 1) plan(p);
+    if (p.y > FLOOR_Y - 0.005 && p.y <= 1) plan(p);
   }
   function down(e) {
     if ((e.button !== undefined && e.button !== 0) || pointer) return;
@@ -1055,7 +1261,8 @@ export function createSanctuary(
       id: e.pointerId,
       x: e.clientX,
       y: e.clientY,
-      anchor: center,
+      anchor: (0.5 * width - left) / (zoom * W),
+      anchorY: (0.59 * height - top) / (zoom * H),
       panning: false,
       moved: false,
     };
@@ -1065,20 +1272,19 @@ export function createSanctuary(
     if (!pointer) {
       if (e.pointerType === 'touch') return;
       const p = position(e);
-      hover = ribbons.hit(p, W * zoom, H * zoom) || hitStation(p) || matchSeat(p);
-      canvas.style.cursor = hover ? 'pointer' : p.y > 0.625 ? 'crosshair' : 'default';
+      hover =
+        screenMarker(p) ||
+        (!photo && ribbons.hit(p, W * zoom, H * zoom)) ||
+        hitStation(p) ||
+        matchSeat(p);
+      canvas.style.cursor = hover ? 'pointer' : p.y > FLOOR_Y ? 'crosshair' : 'default';
       return;
     }
     if (e.pointerId !== pointer.id) return;
     const dx = e.clientX - pointer.x,
       dy = e.clientY - pointer.y;
     if (Math.hypot(dx, dy) > 8) pointer.moved = true;
-    if (
-      !pointer.panning &&
-      pointer.moved &&
-      Math.abs(dx) > Math.abs(dy) * 1.25 &&
-      W * zoom > width + 5
-    )
+    if (!pointer.panning && pointer.moved && (W * zoom > width + 5 || H * zoom > height + 5))
       pointer.panning = true;
     if (pointer.panning) {
       look = clamp(
@@ -1086,7 +1292,14 @@ export function createSanctuary(
         width / (W * zoom * 2),
         1 - width / (W * zoom * 2),
       );
+      panY = clamp(
+        pointer.anchorY - dy / (H * zoom),
+        (0.59 * height) / (H * zoom),
+        1 - (0.41 * height) / (H * zoom),
+      );
+      intro = 2;
       center = look;
+      focusY = panY;
       camera();
     }
   }
@@ -1113,7 +1326,7 @@ export function createSanctuary(
         d: dist(local, { x: s.standX, y: s.standY }),
       });
     near.sort((a, b) => a.d - b.d);
-    if (near[0].d < 0.14) perform(near[0].action);
+    if (near[0].d < 0.071) perform(near[0].action);
   }
   const moves = new Set(['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 's', 'd', 'w']);
   function keyDown(e) {
@@ -1131,7 +1344,7 @@ export function createSanctuary(
     e.preventDefault();
     if (document.activeElement !== canvas) canvas.focus({ preventScroll: true });
     keys.add(key);
-    look = null;
+    restoreFollow();
     route = [];
     goal = null;
     selected = null;
@@ -1170,7 +1383,7 @@ export function createSanctuary(
         Number(keys.has('arrowdown') || keys.has('s')) -
         Number(keys.has('arrowup') || keys.has('w'));
       const target = route[0],
-        speed = 0.384,
+        speed = WALK_SPEED,
         step = speed * dt;
       if (target && !dx && !dy) {
         dx = (target.x - local.x) * ASPECT;
@@ -1199,7 +1412,7 @@ export function createSanctuary(
       local.walking = travelled > 0.00001;
       if (local.walking) {
         settled = false;
-        local.gait += travelled * 35;
+        local.gait += travelled * 94;
         flushMove();
       } else if (!settled) {
         settled = true;
@@ -1228,7 +1441,7 @@ export function createSanctuary(
         delta = Math.hypot(dx, dy);
       p.walking = delta > 0.002;
       if (p.walking) {
-        p.gait += delta * Math.min(1, dt * 12) * 35;
+        p.gait += delta * Math.min(1, dt * 12) * 94;
         p.direction = p.face || orientation(dx, dy, p.direction);
       } else p.gait = 0;
       const ease = Math.min(1, dt * 12);
@@ -1236,8 +1449,20 @@ export function createSanctuary(
       p.y += (p.ty - p.y) * ease;
     }
     const ease = soft ? 1 : 1 - Math.exp(-dt * 8);
+    intro = Math.min(2, intro + dt);
+    const lead = local.walking && !soft && !photo && !pointer ? 0.09 : 0;
+    offsetX +=
+      (((local.direction === 'left' ? -1 : local.direction === 'right' ? 1 : 0) * lead * width) /
+        (zoom * W) -
+        offsetX) *
+      ease;
+    offsetY +=
+      (((local.direction === 'back' ? -1 : local.direction === 'front' ? 1 : 0) * lead * height) /
+        (zoom * H) -
+        offsetY) *
+      ease;
     center += (cameraFocus() - center) * ease;
-    focusY += (local.y - focusY) * ease;
+    focusY += (cameraHeight() - focusY) * ease;
     camera();
     notes = notes.filter((n) => n.end > time);
   }
@@ -1259,6 +1484,7 @@ export function createSanctuary(
       emotion: msg,
       shadow: !seated,
     });
+    if (!seated) windowLight(ctx, x, y);
   }
   function drawSelection(seat, activeSeat) {
     const size = seatSize(seat),
@@ -1273,29 +1499,158 @@ export function createSanctuary(
     ctx.stroke();
     ctx.restore();
   }
+  // Small floor plan. Tapping an aisle chooses a walk destination and never
+  // triggers a seat or a station on the way there.
+  function drawPlan() {
+    if (height < 225 || width < 300 || intro < 1.55) return;
+    const w = clamp(width * 0.132, 80, 136),
+      h = Math.round(w * 0.58),
+      x = width - w - 13,
+      y = height - h - 13,
+      start = 0.29;
+    mapBox = { x, y, w, h, top: start };
+    const u = (p) => x + p * w,
+      v = (p) => y + ((p - start) / (1 - start)) * h;
+    ctx.save();
+    rounded(ctx, x, y, w, h, 9);
+    ctx.fillStyle = '#261916df';
+    ctx.fill();
+    ctx.strokeStyle = '#ffdd9399';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.clip();
+    ctx.fillStyle = '#c2525369';
+    ctx.fillRect(u(0.438), v(0.33), 0.124 * w, h);
+    ctx.fillStyle = '#d69662';
+    for (const bench of SANCTUARY_PEWS)
+      ctx.fillRect(u(bench.left), v(bench.y) - 2, (bench.right - bench.left) * w, 2.4);
+    stroke(ctx, u(0.12), v(0.39), u(0.88), v(0.39), '#ffd78694', 2.4);
+    bethlehemStar(ctx, u(0.5), v(0.356), 4);
+    const mapLeft = u(-left / (W * zoom));
+    const mapTop = v(-top / (H * zoom));
+    const mapWidth = (w * width) / (W * zoom);
+    const mapHeight = (h * height) / ((1 - start) * H * zoom);
+    ctx.fillStyle = '#ffdc841c';
+    ctx.fillRect(mapLeft, mapTop, mapWidth, mapHeight);
+    ctx.strokeStyle = '#ffd48b96';
+    ctx.strokeRect(mapLeft, mapTop, mapWidth, mapHeight);
+    for (const p of remotes.values()) oval(ctx, u(p.x), v(p.y), 1.45, 1.45, '#b7decc');
+    const goal = route.at(-1);
+    if (goal) oval(ctx, u(goal.x), v(goal.y), 2.5, 2.5, '#ffd379');
+    oval(ctx, u(local.x), v(local.y), 4.3, 4.3, '#7d3324');
+    oval(ctx, u(local.x), v(local.y), 3.2, 3.2, '#fff4cb');
+    ctx.restore();
+  }
+  function caption(station, text, x, y) {
+    ctx.save();
+    ctx.font = '650 13px Pretendard,"Noto Sans KR",sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const size = ctx.measureText(text).width + 24;
+    if (
+      x < size / 2 + 5 ||
+      x > width - size / 2 - 5 ||
+      y < 70 ||
+      y > height - 11 ||
+      (mapBox && x + size / 2 > mapBox.x - 3 && y + 17 > mapBox.y)
+    ) {
+      ctx.restore();
+      return;
+    }
+    // Leave space for the three global camera buttons at upper right.
+    if (y < 235) x = Math.min(x, width - 56 - size / 2);
+    prompts.push({ station, width: size, x, y });
+    rounded(ctx, x - size / 2, y - 13, size, 26, 10);
+    ctx.fillStyle = '#41231de6';
+    ctx.fill();
+    ctx.strokeStyle = '#efbd72dd';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = '#ffe9ae';
+    ctx.fillText(text, x, y + 0.5);
+    ctx.restore();
+  }
+  function drawGuides() {
+    prompts.length = 0;
+    mapBox = null;
+    if (photo || intro < 1.55) return;
+    drawPlan();
+    const sx = (x) => left + x * W * zoom,
+      sy = (y) => top + y * H * zoom;
+    const last = route.at(-1);
+    if (last && selected == null && !soft) {
+      ctx.save();
+      ctx.strokeStyle = '#ffefb7cd';
+      ctx.lineWidth = 1.75;
+      ctx.beginPath();
+      ctx.ellipse(sx(last.x), sy(last.y), 12 + Math.sin(time * 6) * 2, 5, 0, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+    const candleLabel = candleCount
+      ? (myCandle ? '내 촛불 · ' : '촛불 밝히기 · ') + candleCount
+      : '촛불 밝히기';
+    const hands = [
+      ['베들레헴의 구유', '구유 전시', 0.13, 0.195],
+      ['촛불 밝히기', candleLabel, 0.877, 0.23],
+      ['성탄 사진전', '성탄 사진전', 0.243, 0.793],
+      ['성탄 카드', '성탄 카드', 0.757, 0.802],
+    ];
+    const nearNote = ribbons.near(local);
+    for (const [name, label, x, y] of hands) {
+      const action = stations.find((st) => st.title === name);
+      if (Math.hypot(sx(local.x) - sx(x), sy(local.y) - sy(y)) < 83) continue;
+      if (nearNote && Math.abs(x - nearNote.x) < 0.1) continue;
+      const tx = sx(x),
+        ty = sy(y);
+      if (tx > 60 && tx < width - 60) {
+        caption(action, label, tx, ty);
+      } else if (
+        width > 285 &&
+        !local.walking &&
+        !pointer?.panning &&
+        !nearNote &&
+        local.seat == null &&
+        Math.abs(local.x - 0.5) < 0.139 &&
+        (y < 0.4 ? local.y < 0.5 : local.y > 0.79)
+      ) {
+        // At the ends of the aisle, phone users can walk to a side chapel
+        // even when it is completely beyond the portrait camera's edges.
+        const dir = tx < 60 ? -1 : 1;
+        const text = name === '촛불 밝히기' ? '촛불' : label;
+        const margin = name === '성탄 사진전' ? 64 : 55;
+        const arrowY = y < 0.4 ? sy(0.345) : sy(0.861);
+        caption(
+          action,
+          dir < 0 ? '‹ ' + text : text + ' ›',
+          dir < 0 ? margin : width - margin,
+          arrowY,
+        );
+      }
+    }
+    if (sy(0.984) < height + 1)
+      caption(door, '↓ 마을 광장', sx(0.5), Math.min(height - 21, sy(0.985)));
+  }
   function paint() {
     if (!width || !height) return;
     ctx.setTransform(pixel, 0, 0, pixel, 0, 0);
     ctx.fillStyle = '#35251f';
     ctx.fillRect(0, 0, width, height);
     ctx.setTransform(pixel * zoom, 0, 0, pixel * zoom, pixel * left, pixel * top);
-    if (image.complete !== false && (image.naturalWidth || image.width))
-      ctx.drawImage(image, 0, 0, W, H);
-    else {
-      ctx.fillStyle = '#754c32';
-      ctx.fillRect(0, 0, W, H);
-    }
+    if (!backdrop) backdrop = interior(image, images, art);
+    ctx.drawImage(backdrop, 0, 0, W, H);
     drawStageProps(ctx);
+    chapelLight(ctx, local, candleCount, time, soft, art);
     // Tiny lights follow the garland actually mounted along the stage apron.
     for (let i = 0; i < 10; i++) {
       const x = [0.176, 0.203, 0.281, 0.347, 0.399, 0.607, 0.656, 0.713, 0.77, 0.824][i];
       const y = [0.557, 0.571, 0.551, 0.563, 0.55, 0.552, 0.563, 0.551, 0.571, 0.555][i];
       const glow = soft ? 0.38 : (Math.sin(time * 1.8 + i * 3.2) + 1) * 0.28 + 0.1;
-      oval(ctx, x * W, y * H, 1.45, 1.45, 'rgba(255,231,159,' + glow + ')');
+      oval(ctx, x * W, y * STAGE_H, 1.45, 1.45, 'rgba(255,231,159,' + glow + ')');
     }
     const occupants = new Map();
     for (const p of [...remotes.values(), local]) if (p.seat != null) occupants.set(p.seat, p);
-    const hoveredSeat = Number.isInteger(hover?.id) ? hover : null;
+    const hoveredSeat = !photo && Number.isInteger(hover?.id) ? hover : null;
     const items = SANCTUARY_PEWS.map((pew) => ({ y: pew.y, pew }));
     for (const p of [...remotes.values(), local])
       if (p.seat == null) items.push({ y: p.y, player: p });
@@ -1310,13 +1665,14 @@ export function createSanctuary(
         }
         drawPew(ctx, pew, true);
         for (const id of pew.seatIds) {
-          if (id === selected || id === hoveredSeat?.id)
+          if (!photo && (id === selected || id === hoveredSeat?.id))
             drawSelection(SANCTUARY_SEATS[id], id === selected);
         }
       } else drawPerson(item.player);
     }
+    if (photo) return;
     const localPt = seatFor(local.seat) || local;
-    const labelScale = clamp(zoom, 0.72, 1.5);
+    const labelScale = zoom / 1.08;
     const you = localEmote && emoteEnd > Date.now() ? localEmote : local.name || '나';
     bubble(
       ctx,
@@ -1358,7 +1714,11 @@ export function createSanctuary(
         '#594433f0',
         labelScale,
       );
-    } else if (hover?.title && hover.type !== 'ribbon') {
+    } else if (
+      hover?.title &&
+      hover.type !== 'ribbon' &&
+      !prompts.some((p) => p.station === hover)
+    ) {
       bubble(ctx, hover.title, hover.x * W, hover.y * H - 20, '#4f3d2ff0', labelScale);
     }
     if (notice && notice.end > time)
@@ -1393,6 +1753,7 @@ export function createSanctuary(
       ctx.restore();
     }
     ctx.setTransform(pixel, 0, 0, pixel, 0, 0);
+    drawGuides();
     ribbons.draw(ctx, local, width, W * zoom, H * zoom, left, top, time, soft, keyboard);
   }
   function frame(now) {
@@ -1404,6 +1765,8 @@ export function createSanctuary(
       pointer?.panning ||
       notes.length ||
       emoteEnd > wallTime ||
+      intro < 2 ||
+      Math.abs(cameraHeight() - focusY) > 0.001 ||
       Math.abs(cameraFocus() - center) > 0.001;
     if (!animating) {
       for (const p of remotes.values()) {
@@ -1467,6 +1830,24 @@ export function createSanctuary(
       notes.push({ x: st.x, y: st.y - 0.06, end: time + 1.35 });
   }
   return {
+    setZoom(factor) {
+      zoomFactor = clamp(Number(factor) || 1, 0.56, 1.8);
+      if (time > 0.05) restoreFollow();
+      camera();
+    },
+    setPhoto(value) {
+      photo = Boolean(value);
+      if (photo) {
+        prompts.length = 0;
+        mapBox = null;
+        hover = null;
+        intro = 2;
+      }
+    },
+    setCandles(count, mine) {
+      candleCount = Math.max(0, Math.floor(Number(count) || 0));
+      myCandle = !!mine;
+    },
     setPlayers(players = []) {
       if (arriving) {
         arriving = false;
@@ -1526,7 +1907,9 @@ export function createSanctuary(
       keys.clear();
       pointer = null;
       lastMove = null;
-      look = null;
+      look = panY = null;
+      offsetX = offsetY = 0;
+      if (local.seat != null || local.y < 0.94) intro = 2;
       focusY = local.y;
       center = cameraFocus();
       camera();
@@ -1537,6 +1920,8 @@ export function createSanctuary(
     },
     destroy() {
       active = false;
+      for (const img of [image, ...Object.values(images)]) img.onload = null;
+      backdrop = null;
       cancelAnimationFrame(raf);
       ro.disconnect();
       io?.disconnect();

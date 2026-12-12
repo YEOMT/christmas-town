@@ -1,3 +1,4 @@
+import { RIBBON_LOCATIONS } from '../dist/ribbon-locations.js';
 // Local emulator only. This namespace contains no actual event records.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -50,9 +51,7 @@ const player = {
   direction: 'front',
 };
 await check('own player', true, base + '/players/guest', { uid: 'guest', body: player });
-const ticket = {
-  ticketId: 'guest:snow-lamp',
-  number: 'guest:snow-lamp',
+const note = {
   ownerId: 'guest',
   location: 'snow-lamp',
   name: '친구',
@@ -60,55 +59,53 @@ const ticket = {
 };
 await check('far away ribbon denied', false, base + '/ribbons/guest/snow-lamp', {
   uid: 'guest',
-  body: ticket,
+  body: note,
 });
 await check('near ribbon movement', true, base + '/players/guest', {
   uid: 'guest',
-  body: { ...player, x: 0.105, y: 0.831 },
+  body: { ...player, x: 0.19, y: 0.767 },
 });
 await check('wrong owner denied', false, base + '/ribbons/host/snow-lamp', {
   uid: 'guest',
-  body: { ...ticket, ownerId: 'host', ticketId: 'host:snow-lamp', number: 'host:snow-lamp' },
+  body: { ...note, ownerId: 'host' },
 });
 await check('invented location denied', false, base + '/ribbons/guest/made-up', {
   uid: 'guest',
-  body: { ...ticket, location: 'made-up' },
+  body: { ...note, location: 'made-up' },
 });
-await check('forged ticket number denied', false, base + '/ribbons/guest/snow-lamp', {
+await check('forged note number denied', false, base + '/ribbons/guest/snow-lamp', {
   uid: 'guest',
-  body: { ...ticket, number: '0001' },
+  body: { ...note, number: '0001' },
 });
 await check('forged display name denied', false, base + '/ribbons/guest/snow-lamp', {
   uid: 'guest',
-  body: { ...ticket, name: '다른 이름' },
+  body: { ...note, name: '다른 이름' },
 });
-await check('near own unique ticket', true, base + '/ribbons/guest/snow-lamp', {
+await check('near own unique note', true, base + '/ribbons/guest/snow-lamp', {
   uid: 'guest',
-  body: ticket,
+  body: note,
 });
-await check('ticket cannot be changed', false, base + '/ribbons/guest/snow-lamp', {
+await check('note cannot be changed', false, base + '/ribbons/guest/snow-lamp', {
   uid: 'guest',
-  body: { ...ticket, earnedAt: Date.now() + 100 },
+  body: { ...note, earnedAt: Date.now() + 100 },
 });
-await check('ticket cannot be deleted', false, base + '/ribbons/guest/snow-lamp', {
+await check('note cannot be deleted', false, base + '/ribbons/guest/snow-lamp', {
   uid: 'guest',
   body: null,
 });
-await check('member reads raffle tickets', true, base + '/ribbons', { uid: 'host' });
-await check('outsider cannot read raffle tickets', false, base + '/ribbons', { uid: 'outsider' });
-const cafeTicket = {
-  ...ticket,
-  ticketId: 'guest:cafe-book',
-  number: 'guest:cafe-book',
+await check('member reads verse notes', true, base + '/ribbons', { uid: 'host' });
+await check('outsider cannot read verse notes', false, base + '/ribbons', { uid: 'outsider' });
+const cafeNote = {
+  ...note,
   location: 'cafe-book',
 };
 await check('matching coordinates in wrong area', true, base + '/players/guest', {
   uid: 'guest',
   body: { ...player, x: 0.786, y: 0.696 },
 });
-await check('wrong area cannot collect cafe ticket', false, base + '/ribbons/guest/cafe-book', {
+await check('wrong area cannot collect cafe note', false, base + '/ribbons/guest/cafe-book', {
   uid: 'guest',
-  body: cafeTicket,
+  body: cafeNote,
 });
 await check('cafe player area supported', true, base + '/players/guest', {
   uid: 'guest',
@@ -116,8 +113,38 @@ await check('cafe player area supported', true, base + '/players/guest', {
 });
 await check('cafe ribbon accepted', true, base + '/ribbons/guest/cafe-book', {
   uid: 'guest',
-  body: cafeTicket,
+  body: cafeNote,
 });
+await check('cannot light candles outside church', false, base + '/candles/guest', {
+  uid: 'guest',
+  body: true,
+});
+await check('reserve church slot', true, base + '/churchSlots/0', { uid: 'guest', body: 'guest' });
+for (const { id, area, at } of RIBBON_LOCATIONS) {
+  if (id === 'snow-lamp' || id === 'cafe-book') continue;
+  await check('visit ' + id, true, base + '/players/guest', {
+    uid: 'guest',
+    body: { ...player, ...at, area, ...(area === 'church' ? { churchSlot: 0 } : {}) },
+  });
+  await check('collect ' + id, true, base + '/ribbons/guest/' + id, {
+    uid: 'guest',
+    body: { ...note, location: id },
+  });
+}
+await check('cannot light other candles', false, base + '/candles/host', {
+  uid: 'guest',
+  body: true,
+});
+await check('light one candle', true, base + '/candles/guest', { uid: 'guest', body: true });
+await check('other members see candles', true, base + '/candles', { uid: 'host' });
+await check('outsiders cannot see candles', false, base + '/candles', { uid: 'outsider' });
+await check('cannot remove candles', false, base + '/candles/guest', { uid: 'guest', body: null });
+for (const segment of ['party', 'questPlayers', 'quests', 'raffle']) {
+  await check('retired ' + segment + ' is not writable', false, base + '/' + segment, {
+    uid: 'host',
+    body: { id: 'test' },
+  });
+}
 const travel = {
   id: 'a'.repeat(24),
   area: 'cafe',

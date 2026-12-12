@@ -9,6 +9,7 @@ import {
   setAppearance,
   visibleState,
 } from './room-core.js';
+import { isArcade } from './score-rules.js';
 import { EVENT_ROOM } from './room-entry.js';
 import { firebaseConfigured } from './firebase-config.js';
 
@@ -110,7 +111,7 @@ function rehearsal({ room, profile, onState, onStatus, identity, solo = false })
     state.players = state.players.filter(
       (p) => (!solo || p.id === id) && Date.now() - p.lastSeen < peerLifetime,
     );
-    if (!state.players.length) state.round = null;
+    if (!state.players.length || !isArcade(state.round?.gameId)) state.round = null;
     return identifyHost(state);
   }
   async function edit(change) {
@@ -184,6 +185,10 @@ function rehearsal({ room, profile, onState, onStatus, identity, solo = false })
         await edit((state) => {
           upsert(state);
           identifyHost(state);
+          // A tap may finish the walk before the next coalesced movement packet.
+          if (type === 'ribbonCollect' && payload?.position) {
+            applyAction(state, id, 'move', { ...payload.position, area: payload.area });
+          }
           applyAction(state, id, type, payload);
         });
         return { ok: true };

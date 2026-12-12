@@ -493,3 +493,23 @@ export function stepStar(body, world, dt, { speed = 1 } = {}) {
   }
   return body;
 }
+
+// Record progress survives a bounce backwards or a roll down a hill.
+export function bestStarDistance(body) {
+  return Math.max(0, body.maxX - body.startX);
+}
+
+// Only change playback time. Every collision still runs at STAR_STEP, including
+// fast-forward through rolls, backward motion and unusually long flights.
+export function advanceStarView(body, world, dt, age) {
+  const slow = body.vx <= 5 || (body.time - body.supportedAt < 0.12 && Math.abs(body.vy) < 3);
+  const speed =
+    age > 20 ? 16 : age > 14 ? 8 : slow && age > 1.5 ? 5 : age > 2.5 ? 2.6 : STAR_FLIGHT_SPEED;
+  let remaining = clamp(dt, 0, 0.25) * speed;
+  while (remaining > 0 && !body.stopped) {
+    const step = Math.min(0.25, remaining);
+    stepStar(body, world, step);
+    remaining -= step;
+  }
+  return body;
+}

@@ -1,9 +1,68 @@
-// The note is drawn at x/y. Its approach point is on the walkable floor.
-export const RIBBON_LOCATIONS = Object.freeze([
-  { id: 'snow-lamp', area: 'plaza', title: '눈길의 가로등', x: 0.073, y: 0.835, at: { x: 0.105, y: 0.831 } },
-  { id: 'church-flower', area: 'plaza', title: '교회 앞 꽃상자', x: 0.445, y: 0.613, at: { x: 0.445, y: 0.687 } },
-  { id: 'snow-path', area: 'plaza', title: '트리 뒤 눈길', x: 0.807, y: 0.636, at: { x: 0.805, y: 0.69 } },
-  { id: 'chapel-window', area: 'church', title: '예배당 왼쪽 창가', x: 0.081, y: 0.552, at: { x: 0.093, y: 0.687 } },
-  { id: 'chapel-pew', area: 'church', title: '오른쪽 장의자 곁', x: 0.89, y: 0.854, at: { x: 0.904, y: 0.885 } },
-  { id: 'cafe-book', area: 'cafe', title: '카페 책장 곁', x: 0.78, y: 0.558, at: { x: 0.786, y: 0.696 } },
-].map((point) => Object.freeze({ ...point, at: Object.freeze(point.at) })));
+// Drawing and approach points share the scene's normalized coordinates.
+function plaza(id, title, x, y) {
+  return { id, area: 'plaza', title, x, y: +(y - 0.022).toFixed(3), at: { x, y } };
+}
+export const RIBBON_LOCATIONS = Object.freeze(
+  [
+    plaza('snow-lamp', '눈길의 가로등', 0.19, 0.767),
+    plaza('church-flower', '교회 앞 꽃상자', 0.31, 0.534),
+    plaza('snow-path', '트리 뒤 눈길', 0.642, 0.473),
+    plaza('tent', '동방박사 캠프', 0.126, 0.368),
+    plaza('hill', '베들레헴 언덕', 0.507, 0.176),
+    plaza('pasture', '목자의 들판', 0.846, 0.359),
+    plaza('workshop', '선물 공방', 0.238, 0.655),
+    plaza('bridge', '눈꽃다리', 0.5, 0.816),
+    {
+      id: 'chapel-window',
+      area: 'church',
+      title: '왼쪽 스테인드글라스',
+      x: 0.069,
+      y: 0.622,
+      at: { x: 0.121, y: 0.65 },
+    },
+    {
+      id: 'chapel-pew',
+      area: 'church',
+      title: '오른쪽 장의자 곁',
+      x: 0.786,
+      y: 0.761,
+      at: { x: 0.807, y: 0.809 },
+    },
+    {
+      id: 'chapel-manger',
+      area: 'church',
+      title: '구유 전시 옆',
+      x: 0.135,
+      y: 0.382,
+      at: { x: 0.159, y: 0.415 },
+    },
+    {
+      id: 'cafe-book',
+      area: 'cafe',
+      title: '카페 책장 곁',
+      x: 0.78,
+      y: 0.558,
+      at: { x: 0.786, y: 0.696 },
+    },
+  ].map((point) => Object.freeze({ ...point, at: Object.freeze(point.at) })),
+);
+
+const noteIds = new Set(RIBBON_LOCATIONS.map(({ id }) => id));
+// Personal discoveries are append-only. Two readers can collect the same verse
+// simultaneously without overwriting each other or advancing the group twice.
+export function sharedRibbons(ribbons = {}) {
+  const found = {};
+  for (const [playerId, notes] of Object.entries(ribbons || {})) {
+    for (const [id, note] of Object.entries(notes || {})) {
+      if (!noteIds.has(id) || note?.location !== id || note.ownerId !== playerId) continue;
+      const first = found[id];
+      if (
+        !first ||
+        note.earnedAt < first.earnedAt ||
+        (note.earnedAt === first.earnedAt && note.ownerId < first.ownerId)
+      )
+        found[id] = note;
+    }
+  }
+  return found;
+}

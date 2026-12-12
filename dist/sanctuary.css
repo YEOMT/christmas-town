@@ -2,7 +2,20 @@
   background: #54351f url('art/sanctuary-evening.jpg') center / cover no-repeat;
 }
 .stage.is-sanctuary canvas {
-  touch-action: pan-y;
+  touch-action: none;
+}
+
+/* Keep the foot of the central aisle clear, even on a narrow phone. */
+.stage.is-sanctuary .town-walk-tip {
+  max-width: calc(50% - 73px);
+  line-height: 1.35;
+  text-wrap: balance;
+  word-break: keep-all;
+}
+@media (max-width: 359px) {
+  .stage.is-sanctuary .town-walk-tip {
+    display: none;
+  }
 }
 
 .seat-map #seat-grid {

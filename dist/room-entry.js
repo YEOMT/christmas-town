@@ -72,7 +72,7 @@ export function chooseRoom({ error = '', previous = '', onlineAvailable = true }
     if (!onlineAvailable) {
       dialog.querySelector('h1').textContent = '크리스마스 타운에 오신 걸 환영해요';
       body.querySelector('p').textContent =
-        '마을과 예배당, 카페를 둘러보고 빨간 리본 쪽지를 찾아보세요. 진행자 한 기기에서 행사를 열 수도 있어요.';
+        '베들레헴 언덕에서 별을 날리고, 눈길을 걸으며 성탄 말씀 쪽지 열두 장을 찾아보세요.';
       dialog.querySelector('.event-entry-choices').hidden = true;
       if (error) note.textContent = error + ' 혼자 둘러보기의 기록은 이 브라우저에만 저장돼요.';
       solo.classList.add('event-submit');

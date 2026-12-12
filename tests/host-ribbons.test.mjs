@@ -26,7 +26,7 @@ test('only host travels the room, safely moves from church to cafe and ends offi
   applyAction(state, host.id, 'start', { gameId: 'tower' }, 2200);
   applyAction(state, host.id, 'hostTravel', { area: 'cafe' }, 2300);
   assert.equal(state.round, null);
-  assert.deepEqual(state.questPlayers, {});
+  assert.ok(!('questPlayers' in state));
   for (const player of state.players) {
     assert.equal(player.area, 'cafe');
     assert.equal(player.seat, null);
@@ -65,14 +65,14 @@ test('fixed ribbon collection uses area and stored pose and is once per player p
   );
   applyAction(state, guest.id, 'move', { ...location.at, direction: 'left' });
   applyAction(state, guest.id, 'ribbonCollect', { ribbonId: location.id }, 3000);
-  const ticket = structuredClone(state.ribbons[guest.id][location.id]);
+  const note = structuredClone(state.ribbons[guest.id][location.id]);
   applyAction(state, guest.id, 'ribbonCollect', { ribbonId: location.id }, 5000);
-  assert.deepEqual(state.ribbons[guest.id][location.id], ticket);
-  assert.equal(ticket.number, guest.id + ':' + location.id);
-  assert.equal(ticket.earnedAt, 3000);
+  assert.deepEqual(state.ribbons[guest.id][location.id], note);
+  assert.equal(note.ownerId, guest.id);
+  assert.equal(note.earnedAt, 3000);
   applyAction(state, host.id, 'move', { ...location.at, direction: 'left' });
   applyAction(state, host.id, 'ribbonCollect', { ribbonId: location.id }, 6000);
-  assert.notEqual(state.ribbons[host.id][location.id].ticketId, ticket.ticketId);
+  assert.notEqual(state.ribbons[host.id][location.id].ownerId, note.ownerId);
   const chapel = RIBBON_LOCATIONS.find((p) => p.area === 'church');
   applyAction(state, guest.id, 'move', { ...chapel.at, direction: 'left' });
   assert.throws(
@@ -80,7 +80,7 @@ test('fixed ribbon collection uses area and stored pose and is once per player p
     /가까이/,
   );
   state.players = state.players.filter((p) => p.id !== guest.id);
-  assert.deepEqual(visibleState(state).ribbons[guest.id][location.id], ticket);
+  assert.deepEqual(visibleState(state).ribbons[guest.id][location.id], note);
 });
 test('official timed round has a synchronized ready period, deadline and bounded result grace', () => {
   const state = room(),
@@ -122,7 +122,7 @@ test('official timed round has a synchronized ready period, deadline and bounded
   applyAction(state, guest.id, 'finish', result, 89000);
   applyAction(state, guest.id, 'finish', result, 95000);
   assert.equal(state.scores[0].rounds, 1);
-  applyAction(state, host.id, 'start', { gameId: 'bells', durationSeconds: 30 }, 95001);
+  applyAction(state, host.id, 'start', { gameId: 'race', durationSeconds: 30 }, 95001);
   assert.notEqual(state.round.id, round.id);
 });
 test('untimed legacy official rounds retain their existing finish behavior', () => {

@@ -43,3 +43,15 @@
     grid-template-columns: auto minmax(50px, 1fr) 57px;
   }
 }
+
+details.sf-angle-controls {
+  padding: 7px 10px;
+  margin: 8px 0 0;
+  box-sizing: border-box;
+}
+.sf-angle-controls summary {
+  cursor: pointer;
+  font-size: 0.86rem;
+  text-align: center;
+  line-height: 1.5;
+}

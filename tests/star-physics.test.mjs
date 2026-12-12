@@ -10,6 +10,8 @@ import {
   groundSlope,
   launchStar,
   stepStar,
+  advanceStarView,
+  bestStarDistance,
   objectPosition,
   windmillBlades,
 } from '../dist/star-physics.js';
@@ -301,4 +303,25 @@ test('updraft revives a nearly stopped star, expires, and every sampled trajecto
       }
       assert.ok(body.stopped, 'every course eventually settles');
     }
+});
+
+test('backward motion does not erase the longest distance', () => {
+  const body = launchStar(45, 1);
+  body.maxX = body.startX + 576.25;
+  body.x = body.startX + 418;
+  assert.equal(bestStarDistance(body), 576.25);
+});
+test('accelerated flight preserves the original collision path and score', () => {
+  for (const angle of [19, 42, 64]) {
+    const a = launchStar(angle, 1),
+      b = launchStar(angle, 1);
+    const wa = createStarWorld(37),
+      wb = createStarWorld(37);
+    for (let i = 0; i < 4000 && !a.stopped; i++) stepStar(a, wa, 0.125);
+    for (let i = 0; i < 300 && !b.stopped; i++) advanceStarView(b, wb, 0.1, i * 0.1);
+    assert.ok(a.stopped && b.stopped);
+    assert.equal(bestStarDistance(a), bestStarDistance(b));
+    assert.equal(a.x, b.x);
+    assert.equal(a.bounces, b.bounces);
+  }
 });
