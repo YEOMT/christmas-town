@@ -20,9 +20,7 @@
 }
 .event-entry-art {
   height: clamp(94px, 22dvh, 175px);
-  background:
-    linear-gradient(0deg, #202b32, transparent 45%),
-    url('art/winter-plaza-bare.png') center 50% / cover;
+  background:#20263a;
 }
 .event-entry-body {
   padding: 3px clamp(16px, 5vw, 27px) 23px;
@@ -160,7 +158,7 @@
   box-sizing: content-box;
   display: grid;
   place-items: center;
-  padding: 18px;
+  padding: 0;
   border-radius: 6px;
   background: #fff;
   color: #17222d;
@@ -173,13 +171,13 @@
 .event-qr-image img {
   display: block;
   max-width: 100%;
-  width: min(180px, 62vw);
+  width: min(230px, 63vw);
   height: auto;
   image-rendering: pixelated;
 }
 .event-qr-large .event-qr-image canvas,
 .event-qr-large .event-qr-image img {
-  width: min(265px, 58vw);
+  width: min(310px, 64vw);
 }
 .event-code,
 .event-qr-note {
@@ -243,7 +241,7 @@
   font-size: clamp(0.9rem, 2.7vw, 1.35rem);
 }
 .event-projector .event-qr-image {
-  padding: clamp(17px, 3vw, 35px);
+  padding: 0;
 }
 .event-projector .event-qr-image canvas,
 .event-projector .event-qr-image img {
@@ -258,4 +256,75 @@
   line-height: 1.4;
   color: #d5cbb7;
   font-weight: 500;
+}
+.event-entry {
+  border: 1px solid #b99c73;
+  border-radius: 24px;
+  background: linear-gradient(#202b32 40%, #183530);
+}
+.event-entry .event-entry-body {
+  text-align: center;
+  padding-top: 8px;
+}
+.event-entry .event-kicker {
+  color: #efcb89;
+  letter-spacing: 0.08em;
+}
+.event-entry h1 {
+  font-size: clamp(1.7rem, 7.5vw, 2.05rem);
+  letter-spacing: -0.04em;
+}
+.event-entry button {
+  min-height: 52px;
+  font-size: 0.98rem;
+  border-radius: 13px;
+}
+.event-entry button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.event-entry [data-view='create']:enabled {
+  background: #873b3a;
+  border-color: #bd7571;
+}
+.event-entry [data-view='join']:enabled {
+  background: #246352;
+  border-color: #54967e;
+}
+.event-entry .event-entry-choices [aria-pressed='true'] {
+  outline: 2px solid #ffe1a7;
+}
+.event-entry button.event-solo {
+  margin-top: 11px;
+  background: transparent;
+}
+.event-entry button.event-solo.event-submit {
+  background: #f3d49a;
+}
+.event-entry .event-entry-form {
+  text-align: left;
+}
+.event-entry .event-phone {
+  text-align: center;
+  color: #ffe1a7;
+}
+.event-phone summary {
+  cursor: pointer;
+  padding-top: 13px;
+}
+.event-phone a {
+  color: inherit;
+}
+.event-phone .event-qr-image {
+  width: fit-content;
+  margin: 12px auto;
+}
+@media (max-height: 610px) {
+  .event-entry-art {
+    height: 68px;
+  }
+  .event-entry:has(form:not([hidden])) .event-entry-art,
+  .event-entry:has(form:not([hidden])) .event-entry-body > p:first-of-type {
+    display: none;
+  }
 }

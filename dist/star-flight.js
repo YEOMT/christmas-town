@@ -643,12 +643,15 @@ export function starFlightStation(ctx) {
     id: 'starlight',
     title: '별빛 날리기',
     total: 1,
-    instruction: '각도를 고른 뒤, 힘이 금빛 구간에 왔을 때 날려요.',
+    instruction: '한 번 눌러 각도를 고르고, 금빛 구간에서 한 번 더 눌러요.',
     buttonLabel: '이 각도로 고정',
   });
   ctx.field.classList.add('star-flight-field');
   const g = k.g,
     world = createStarWorld(ctx.seed ?? 37);
+  // A legacy mastery total isn't a distance. Only compare measured runs.
+  const bestRaw = ctx.profile?.record?.rawScore;
+  const personal = Number.isFinite(bestRaw) && bestRaw >= 0 ? bestRaw / 10 : null;
   const scoreEl = ctx.field.querySelector('.ob-score');
   const comboEl = ctx.field.querySelector('.ob-combo');
   const instructionEl = ctx.field.querySelector('.ob-instruction');
@@ -667,7 +670,7 @@ export function starFlightStation(ctx) {
   controls.append(ctx.element('summary', '', '정밀 각도 설정'), angleLabel);
   ctx.footer.append(controls);
   const note = ctx.footer.querySelector('.ob-control-note');
-  note.textContent = '화면 터치 · 버튼 · 스페이스';
+  note.textContent = '화면이나 큰 버튼을 누르세요. 키보드는 스페이스 또는 Enter';
   let phase = 'angle',
     angle = 42,
     manualAngle = false,
@@ -704,7 +707,7 @@ export function starFlightStation(ctx) {
   });
   k.onStart = () => {
     k.setStage('1 · 각도 고르기');
-    k.setHint('원하는 각도에서 한 번 눌러요.');
+    k.setHint('점선을 따라 날아가요. 처음이라면 45° 근처에서 눌러 보세요.');
   };
   function fire() {
     phase = 'flight';
@@ -713,7 +716,9 @@ export function starFlightStation(ctx) {
     k.setStage('3 · 별의 여행');
     k.setButton('별이 멈출 때까지 지켜봐요');
     action.disabled = true;
-    instructionEl.textContent = '별이 뒤로 튕겨도 가장 멀리 간 거리가 남아요.';
+    instructionEl.textContent = personal == null
+      ? '별이 뒤로 튕겨도 가장 멀리 간 거리가 남아요.'
+      : '내 최고 ' + personal.toFixed(1) + 'm · 이번 별이 얼마나 멀리 갈까요?';
     k.feedback(
       body.overhit
         ? '힘을 너무 줬어요! 삐끗… 그래도 별은 여행을 떠나요.'
@@ -736,7 +741,7 @@ export function starFlightStation(ctx) {
       k.setStage('2 · 힘 맞추기');
       k.setButton('지금 날리기');
       instructionEl.textContent = '힘 96~104%가 금빛 구간! 빨강까지 넘기면 삐끗해요.';
-      k.setHint('힘이 차오릅니다. 원하는 힘에 한 번 눌러요.');
+      k.setHint('별 표시에 닿는 순간 한 번 더 눌러요.');
       k.tone(67);
     } else if (phase === 'power') fire();
   };
@@ -776,6 +781,7 @@ export function starFlightStation(ctx) {
     k.score = Math.round(bestStarDistance(body) * 10);
     k.progress(1);
     k.finish('별이 ' + bestStarDistance(body).toFixed(1) + 'm까지 날아갔어요', [
+      ...(personal == null ? [] : [['이전 내 최고', personal.toFixed(1) + 'm']]),
       ['멈춘 지점', body.distance.toFixed(1) + 'm'],
       [
         '선택한 각도 · 힘',
@@ -1004,11 +1010,16 @@ export function starFlightStation(ctx) {
       drawStar(g, star.x, star.y, 10, '#ffdf85');
       const a = (angle * Math.PI) / 180,
         preview = launchStar(angle, phase === 'power' ? power : 0.78);
-      for (let t = 0.15; t < 1.65; t += 0.15) {
+      for (let i = 1; i <= 15; i++) {
+        const t = i * .103;
         const x = 15 + preview.vx * t;
         const y = 8 + preview.vy * t - 9 * t * t;
+        if (y < groundHeight(x)) break;
         const dot = screen(x, y);
-        ellipse(g, dot.x, dot.y, 2.2, 2.2, '#ffe5a5b3');
+        const pulse = !reduced && i === 1 + Math.floor(phaseTime * 10) % 15;
+        ellipse(g, dot.x, dot.y, 4.9, 4.9, '#302a465f');
+        ellipse(g, dot.x, dot.y, 3.5, 3.5, preview.overhit ? '#ffa492' : '#fff1be');
+        if (pulse) drawStar(g, dot.x, dot.y, 8, '#ffe48a');
       }
       const arrowX = star.x + Math.cos(a) * 42,
         arrowY = star.y - Math.sin(a) * 42;
@@ -1022,7 +1033,11 @@ export function starFlightStation(ctx) {
         '#ffe8b6',
         2.5,
       );
-      text(g, angle.toFixed(1) + '°', star.x + 20, star.y + 23, 14, '#36485e');
+      shape(g, [[arrowX, arrowY],
+        [arrowX - 13 * Math.cos(a + .39), arrowY + 13 * Math.sin(a + .39)],
+        [arrowX - 13 * Math.cos(a - .39), arrowY + 13 * Math.sin(a - .39)]], '#ffe8b6');
+      box(g, star.x - 12, star.y + 17, 79, 29, '#1a304d', 9);
+      text(g, angle.toFixed(1) + '°', star.x + 27, star.y + 32, 19, '#fff1c2');
     }
   }
   function hud() {
@@ -1037,33 +1052,40 @@ export function starFlightStation(ctx) {
       'left',
       800,
     );
-    text(g, body ? '최장 거리' : '발사 각도', 30, 24, 10, '#bbccda', 'left');
+    text(g, body ? '이번 비행 최고' : '발사 각도', 30, 25, 14, '#bbccda', 'left');
     if (phase === 'angle' && k.started) {
-      box(g, 190, 15, 275, 40, '#233c53dd', 10);
-      text(g, '금빛 표지 = 다시 날려주는 친구', 327, 35, 13, '#ede8d2');
+      box(g, 190, 15, 432, 49, '#233c53ee', 10);
+      text(g, '① 각도 선택', 211, 39, 19, '#fff1ad', 'left');
+      text(g, '→  ②', 322, 39, 19, '#bdd3cf', 'left');
+      box(g, 383, 32, 88, 14, '#80c7c0', 4);
+      box(g, 471, 32, 17, 14, '#fcd665');
+      box(g, 488, 32, 22, 14, '#e97f82', 2);
+      drawStar(g, 480, 39, 12, '#fff9be');
+      text(g, '힘 맞추기', 522, 39, 19, '#f6e9cb', 'left');
     }
     if (phase === 'power') {
-      box(g, 178, 72, 286, 86, '#18283ff2', 12, '#f1dba455');
+      const ready = power >= .96 && power <= 1.04;
+      box(g, 158, 71, 460, 103, '#18283ff2', 13, ready ? '#ffe28e' : '#f1dba455');
       text(
         g,
-        '힘 ' + Math.round(power * 100) + '%',
-        320,
-        92,
-        22,
+        (ready ? '지금!  ' : power > 1.04 ? '힘 초과!  ' : '힘  ') + Math.round(power * 100) + '%',
+        387,
+        95,
+        25,
         power > 1.04 ? '#ffa3a0' : '#ffecb6',
       );
-      const x = 198,
-        y = 116,
-        w = 244;
-      box(g, x, y, w, 17, '#3e5368', 5);
-      box(g, x + (w * 0.96) / 1.22, y, (w * 0.08) / 1.22, 17, '#ffdf83', 1);
-      box(g, x + (w * 1.04) / 1.22, y, (w * 0.18) / 1.22, 17, '#aa5d63', 1);
+      const x = 176,
+        y = 117,
+        w = 420;
+      box(g, x, y, w, 22, '#3e5368', 5);
+      box(g, x + (w * 0.96) / 1.22, y, (w * 0.08) / 1.22, 22, '#ffdf83', 1);
+      box(g, x + (w * 1.04) / 1.22, y, (w * 0.18) / 1.22, 22, '#aa5d63', 1);
       box(
         g,
         x,
-        y + 4,
+        y + 6,
         (w * Math.min(power, 1.22)) / 1.22,
-        9,
+        10,
         power > 1.04 ? '#ff9190' : '#a7dfc9',
         3,
       );
@@ -1071,14 +1093,15 @@ export function starFlightStation(ctx) {
         g,
         [
           [x + (w * power) / 1.22, y - 4],
-          [x + (w * power) / 1.22, y + 21],
+          [x + (w * power) / 1.22, y + 26],
         ],
         null,
         '#fff4ce',
-        3,
+        5,
       );
-      text(g, '96–104%', x + w * 0.83, y + 31, 10, '#ffdc86');
-      text(g, '초과!', x + w - 1, y + 31, 10, '#ffabab');
+      drawStar(g, x + w / 1.22, y - 13, 11, '#ffe392');
+      text(g, '96–104%', x + w * .792, y + 40, 16, '#ffdc86');
+      text(g, '초과', x + w - 24, y + 40, 16, '#ffabab');
     }
     if (body) {
       box(g, 183, 15, 207, 40, '#18283fbb', 9);
@@ -1109,9 +1132,16 @@ export function starFlightStation(ctx) {
       }
       const y = 344;
       box(g, 20, y - 3, 600, 7, '#3c5264aa', 4);
-      const chartRange = Math.max(1500, Math.ceil(body.maxX / 1000) * 1000);
+      const chartRange = Math.max(1500, Math.ceil(Math.max(body.maxX, personal ?? 0) / 1000) * 1000);
       const starX = 20 + clamp(bestStarDistance(body) / chartRange, 0, 1) * 600;
       box(g, 20, y - 3, Math.max(1, starX - 20), 7, '#edcf87', 4);
+      if (personal != null) {
+        const mark = 20 + (personal / chartRange) * 600;
+        const label = clamp(mark, 115, 449);
+        shape(g, [[mark, y + 7], [mark, y - 13], [label, y - 25]], null, '#9ff6ea', 3);
+        box(g, label - 94, y - 43, 188, 27, '#15344ce8', 8);
+        text(g, '내 최고 ' + personal.toFixed(1) + 'm', label, y - 29, 17, '#aefff0');
+      }
       drawStar(g, starX, y, 7, '#fff1bd');
       text(g, chartRange + 'm', 618, y - 14, 10, '#e9e9dd', 'right');
     }
@@ -1209,6 +1239,16 @@ export function starFlightStation(ctx) {
       comboEl.textContent = manualAngle ? '정밀 조준 고정' : '자동 조준';
     } else if (phase === 'power') {
       power = Math.min(1.22, phaseTime * 0.31);
+      if (power >= .81 && slowSpark === 0) {
+        slowSpark = 1;
+        k.tone(72, .09);
+        k.setHint('곧 금빛이에요. 준비하세요!');
+      }
+      if (power >= .96 && power <= 1.04 && slowSpark < 2) {
+        slowSpark = 2;
+        k.tone(84, .14);
+        k.setHint('지금 눌러요!');
+      }
       scoreEl.textContent = Math.round(power * 100) + '%';
       comboEl.textContent =
         power > 1.04
@@ -1216,8 +1256,9 @@ export function starFlightStation(ctx) {
           : power >= 0.96
             ? '금빛 · 지금!'
             : '금빛 구간을 기다려요';
-      if (power > 1.04 && !slowSpark) {
-        slowSpark = 1;
+      if (power > 1.04 && slowSpark < 3) {
+        slowSpark = 3;
+        k.setHint('힘을 너무 줬어요. 별이 짧게 날아가요.');
         k.tone(55, 0.1);
       }
       if (phaseTime > 4.2) fire();

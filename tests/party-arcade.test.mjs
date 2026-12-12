@@ -75,15 +75,13 @@ test('empty drop and hover above delivery chute never award an item', () => {
   assert.equal(m.items.size, 1);
 });
 
-import { raceCourse, jumpHeight, judgeJump, JUMP_HEIGHT } from '../dist/camel-physics.js';
 import { GAMES, courseSeed } from '../dist/games.js';
 
-test('only the four festival games are registered in display order', () => {
+test('only the three festival games are registered in display order', () => {
   assert.deepEqual(
     GAMES.map(({ id, title }) => [id, title]),
     [
       ['starlight', '별빛 날리기'],
-      ['race', '낙타 레이스'],
       ['tower', '선물탑 쌓기'],
       ['gifts', '예물 뽑기'],
     ],
@@ -97,23 +95,18 @@ test('only the four festival games are registered in display order', () => {
     courseSeed('starlight', 'practice', null, 34),
   );
 });
-test('all race obstacles are reachable and use the same trajectory as the artwork', () => {
-  for (let seed = 0; seed < 7; seed++) {
-    const course = raceCourse(seed);
-    assert.equal(course.length, 18);
-    let landed = 0;
-    for (const w of course) {
-      assert.ok(w.start + w.centre - w.wide > landed);
-      assert.ok(w.impact + w.half / w.speed < w.duration);
-      assert.ok(w.great > 0 && w.great < w.wide);
-      assert.equal(jumpHeight(w.jump / 2, w.jump), JUMP_HEIGHT);
-      assert.equal(judgeJump(w, null), 'miss');
-      assert.equal(judgeJump(w, w.centre), 'perfect');
-      for (const sign of [-1, 1]) {
-        assert.equal(judgeJump(w, w.centre + sign * w.wide * 0.99), 'good');
-        assert.equal(judgeJump(w, w.centre + sign * w.wide * 1.01), 'miss');
-      }
-      landed = w.start + w.centre + w.wide + w.jump;
-    }
-  }
+test('retired games cannot open or contribute to totals', async () => {
+  const { openGame } = await import('../dist/games.js');
+  const { activeTotal, recordPoints } = await import('../dist/score-rules.js');
+  assert.throws(() => openGame({ id: 'race' }), /알 수 없는/);
+  assert.equal(
+    activeTotal({
+      race: { score: 100 },
+      tower: { score: 82 },
+      gifts: { score: 94 },
+      starlight: { score: 61 },
+    }),
+    237,
+  );
+  assert.equal(recordPoints({ score: 71 }, 'race'), 7100);
 });

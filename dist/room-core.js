@@ -39,6 +39,8 @@ export const cleanText = (value, max) =>
       )
         .slice(0, max)
         .join('')
+        .slice(0, max)
+        .replace(/[\uD800-\uDFFF]$/u, '')
     : '';
 const color = (value, fallback) => (/^#[\da-f]{6}$/i.test(value) ? value : fallback);
 const coord = (n, fallback) => (Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : fallback);
@@ -48,6 +50,8 @@ export function freshState() {
     hostId: null,
     round: null,
     chat: [],
+    chatPaused: false,
+    closed: false,
     ornaments: [],
     scores: [],
     finalResults: null,
@@ -196,7 +200,26 @@ export function applyAction(state, playerId, type, payload = {}, now = Date.now(
   const player = state.players.find((p) => p.id === playerId);
   if (!player) throw Error('다시 입장해 주세요.');
   if (!payload || typeof payload !== 'object') throw Error('동작을 확인해 주세요.');
+  if (
+    state.closed &&
+    ['start', 'startAttempt', 'finish', 'finishAttempt', 'publishResults', 'hostTravel'].includes(
+      type,
+    )
+  )
+    throw Error('이미 마감된 모임이에요. 최종 기록은 그대로 남아요.');
+  if (state.round && !isArcade(state.round.gameId)) state.round = null;
   switch (type) {
+    case 'pauseChat':
+      if (state.hostId !== playerId || typeof payload.paused !== 'boolean')
+        throw Error('진행자만 대화를 잠시 멈출 수 있어요.');
+      state.chatPaused = payload.paused;
+      break;
+    case 'closeEvent':
+      if (state.hostId !== playerId || !state.event) throw Error('진행자만 모임을 마칠 수 있어요.');
+      state.closed = true;
+      state.round = null;
+      state.travel = null;
+      break;
     case 'startAttempt': {
       if (!gameIds.includes(payload.gameId) || !/^[a-f0-9]{24}$/.test(payload.attemptId))
         throw Error('도전 종목을 다시 골라 주세요.');
@@ -346,11 +369,20 @@ export function applyAction(state, playerId, type, payload = {}, now = Date.now(
       player.emoteUntil = now + 3500;
       break;
     case 'chat': {
-      const text = cleanText(payload.text, 180);
+      if (state.chatPaused && state.hostId !== playerId)
+        throw Error('진행자가 채팅을 잠시 쉬고 있어요.');
+      const text = cleanText(payload.text, 160);
       if (!text) throw Error('메시지를 입력해 주세요.');
       const last = state.chat.findLast((c) => c.playerId === playerId);
       if (last && now - last.time < 450) throw Error('잠시 뒤 다시 보내 주세요.');
-      state.chat.push({ id: makeKey(), playerId, name: player.name, text, time: now });
+      state.chat.push({
+        id: makeKey(),
+        playerId,
+        name: player.name,
+        area: player.area,
+        text,
+        time: now,
+      });
       state.chat = state.chat.slice(-50);
       break;
     }
@@ -415,8 +447,10 @@ export function applyAction(state, playerId, type, payload = {}, now = Date.now(
       if (state.round) throw Error('현재 라운드를 마친 후 발표해 주세요.');
       if (!state.scores.some(hasActiveScore))
         throw Error('첫 도전을 마치면 순위를 발표할 수 있어요.');
+      if (state.finalResults && state.finalResults.edition !== 4)
+        state.archivedFinalResults = state.finalResults;
       state.finalResults = {
-        edition: 3,
+        edition: 4,
         time: now,
         scores: state.scores
           .filter(hasActiveScore)
@@ -505,10 +539,12 @@ export function visibleState(state, now = Date.now()) {
     travel: state.travel || null,
     round,
     chat: state.chat,
+    chatPaused: !!state.chatPaused,
+    closed: !!state.closed,
     ornaments: state.ornaments,
     candles: state.candles || {},
     ribbons: state.ribbons || {},
-    finalResults: state.finalResults?.edition === 3 ? state.finalResults : null,
+    finalResults: state.finalResults?.edition === 4 ? state.finalResults : null,
     serverNow: now,
     scores: state.scores
       .filter(hasActiveScore)
@@ -521,6 +557,7 @@ export function visibleState(state, now = Date.now()) {
       .sort(byScore),
     players: state.players.map((p) => ({
       ...p,
+      attempt: isArcade(p.attempt?.gameId) ? p.attempt : null,
       emote: p.emoteUntil > now ? p.emote : '',
       game: round && p.game?.roundId === round.id ? p.game : null,
     })),

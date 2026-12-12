@@ -494,7 +494,27 @@ function alignedGift(m) {
     return !o.delivered && GIFT_NAMES[o.id] && Math.hypot(p.x - m.claw.x, p.z - m.claw.z) < 0.22;
   });
 }
-export function drawCrane(g, m) {
+// A tap uses the centre of the visible model, not the floor behind its lid.
+// If two silhouettes overlap the nearer object wins. The coordinates freeze
+// on press, so a shove from another prize can still spoil a catch.
+function prizeUnderFinger(m, point, touchRadius) {
+  let nearest, best = Infinity;
+  for (const obj of m.objects) {
+    if (obj.delivered || obj.body.position.y < 0) continue;
+    const p = obj.body.position;
+    const [x,y] = P(p.x, p.y, p.z);
+    const size = GIFT_NAMES[obj.id] ? 34 : 24;
+    const distance = Math.hypot(point.x - x, (point.y - y) * 1.1);
+    if (distance > Math.max(size, touchRadius)) continue;
+    const bias = Math.max(0, distance - size * .5) - (p.z - .3 * p.x) * 2;
+    if (bias < best) {
+      nearest = obj;
+      best = bias;
+    }
+  }
+  return nearest;
+}
+export function drawCrane(g, m, target = null) {
   const aligned = alignedGift(m);
   const c = m.claw,
     t = m.elapsed;
@@ -534,6 +554,26 @@ export function drawCrane(g, m) {
     1.8,
   );
   g.restore();
+  if (m.phase === 'aim') {
+    for (const o of m.objects) {
+      if (o.delivered || !GIFT_NAMES[o.id]) continue;
+      const p = o.body.position;
+      const [x, y] = P(p.x, 0, p.z);
+      const selected = aligned === o || o === target;
+      glow(g, x, y - 15, 58, selected ? '#fff8a7ef' : '#ffd38382', '#ffe97600');
+      g.save();
+      g.lineWidth = selected ? 5 : 2.8;
+      g.strokeStyle = selected ? '#fffac9' : '#ffe388';
+      g.beginPath();
+      g.ellipse(x, y, 42, 15, 0, 0, Math.PI * 2);
+      g.stroke();
+      g.restore();
+    }
+    g.save();
+    g.setLineDash([6, 6]);
+    line(g, [P(c.x, c.y, c.z), shadow], aligned ? '#fff3ae' : '#bafff2a8', 2.5);
+    g.restore();
+  }
   // Render by camera depth, including individual articulated fingers, so a prize can pass behind a tine.
   const draw = [];
   for (const o of m.objects.filter((o) => !o.delivered)) {
@@ -609,6 +649,16 @@ export function drawCrane(g, m) {
   );
   ellipse(g, hub[0], hub[1] - 8, 14, 4.1, '#f2dba5');
   drawFront(g, m);
+  if (m.phase === 'aim') {
+    for (const obj of m.objects) {
+      if (obj.delivered || !GIFT_NAMES[obj.id]) continue;
+      const p = obj.body.position;
+      const [x,y] = P(p.x, p.y, p.z);
+      const selected = target === obj || aligned === obj;
+      ellipse(g, x - 17, y - 16, 13, 13, selected ? '#12333f' : '#43353a');
+      star(g, x - 17, y - 16, 11, selected ? '#9cffee' : '#ffda6a', 5);
+    }
+  }
   topView(g, m);
   // Front control deck has the same axes and coordinates as the glass floor.
   const ex = 170,
@@ -631,8 +681,8 @@ export function drawCrane(g, m) {
     g,
     m.phase === 'aim'
       ? aligned
-        ? GIFT_NAMES[aligned.id] + ' 중앙 · 집게를 내려 보세요!'
-        : '그림자를 예물 발밑에 맞춰요'
+        ? GIFT_NAMES[aligned.id] + ' 중앙 · 잡을 수 있어요!'
+        : '별이 반짝이는 예물을 눌러요'
       : {
           lower: '집게 내려가는 중',
           close: '세 발이 닫혀요',
@@ -651,12 +701,17 @@ export function craneStation(ui) {
     held = new Set(),
     pad = ui.ctx.element('div', 'party-crane-pad'),
     primary = ui.button('집게 내리기', trigger, 'party-primary');
+  let target = null;
+  const guide = '별 표시가 있는 물건을 누르면 집게가 가서 잡아요.';
+  ui.canvas.setAttribute('aria-label', '예물 뽑기. ' + guide + ' 방향키로 조정한 뒤 스페이스로 내려도 돼요.');
   const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   function clear() {
+    target = null;
     held.clear();
     m.move(0, 0);
   }
   function axes() {
+    target = null;
     let x = 0,
       z = 0;
     for (const k of held) {
@@ -669,6 +724,7 @@ export function craneStation(ui) {
     m.move(x, z);
   }
   function trigger() {
+    if (document.hidden || target) return;
     if (m.drop()) {
       clear();
       ui.tone(59, 0.12);
@@ -684,6 +740,7 @@ export function craneStation(ui) {
       txt,
       (e) => {
         if (e.detail === 0) {
+          clear();
           const d = dirs[key];
           m.aim(m.claw.x + d[0] * 0.16, m.claw.z + d[1] * 0.16);
         }
@@ -692,6 +749,7 @@ export function craneStation(ui) {
     );
     pad.append(b);
     ui.listen(b, 'pointerdown', (e) => {
+      if (e.button > 0 || e.isPrimary === false) return;
       e.preventDefault();
       b.setPointerCapture?.(e.pointerId);
       held.add(key);
@@ -713,9 +771,9 @@ export function craneStation(ui) {
         e.preventDefault();
         held.add(e.code);
         axes();
-      } else if (e.code === 'Space' && !e.repeat) {
+      } else if (['Space', 'Enter'].includes(e.code) && !e.target?.closest?.('button')) {
         e.preventDefault();
-        trigger();
+        if (!e.repeat) trigger();
       }
     },
     true,
@@ -734,6 +792,7 @@ export function craneStation(ui) {
   ui.listen(window, 'blur', clear);
   ui.listen(document, 'visibilitychange', clear);
   ui.listen(ui.canvas, 'pointerdown', (e) => {
+    if (e.button > 0 || e.isPrimary === false || m.phase !== 'aim' || m.finished) return;
     const p = ui.point(e);
     if (
       p.x >= plan.x + 7 &&
@@ -746,6 +805,17 @@ export function craneStation(ui) {
         ((p.x - plan.x - 8) / (plan.w - 16)) * 6.96 - 3.48,
         ((p.y - plan.y - 25) / (plan.h - 33)) * 4.16 - 2.08,
       );
+      return;
+    }
+    const hitRadius = e.pointerType === 'touch'
+      ? Math.min(53, 22 * 800 / ui.canvas.getBoundingClientRect().width) : 0;
+    const prize = prizeUnderFinger(m, p, hitRadius);
+    if (prize) {
+      clear();
+      target = prize;
+      m.aim(prize.body.position.x, prize.body.position.z);
+      ui.hint((GIFT_NAMES[prize.id] || '장난감') + ' 쪽으로 이동한 뒤 집게가 내려가요.');
+      ui.tone(71, .1);
       return;
     }
     const z = (p.y - 275) / 24,
@@ -762,6 +832,10 @@ export function craneStation(ui) {
   function draw(dt) {
     if (done) return;
     m.step(dt);
+    if (target && !m.goal && m.phase === 'aim') {
+      target = null;
+      trigger();
+    }
     for (const event of m.events.splice(0)) {
       if (event.kind === 'prize') {
         toast = GIFT_NAMES[event.id]
@@ -770,16 +844,21 @@ export function craneStation(ui) {
         toastAt = m.elapsed;
         ui.hint(toast);
         ui.tone(GIFT_NAMES[event.id] ? 83 : 72, 0.28);
+      } else if (event.kind === 'aim' && m.elapsed - toastAt > 1.8) {
+        ui.hint('놓쳤어요. 물건을 한 번 더 누르거나 방향키로 조절하세요.');
+      } else if (event.kind === 'lower') {
+        ui.hint('집게가 내려가요. 배출구에 떨어지면 성공이에요.');
       } else if (event.kind === 'lift') ui.tone(66, 0.12);
       else if (event.kind === 'open') ui.tone(70, 0.13);
     }
-    primary.disabled = m.phase !== 'aim';
+    primary.disabled = m.phase !== 'aim' || !!target;
     if (m.items.size !== count) {
       count = m.items.size;
-      ui.hud('모은 예물', count, 3);
+      const names = [...m.items].map(id => GIFT_NAMES[id]).join(' · ');
+      ui.hud(names || '황금 · 유향 · 몰약을 모아요', count, 3);
     }
     ui.badge(Math.ceil(Math.max(0, m.total - m.elapsed)) + '초');
-    drawCrane(ui.g, m);
+    drawCrane(ui.g, m, target);
     const age = m.elapsed - toastAt;
     if (age < 1.6) {
       const g = ui.g;
@@ -790,7 +869,9 @@ export function craneStation(ui) {
       g.restore();
     }
     const aligned = alignedGift(m);
-    const label = aligned ? GIFT_NAMES[aligned.id] + ' 잡기' : '집게 내리기';
+    const label = target ? '집게가 가고 있어요' :
+      m.phase === 'aim' ? aligned ? GIFT_NAMES[aligned.id] + ' 잡기' : '집게 내리기' :
+      { lower: '내려가는 중', close: '집는 중', lift: '들어 올리는 중', carry: '옮기는 중', open: '내려놓는 중' }[m.phase];
     if (primary.textContent !== label) primary.textContent = label;
 
     if (m.finished) {
@@ -819,7 +900,7 @@ export function craneStation(ui) {
       );
     }
   }
-  ui.hint('방향키나 큰 버튼으로 앞뒤·좌우를 맞춰요. 바닥을 터치해도 이동해요.');
+  ui.hint(guide);
   draw(0);
   return draw;
 }

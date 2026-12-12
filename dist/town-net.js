@@ -10,19 +10,42 @@ import {
   visibleState,
 } from './room-core.js';
 import { isArcade } from './score-rules.js';
-import { EVENT_ROOM } from './room-entry.js';
-import { firebaseConfigured } from './firebase-config.js';
+import { EVENT_ROOM, isLanHost } from './room-entry.js';
+import { BACKEND, PROTOCOL_VERSION, firebaseConfigured } from './firebase-config.js';
 
 export function townBackend(address = globalThis.document?.baseURI || '') {
-  if (firebaseConfigured()) return 'firebase';
   const url = new URL(address);
-  return url.protocol === 'file:' || /(^|\.)github\.io$/i.test(url.hostname) ? 'preview' : 'server';
+  if (BACKEND === 'solo' || !['http:', 'https:'].includes(url.protocol)) return 'preview';
+  if (BACKEND === 'server' || (BACKEND === 'auto' && isLanHost(url.hostname))) return 'server';
+  if (firebaseConfigured()) return 'firebase';
+  return BACKEND === 'firebase' || /(^|\.)github\.io$/i.test(url.hostname) ? 'preview' : 'server';
+}
+
+export async function getEventInfo(room, { signal } = {}) {
+  if (!EVENT_ROOM.test(room)) throw Error('초대 코드를 확인해 주세요.');
+  const backend = townBackend();
+  if (backend === 'firebase') {
+    const { getFirebaseEventInfo } = await import('./firebase-net.js');
+    return getFirebaseEventInfo(room, signal);
+  }
+  if (backend !== 'server') throw Error('아직 Firebase가 연결되지 않았어요.');
+  const result = await fetch(new URL('./api/town/' + room + '/meta', document.baseURI), {
+    signal: signal || AbortSignal.timeout(7500),
+    cache: 'no-store',
+  });
+  const data = await result.json().catch(() => null);
+  if (!data?.name || !result.ok)
+    throw Error(data?.error || '모임을 찾지 못했어요. 진행자에게 초대 코드를 확인해 주세요.');
+  if (data.protocol !== PROTOCOL_VERSION)
+    throw Error('마을 버전이 달라요. 최신 주소로 다시 열어 주세요.');
+  return { name: data.name };
 }
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const cleanRoom = (value) =>
-  cleanText(value || 'christmas', 48).replace(/[^\p{L}\p{N}_-]/gu, '-') || 'christmas';
+const cleanRoom = (value) => cleanText(value, 48);
+const volatileSessions = new Map();
 function readSession(key) {
+  if (volatileSessions.has(key)) return volatileSessions.get(key);
   try {
     return sessionStorage.getItem(key);
   } catch {
@@ -30,6 +53,7 @@ function readSession(key) {
   }
 }
 function writeSession(key, value) {
+  volatileSessions.set(key, value);
   try {
     sessionStorage.setItem(key, value);
   } catch {}
@@ -90,20 +114,26 @@ async function claimIdentity(key) {
     },
   };
 }
-function rehearsal({ room, profile, onState, onStatus, identity, solo = false }) {
+async function rehearsal({ room, profile, onState, onStatus, identity, solo = false }) {
   const id = identity.value || makeKey();
   const key = solo ? 'christmas-town:solo:v1:' + id : 'christmas-town:rehearsal:v1:' + room;
   identity.set(id);
   let fallback = freshState(),
     closed = false,
+    memoryOnly = false,
     bus;
   try {
     if (!solo) bus = new BroadcastChannel(key);
   } catch {}
   const read = () => {
+    if (memoryOnly) return fallback;
     try {
       const raw = localStorage.getItem(key);
-      if (raw) return JSON.parse(raw);
+      if (raw) {
+        const prior = JSON.parse(raw);
+        if (Array.isArray(prior?.players) && Array.isArray(prior?.scores))
+          return { ...freshState(), ...prior };
+      }
     } catch {}
     return fallback;
   };
@@ -114,7 +144,7 @@ function rehearsal({ room, profile, onState, onStatus, identity, solo = false })
     if (!state.players.length || !isArcade(state.round?.gameId)) state.round = null;
     return identifyHost(state);
   }
-  async function edit(change) {
+  async function edit(change, notify = true) {
     const work = () => {
       const state = clean(read());
       change(state);
@@ -122,12 +152,25 @@ function rehearsal({ room, profile, onState, onStatus, identity, solo = false })
       fallback = state;
       try {
         localStorage.setItem(key, JSON.stringify(state));
-      } catch {}
+      } catch {
+        memoryOnly = true;
+      }
       bus?.postMessage(true);
-      if (!closed) onState(visibleState(state));
+      if (!closed && notify) onState(visibleState(state));
     };
-    if (navigator.locks) await navigator.locks.request(key, work);
-    else work();
+    let acquired = false;
+    try {
+      if (navigator.locks) {
+        await navigator.locks.request(key, () => {
+          acquired = true;
+          work();
+        });
+        return;
+      }
+    } catch (error) {
+      if (acquired || error.name !== 'SecurityError') throw error;
+    }
+    work();
   }
   const upsert = (state) => {
     let p = state.players.find((p) => p.id === id);
@@ -149,13 +192,14 @@ function rehearsal({ room, profile, onState, onStatus, identity, solo = false })
   const timer = setInterval(() => {
     if (!closed) edit(upsert).catch(() => {});
   }, 6500);
+  await edit((state) => {
+    setAppearance(upsert(state), profile);
+    applyAction(state, id, 'profile', profile);
+  }, false);
   const init = setTimeout(() => {
     if (!closed) {
       onStatus(solo ? 'solo' : 'local');
-      edit((state) => {
-        setAppearance(upsert(state), profile);
-        applyAction(state, id, 'profile', profile);
-      }).catch(() => {});
+      onState(visibleState(fallback));
     }
   }, 0);
   function close() {
@@ -178,6 +222,7 @@ function rehearsal({ room, profile, onState, onStatus, identity, solo = false })
   return {
     id,
     mode: solo ? 'solo' : 'local',
+    initialState: visibleState(fallback),
     close,
     async send(type, payload) {
       if (closed) return failed(Error('광장을 떠났어요.'));
@@ -206,6 +251,7 @@ export async function connectTown({
   profile = {},
   onState = () => {},
   onStatus = () => {},
+  signal,
 }) {
   room = cleanRoom(room);
   if (solo) {
@@ -215,10 +261,11 @@ export async function connectTown({
   const backend = townBackend();
   if (backend === 'firebase') {
     const { connectFirebaseTown } = await import('./firebase-net.js');
-    return connectFirebaseTown({ room, createEvent, profile, onState, onStatus });
+    return connectFirebaseTown({ room, createEvent, profile, onState, onStatus, signal });
   }
   if (backend === 'preview')
     throw Error('함께 모이는 기능을 준비하고 있어요. 먼저 혼자 둘러보기를 즐겨 주세요.');
+  if (!EVENT_ROOM.test(room)) throw Error('초대 코드가 올바른지 확인해 주세요.');
   const base = new URL('./api/town/' + encodeURIComponent(room) + '/', document.baseURI);
   const sessionKey = 'christmas-town:session:v1:' + base.href;
   const identity = await claimIdentity(sessionKey);
@@ -250,10 +297,17 @@ export async function connectTown({
   async function join() {
     const stop = new AbortController();
     const timeout = setTimeout(() => stop.abort(), 6000);
+    const cancel = () => stop.abort();
+    if (signal?.aborted) cancel();
+    signal?.addEventListener('abort', cancel, { once: true });
     try {
       const response = await post(
         'join',
-        { profile: latestProfile, ...(createEvent ? { createEvent } : {}) },
+        {
+          profile: latestProfile,
+          protocol: PROTOCOL_VERSION,
+          ...(createEvent ? { createEvent } : {}),
+        },
         { signal: stop.signal },
       );
       const json = await response.json().catch(() => null);
@@ -268,6 +322,7 @@ export async function connectTown({
       return json;
     } finally {
       clearTimeout(timeout);
+      signal?.removeEventListener('abort', cancel);
     }
   }
   let initial;
@@ -275,16 +330,15 @@ export async function connectTown({
     initial = await join();
   } catch (error) {
     identity.close();
-    if (EVENT_ROOM.test(room)) {
-      if (error.staticOnly || ['TypeError', 'AbortError'].includes(error.name))
-        throw Error('행사 서버에 연결할 수 없어요. 서버 실행 상태와 Wi-Fi 연결을 확인하세요.');
-      throw error;
-    }
-    if (!error.staticOnly && !['TypeError', 'AbortError'].includes(error.name)) throw error;
-    const localIdentity = await claimIdentity(sessionKey + ':local');
-    return rehearsal({ room, profile, onState, onStatus, identity: localIdentity });
+    if (error.staticOnly || ['TypeError', 'AbortError'].includes(error.name))
+      throw Error('행사 서버에 연결할 수 없어요. 서버 실행 상태와 Wi-Fi 연결을 확인하세요.');
+    throw error;
   }
   const id = initial.id;
+  if (!state.players?.some((p) => p.id === id) || (createEvent && state.hostId !== id)) {
+    identity.close();
+    throw Error('내 입장을 확인하지 못했어요. 같은 코드로 다시 시도해 주세요.');
+  }
   async function listen() {
     let retryTime = 400;
     while (!closed) {
@@ -344,7 +398,7 @@ export async function connectTown({
   let queuedMove = null,
     gameSequence = Date.now() * 1000,
     moveTimer,
-    moveBusy = false;
+    moveBusy = null;
   async function action(type, payload) {
     const abort = new AbortController();
     const timeout = setTimeout(() => abort.abort(), 8000);
@@ -362,10 +416,11 @@ export async function connectTown({
     if (!queuedMove || closed || moveBusy) return;
     const item = queuedMove;
     queuedMove = null;
-    moveBusy = true;
-    await action(item.type, item.payload);
-    moveBusy = false;
+    moveBusy = action(item.type, item.payload);
+    const result = await moveBusy;
+    moveBusy = null;
     if (queuedMove && !closed) moveTimer = setTimeout(flushMove, 80);
+    return result;
   }
   function hide(event) {
     if (!event.persisted) shutdown(false);
@@ -389,13 +444,27 @@ export async function connectTown({
   return {
     id,
     mode: 'server',
+    initialState: state,
     close() {
       shutdown(true);
     },
     async send(type, payload = {}) {
       if (closed || (everConnected && !connected))
         return failed(Error('광장에 다시 연결 중이에요.'));
-      if (type === 'profile') latestProfile = { ...latestProfile, ...payload };
+      if (['ribbonCollect', 'enterArea', 'seat', 'stand'].includes(type)) {
+        if (moveBusy) await moveBusy;
+        clearTimeout(moveTimer);
+        moveTimer = null;
+        if (queuedMove) {
+          const flushed = await flushMove();
+          if (flushed && !flushed.ok) return flushed;
+        }
+      }
+      if (type === 'profile') {
+        const result = await action(type, payload);
+        if (result.ok) latestProfile = { ...latestProfile, ...payload };
+        return result;
+      }
       if (type === 'ribbonCollect' && payload.position) {
         if (queuedMove?.type === 'move') queuedMove = null;
         const moved = await action('move', { ...payload.position, area: payload.area });

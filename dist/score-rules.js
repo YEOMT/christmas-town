@@ -1,7 +1,6 @@
 // Raw arcade records retain precision after the overall mastery score reaches 100.
 export const ARCADE_SCORE_TARGETS = Object.freeze({
   starlight: 12000,
-  race: 10000,
   tower: 5000,
   gifts: 10000,
 });
@@ -9,7 +8,7 @@ export const ACTIVE_GAME_IDS = Object.freeze(Object.keys(ARCADE_SCORE_TARGETS));
 export const isArcade = (gameId) => Object.hasOwn(ARCADE_SCORE_TARGETS, gameId);
 export const ONE_BUTTON_VERSION = 5;
 export const gameRulesVersion = (gameId) =>
-  gameId === 'starlight' || gameId === 'race' ? 5 : gameId === 'gifts' ? 4 : 3;
+  gameId === 'starlight' ? 5 : gameId === 'gifts' ? 4 : gameId === 'tower' ? 3 : 0;
 export function activeTotal(games) {
   return ACTIVE_GAME_IDS.reduce((total, id) => {
     const score = games?.[id]?.score;
@@ -25,16 +24,17 @@ export const formatRecord = (points, gameId) =>
       }) + 'm'
     : points.toLocaleString('ko-KR') + '점';
 export function arcadeMastery(gameId, rawScore) {
+  if (!isArcade(gameId)) throw Error('종목을 다시 골라 주세요.');
   return Math.max(0, Math.min(100, Math.round((rawScore / ARCADE_SCORE_TARGETS[gameId]) * 100)));
 }
 // Only these original games can have legacy records without a raw score.
-export const LEGACY_GAME_IDS = Object.freeze(['race', 'gifts']);
+export const LEGACY_GAME_IDS = Object.freeze(['gifts']);
+const historicPoints = Object.freeze({ race: 100, gifts: 100 });
 export function recordPoints(record, gameId) {
   return Number.isFinite(record?.rawScore)
     ? record.rawScore
     : Math.round(
-        (record?.score ?? 0) *
-          (LEGACY_GAME_IDS.includes(gameId) ? ARCADE_SCORE_TARGETS[gameId] / 100 : 1),
+        (record?.score ?? 0) * (Object.hasOwn(historicPoints, gameId) ? historicPoints[gameId] : 1),
       );
 }
 export function isBetterRecord(candidate, previous, gameId) {

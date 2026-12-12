@@ -8,7 +8,7 @@
       name="description"
       content="눈 내리는 교회 마당에서 만나요. 캐릭터를 꾸미고, 친구들과 성경 말씀을 찾으며 함께 즐기는 성탄 축제."
     />
-    <title>크리스마스 타운 · 마을 광장</title>
+    <title>행복한제자교회 · 크리스마스 타운</title>
     <link rel="icon" href="assets/star.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="town.css" />
     <link rel="stylesheet" href="games.css" />
@@ -23,12 +23,26 @@
     <link rel="stylesheet" href="town-world.css" />
     <script defer src="assets/lucide.min.js"></script>
     <script defer src="assets/qrcode.min.js"></script>
-    <script type="module" src="app.js"></script>
+    <script type="module">
+      import('./app.js').catch(error => {
+        const status = document.getElementById('starting');
+        status.hidden = false;
+        document.getElementById('load-step').textContent = '마을을 불러오지 못했어요. 파일을 브라우저로 열거나 다시 시도해 주세요.';
+        const retry=document.createElement('button');
+        retry.className='btn gold';
+        retry.textContent='다시 시도';
+        retry.onclick=()=>location.reload();
+        status.append(retry);
+        console.error(error);
+      });
+    </script>
   </head>
   <body>
+    <aside id="starting" role="status"><b>크리스마스 타운</b><p id="load-step">눈 내리는 마을을 준비하고 있어요.</p><small>화면이 바뀌지 않으면 파일을 내려받아 브라우저로 열어 주세요.</small><a href="https://yeomt.github.io/christmas-town/">공개 사이트 열기</a></aside>
     <main id="plaza" class="town-world">
-      <section class="world-card" id="world-card" aria-label="별빛 교회 마당">
+      <section class="world-card" id="world-card" aria-label="행복한제자교회 마당">
         <div class="stage" id="stage">
+          <canvas id="village-3d" aria-hidden="true"></canvas>
           <canvas
             id="village"
             tabindex="0"
@@ -38,7 +52,7 @@
             <div class="town-location">
               <img src="assets/star.svg" alt="" />
               <div>
-                <b id="town-name">크리스마스 타운</b><span id="scene-name">별빛 교회 마당</span>
+                <b id="town-name">크리스마스 타운</b><span id="scene-name">행복한제자교회 마당</span>
               </div>
             </div>
             <div class="town-hud-actions">
@@ -53,14 +67,16 @@
           <div class="camera-tool" aria-label="시야 조절">
             <button id="camera-plus" aria-label="확대"><i data-lucide="plus"></i></button>
             <button id="camera-minus" aria-label="축소"><i data-lucide="minus"></i></button>
+            <button id="camera-center" aria-label="내 위치"><i data-lucide="locate-fixed"></i></button>
             <button id="camera-start" aria-label="사진 모드"><i data-lucide="camera"></i></button>
           </div>
+          <button id="outdoors" hidden><i data-lucide="door-open"></i>광장으로</button><button id="walk-status" aria-live="polite" hidden></button>
           <div class="photo-actions">
             <button id="camera-save" class="btn gold"><i data-lucide="camera"></i>사진 저장</button
             ><button id="camera-end" class="btn subtle">돌아가기</button>
           </div>
           <p id="town-connection-note" class="town-connection-note" role="status" hidden></p>
-          <div class="town-walk-tip" id="move-tip">땅을 눌러 걷기 <span>· 방향키 / WASD</span></div>
+          <div class="town-walk-tip" id="move-tip">건물이나 길을 한 번 눌러요</div>
         </div>
       </section>
       <nav class="town-dock" aria-label="마을 메뉴">

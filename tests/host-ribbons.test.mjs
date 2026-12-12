@@ -122,7 +122,7 @@ test('official timed round has a synchronized ready period, deadline and bounded
   applyAction(state, guest.id, 'finish', result, 89000);
   applyAction(state, guest.id, 'finish', result, 95000);
   assert.equal(state.scores[0].rounds, 1);
-  applyAction(state, host.id, 'start', { gameId: 'race', durationSeconds: 30 }, 95001);
+  applyAction(state, host.id, 'start', { gameId: 'gifts', durationSeconds: 30 }, 95001);
   assert.notEqual(state.round.id, round.id);
 });
 test('untimed legacy official rounds retain their existing finish behavior', () => {

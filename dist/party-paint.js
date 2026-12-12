@@ -1,3 +1,4 @@
+import { asset } from './local-assets.js';
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export const mix = (a, b, t) => a + (b - a) * t;
 export function rng(seed) {
@@ -28,7 +29,7 @@ export function drawScenery(g, id, x, y, w, h) {
   if (!scenery.has(id)) {
     const picture = new Image();
     picture.decoding = 'async';
-    picture.src = new URL('./art/party-' + id + '-night.webp', import.meta.url).href;
+    picture.src=asset('art/party-'+id+'-night.webp');
     scenery.set(id, picture);
   }
   const picture = scenery.get(id);

@@ -329,7 +329,7 @@ main {
   flex: 1;
   min-height: 300px;
   aspect-ratio: 2.17;
-  background: #27304c url('art/winter-plaza-bare.png') center/cover no-repeat;
+  background: #27304c;
   overflow: hidden;
 }
 .stage canvas {
@@ -1486,7 +1486,8 @@ footer button {
   *:before {
     scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+    /* A nonzero duration implicitly animates all layout properties on rotation. */
+    transition: none !important;
   }
 }
 .account b {

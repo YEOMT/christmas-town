@@ -1,7 +1,6 @@
-import { firebaseConfig, firebaseConfigured } from './firebase-config.js';
+import { firebaseConfig, firebaseConfigured, PROTOCOL_VERSION } from './firebase-config.js';
 import {
   applyAction,
-  cleanText,
   freshState,
   identifyHost,
   makeKey,
@@ -21,7 +20,12 @@ function loadSDK() {
     ['app', 'auth', 'database'].map(
       (name) => import(`https://www.gstatic.com/firebasejs/${SDK_VERSION}/firebase-${name}.js`),
     ),
-  ).then((parts) => Object.assign({}, ...parts));
+  )
+    .then((parts) => Object.assign({}, ...parts))
+    .catch(() => {
+      sdkPromise = null;
+      throw Error('Firebase를 불러올 수 없어요. 인터넷 연결을 확인해 주세요.');
+    });
   return sdkPromise;
 }
 
@@ -55,41 +59,87 @@ function failure(error) {
   return { ok: false, error: message };
 }
 
-// The injectable SDK argument is only used by the local adapter contract tests.
-export async function connectFirebaseTown(
-  { room, createEvent = null, profile = {}, onState = () => {}, onStatus = () => {} },
-  injectedSDK,
-) {
+async function session(room, injectedSDK) {
   if (!injectedSDK && !firebaseConfigured()) throw Error('온라인 모임 연결을 준비하고 있어요.');
-  if (!/^[\p{L}\p{N}_-]{1,48}$/u.test(room || '')) throw Error('초대 코드를 확인해 주세요.');
-  if (createEvent && !EVENT_ROOM.test(room)) throw Error('새 행사방의 초대 코드를 확인해 주세요.');
+  if (!EVENT_ROOM.test(room)) throw Error('초대 코드를 확인해 주세요.');
   const sdk = injectedSDK || (await loadSDK());
   const app =
     sdk.getApps().find((item) => item.name === 'christmas-town') ||
     sdk.initializeApp(firebaseConfig, 'christmas-town');
   const auth = sdk.getAuth(app);
-  await sdk.setPersistence(auth, sdk.browserLocalPersistence);
+  try {
+    await sdk.setPersistence(auth, sdk.browserLocalPersistence);
+  } catch {
+    await sdk.setPersistence(auth, sdk.inMemoryPersistence);
+  }
   await auth.authStateReady();
   const user = auth.currentUser || (await sdk.signInAnonymously(auth)).user;
   const id = user.uid;
   const db = sdk.getDatabase(app);
   const path = `towns/${room}`;
-  const at = (suffix = '') => sdk.ref(db, suffix ? `${path}/${suffix}` : path);
+  // The previous control branch is archived read-only. Old ceremony
+  // snapshots had a 400-point total and must never become current again.
+  const at = (key = '') => {
+    const suffix = key.replace(/^control(?=\/|$)/, 'controlV4');
+    return sdk.ref(db, suffix ? `${path}/${suffix}` : path);
+  };
+  return { sdk, db, at, id };
+}
+async function readMeta(sdk, at) {
+  const [result, ended] = await Promise.all([sdk.get(at('meta')), sdk.get(at('control/closed'))]);
+  const meta = result.val();
+  if (!meta?.creatorId)
+    throw Error('이 초대 코드의 모임을 찾을 수 없어요. 진행자에게 코드를 확인해 주세요.');
+  if (meta.protocol != null && meta.protocol !== PROTOCOL_VERSION)
+    throw Error('마을 버전이 달라요. 최신 주소로 다시 열어 주세요.');
+  if (ended.val() === true) throw Error('이미 마감된 모임이에요.');
+  return meta;
+}
+async function withDeadline(signal, start, ms = 10000) {
+  const guard = new AbortController();
+  const cancel = () => guard.abort();
+  const timer = setTimeout(cancel, ms);
+  signal?.addEventListener('abort', cancel, { once: true });
+  try {
+    const timedOut = new Promise((_, reject) =>
+      guard.signal.addEventListener(
+        'abort',
+        () => reject(Error('접속 시간이 길어지고 있어요. 인터넷을 확인하고 다시 시도해 주세요.')),
+        { once: true },
+      ),
+    );
+    if (signal?.aborted) cancel();
+    return await Promise.race([timedOut, start(guard.signal)]);
+  } catch (error) {
+    cancel();
+    throw Error(failure(error).error);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', cancel);
+  }
+}
+export function getFirebaseEventInfo(room, signal) {
+  return withDeadline(signal, async () => {
+    const { sdk, at } = await session(room);
+    return { name: (await readMeta(sdk, at)).name };
+  });
+}
+// The injectable SDK argument is only used by local adapter contract tests.
+export function connectFirebaseTown(options, injectedSDK) {
+  return withDeadline(options.signal, (guard) => enter(options, injectedSDK, guard));
+}
+async function enter(
+  { room, createEvent = null, profile = {}, onState = () => {}, onStatus = () => {} },
+  injectedSDK,
+  guard,
+) {
+  const { sdk, at, db, id } = await session(room, injectedSDK);
+  guard.throwIfAborted();
   const playerRef = at(`players/${id}`);
   const recordRef = at(`records/${id}`);
   const connectionId = makeKey();
   const presenceRef = at(`presence/${id}/${connectionId}`);
-  const clockOffset = await new Promise((resolve, reject) => {
-    let stop;
-    stop = sdk.onValue(
-      sdk.ref(db, '.info/serverTimeOffset'),
-      (snapshot) => {
-        resolve(Number(snapshot.val()) || 0);
-        queueMicrotask(() => stop?.());
-      },
-      reject,
-    );
-  });
+  let clockOffset = 0;
   const now = () => Date.now() + clockOffset;
   let closed = false,
     ready = false,
@@ -103,6 +153,11 @@ export async function connectFirebaseTown(
     pendingMovement = {};
   const unsubscribers = [];
   const claims = new Map();
+  let epoch = 0;
+  let activeMove = Promise.resolve();
+  function checkConnection(expected) {
+    if (closed || expected !== epoch) throw Error('연결이 바뀌었어요. 다시 눌러 주세요.');
+  }
   const cache = {
     players: {},
     presence: {},
@@ -117,13 +172,20 @@ export async function connectFirebaseTown(
     ribbons: {},
   };
 
+  guard.addEventListener('abort', close, { once: true });
+  unsubscribers.push(
+    sdk.onValue(sdk.ref(db, '.info/serverTimeOffset'), (snapshot) => {
+      clockOffset = Number(snapshot.val()) || 0;
+    }),
+  );
   if (createEvent) {
     const name = roomName(createEvent.name);
     if (!name) throw Error('행사 이름을 입력해 주세요.');
     const created = await sdk.runTransaction(
       at('meta'),
       (current) => {
-        if (!current) return { creatorId: id, name, createdAt: now() };
+        if (!current && !closed)
+          return { creatorId: id, name, createdAt: now(), protocol: PROTOCOL_VERSION };
         return undefined;
       },
       { applyLocally: false },
@@ -132,9 +194,8 @@ export async function connectFirebaseTown(
     if (!created.committed && created.snapshot.val()?.creatorId !== id)
       throw Error('이미 사용 중인 초대 코드예요. 새 모임을 만들어 주세요.');
   }
-  const meta = (await sdk.get(at('meta'))).val();
-  if (!meta?.creatorId)
-    throw Error('이 초대 코드의 모임을 찾을 수 없어요. 호스트에게 코드를 확인해 주세요.');
+  const meta = await readMeta(sdk, at);
+  guard.throwIfAborted();
   cache.meta = meta;
   await sdk.set(at(`members/${id}`), true);
   const initialKeys = [
@@ -154,13 +215,19 @@ export async function connectFirebaseTown(
     }),
   );
 
+  guard.throwIfAborted();
+  if (cache.control.closed === true) throw Error('이미 마감된 모임이에요.');
   const previous = cache.players[id];
   const hasOtherTab = Object.keys(cache.presence[id] || {}).length > 0;
   localPlayer = previous ? plain(previous) : newPlayer(makeKey(), profile, now());
   localPlayer.id = id;
   if (!isArcade(localPlayer.attempt?.gameId)) delete localPlayer.attempt;
   if (!isArcade(localPlayer.game?.id)) delete localPlayer.game;
-  if (!previous || !hasOtherTab) {
+  if (
+    !previous ||
+    !hasOtherTab ||
+    (previous.area === 'church' && cache.churchSlots[previous.churchSlot] !== id)
+  ) {
     localPlayer.area = 'plaza';
     localPlayer.seat = null;
     localPlayer.churchSlot = null;
@@ -178,6 +245,7 @@ export async function connectFirebaseTown(
   localPlayer.emoteUntil = 0;
   setAppearance(localPlayer, profile);
   await sdk.set(playerRef, plain(localPlayer));
+  guard.throwIfAborted();
   cache.players[id] = plain(localPlayer);
 
   function currentState() {
@@ -213,7 +281,10 @@ export async function connectFirebaseTown(
         : Object.values(state.round.members || {});
       state.round.finished = Object.keys(cache.finished[state.round.id] || {});
     }
-    state.finalResults = cache.control?.finalResults || null;
+    state.chatPaused = cache.control?.chatPaused === true;
+    state.closed = cache.control?.closed === true;
+    state.finalResults =
+      cache.control?.finalResults?.edition === 4 ? cache.control.finalResults : null;
     state.travel = cache.control?.travel || null;
     state.ribbons = plain(cache.ribbons || {});
     state.candles = plain(cache.candles || {});
@@ -239,10 +310,12 @@ export async function connectFirebaseTown(
     return failure(error);
   }
   async function writePlayer(next) {
+    const started = epoch;
     const patch = changes(localPlayer, next);
     // Area/seat/attempt changes become authoritative only after persistence.
     // Movement uses its own explicitly optimistic, coalesced path below.
     if (Object.keys(patch).length) await sdk.update(playerRef, patch);
+    checkConnection(started);
     localPlayer = plain(next);
     cache.players[id] = plain(localPlayer);
     emit();
@@ -250,23 +323,30 @@ export async function connectFirebaseTown(
   async function flushMovement() {
     clearTimeout(moveTimer);
     moveTimer = null;
-    if (!Object.keys(pendingMovement).length || closed) return;
+    if (!Object.keys(pendingMovement).length || closed) return activeMove;
     const patch = pendingMovement;
     pendingMovement = {};
-    await sdk.update(playerRef, patch);
+    const pending = sdk.update(playerRef, patch);
+    activeMove = pending.catch(() => {});
+    await pending;
   }
   async function releaseClaim(kind, index) {
     if (index == null) return;
     const key = `${kind}/${index}`;
+    const registration = claims.get(key);
     const ref = at(key);
     await sdk.runTransaction(ref, (owner) => (owner === id ? null : undefined), {
       applyLocally: false,
     });
-    await claims.get(key)?.cancel();
+    if (registration !== claims.get(key)) return;
+    // A disconnect may occur between the transaction and its acknowledgement.
+    // Never hold the action queue hostage to a late cancel acknowledgement.
+    registration?.cancel().catch(() => {});
     claims.delete(key);
     if (cache[kind][index] === id) delete cache[kind][index];
   }
   async function claim(kind, index) {
+    const started = epoch;
     const ref = at(`${kind}/${index}`);
     const result = await sdk.runTransaction(
       ref,
@@ -274,20 +354,33 @@ export async function connectFirebaseTown(
       { applyLocally: false },
     );
     if (!result.committed) return false;
+    checkConnection(started);
     const disconnected = sdk.onDisconnect(ref);
-    await disconnected.remove();
+    try {
+      await disconnected.remove();
+    } catch (error) {
+      await releaseClaim(kind, index).catch(() => {});
+      throw error;
+    }
+    checkConnection(started);
     claims.set(`${kind}/${index}`, disconnected);
     cache[kind][index] = id;
     return true;
   }
   async function churchSlot() {
-    for (let i = 0; i < 30; i++) {
+    // Distribute simultaneous host travel across slots instead of having
+    // every phone contend for slot zero, then one, and so on.
+    const memberIds = Object.keys(cache.control?.travel?.memberIds || {}).sort();
+    const offset = Math.max(0, memberIds.indexOf(id));
+    for (let n = 0; n < 30; n++) {
+      const i = (offset + n) % 30;
       if (cache.churchSlots[i] && cache.churchSlots[i] !== id) continue;
       if (await claim('churchSlots', i)) return i;
     }
     throw Error('예배당 30명이 모두 모였어요. 자리가 나면 입장할 수 있어요.');
   }
   async function applyPendingTravel() {
+    const started = epoch;
     const travel = cache.control?.travel;
     if (
       closed ||
@@ -299,11 +392,15 @@ export async function connectFirebaseTown(
       return;
     // Each client moves only its own player and reserves its own admission slot.
     await run('enterArea', { area: travel.area });
+    checkConnection(started);
     await writePlayer({ ...localPlayer, travelId: travel.id, game: null });
   }
   async function run(type, payload) {
+    const started = epoch;
     if (closed) throw Error('광장을 떠났어요.');
     if (!online) throw Error('연결을 다시 확인하고 있어요. 잠시 뒤 눌러 주세요.');
+    if ((type === 'finish' || type === 'finishAttempt') && !isArcade(payload.gameId))
+      throw Error('도전 종목을 다시 골라 주세요.');
     if (type === 'ribbonCollect' && payload.position) {
       await run('move', {
         x: payload.position.x,
@@ -313,6 +410,7 @@ export async function connectFirebaseTown(
       });
     }
     if (type !== 'move' && type !== 'gameMove') await flushMovement();
+    checkConnection(started);
     let state = currentState();
     const before = plain(localPlayer);
     if (type === 'ribbonCollect') {
@@ -357,7 +455,7 @@ export async function connectFirebaseTown(
         next.churchSlot = slot;
         await writePlayer(next);
       } catch (error) {
-        await releaseClaim('churchSlots', slot);
+        if (started === epoch) await releaseClaim('churchSlots', slot);
         throw error;
       }
       return;
@@ -374,12 +472,24 @@ export async function connectFirebaseTown(
         if (before.seat != null && before.seat !== payload.seat)
           await releaseClaim('seats', before.seat);
       } catch (error) {
-        if (before.seat !== payload.seat) await releaseClaim('seats', payload.seat);
+        if (started === epoch && before.seat !== payload.seat)
+          await releaseClaim('seats', payload.seat);
         throw error;
       }
       return;
     }
-    if (type === 'start' || type === 'end' || type === 'publishResults' || type === 'hostTravel') {
+    if (
+      ['start', 'end', 'publishResults', 'hostTravel', 'pauseChat', 'closeEvent'].includes(type)
+    ) {
+      if (type === 'hostTravel') {
+        const [players, presence] = await Promise.all([
+          sdk.get(at('players')),
+          sdk.get(at('presence')),
+        ]);
+        checkConnection(started);
+        cache.players = players.val() || {};
+        cache.presence = presence.val() || {};
+      }
       let error;
       const result = await sdk.runTransaction(
         at('control'),
@@ -392,7 +502,9 @@ export async function connectFirebaseTown(
                   finished: Object.keys(cache.finished[control.round.id] || {}),
                 }
               : null;
-            draft.finalResults = control?.finalResults?.edition === 3 ? control.finalResults : null;
+            draft.finalResults = control?.finalResults?.edition === 4 ? control.finalResults : null;
+            draft.chatPaused = control?.chatPaused === true;
+            draft.closed = control?.closed === true;
             draft.travel = control?.travel || null;
             applyAction(draft, id, type, payload, now());
             if (draft.round)
@@ -402,6 +514,8 @@ export async function connectFirebaseTown(
             return plain({
               round: draft.round,
               finalResults: draft.finalResults,
+              chatPaused: draft.chatPaused,
+              closed: draft.closed,
               travel: draft.travel,
             });
           } catch (err) {
@@ -412,6 +526,7 @@ export async function connectFirebaseTown(
         { applyLocally: false },
       );
       if (!result.committed) throw error || Error('진행 상태를 다시 확인해 주세요.');
+      checkConnection(started);
       cache.control = result.snapshot.val() || {};
       if (type === 'hostTravel') await applyPendingTravel();
       emit();
@@ -423,8 +538,10 @@ export async function connectFirebaseTown(
       if (type === 'finish') cache.control = (await sdk.get(at('control'))).val() || {};
       else {
         const stored = (await sdk.get(playerRef)).val();
+        checkConnection(started);
         localPlayer.attempt = stored?.attempt || null;
       }
+      checkConnection(started);
       state = currentState();
       const recordId = type === 'finish' ? payload.roundId : payload.attemptId;
       if (!/^[a-f0-9]{24}$/.test(recordId || ''))
@@ -451,6 +568,7 @@ export async function connectFirebaseTown(
       );
       if (!result.committed)
         throw recordError || Error('기록을 저장하지 못했어요. 다시 눌러 주세요.');
+      checkConnection(started);
       cache.records[id] = result.snapshot.val();
       if (type === 'finish') {
         await sdk.set(at(`finished/${recordId}/${id}`), true);
@@ -476,15 +594,27 @@ export async function connectFirebaseTown(
     }
     const next = state.players.find((p) => p.id === id);
     if (type === 'enterArea' && payload.area !== 'church') next.churchSlot = null;
+    if (type === 'profile' && cache.records[id]) {
+      const playerPatch = changes(localPlayer, next);
+      const patch = Object.fromEntries(
+        Object.entries(playerPatch).map(([field, value]) => [`players/${id}/${field}`, value]),
+      );
+      patch[`records/${id}/name`] = next.name;
+      patch[`records/${id}/color`] = next.color;
+      // Update both public appearances together. A failed record validation
+      // must not leave the avatar committed while its editor shows an error.
+      await sdk.update(at(), patch);
+      checkConnection(started);
+      cache.players[id] = localPlayer = plain(next);
+      Object.assign(cache.records[id], { name: next.name, color: next.color });
+      emit();
+      return;
+    }
     await writePlayer(next);
     if (type === 'stand' || (type === 'enterArea' && payload.area !== 'church'))
       await releaseClaim('seats', before.seat);
     if (type === 'enterArea' && payload.area !== 'church')
       await releaseClaim('churchSlots', before.churchSlot);
-    if (type === 'profile' && cache.records[id]) {
-      await sdk.update(recordRef, { name: localPlayer.name, color: localPlayer.color });
-      Object.assign(cache.records[id], { name: localPlayer.name, color: localPlayer.color });
-    }
   }
 
   for (const key of initialKeys) {
@@ -517,23 +647,36 @@ export async function connectFirebaseTown(
       ),
     );
   }
-  let reconnecting = Promise.resolve();
+  let reconnecting = Promise.resolve(),
+    confirm,
+    rejectFirst;
+  const firstJoin = new Promise((resolve, reject) => {
+    confirm = resolve;
+    rejectFirst = reject;
+  });
   unsubscribers.push(
     sdk.onValue(
       sdk.ref(db, '.info/connected'),
       (snapshot) => {
         if (closed) return;
+        const current = ++epoch;
         if (!snapshot.val()) {
           online = false;
-          onStatus('reconnecting');
+          queue = activeMove = reconnecting = Promise.resolve();
+          claims.clear();
+          clearTimeout(moveTimer);
+          moveTimer = null;
+          pendingMovement = {};
+          if (hasConnected) onStatus('reconnecting');
           return;
         }
         reconnecting = reconnecting
           .then(async () => {
-            if (closed) return;
+            if (closed || current !== epoch) return;
             await sdk.onDisconnect(presenceRef).remove();
-            if (closed) return;
+            if (closed || current !== epoch) return;
             await sdk.set(presenceRef, true);
+            if (closed || current !== epoch) return;
             (cache.presence[id] ||= {})[connectionId] = true;
             // Server disconnect hooks released any chairs and church admission slots.
             // Reconnect safely in the plaza instead of showing an unreserved seat.
@@ -546,21 +689,28 @@ export async function connectFirebaseTown(
               await writePlayer(next);
               claims.clear();
             }
+            if (closed || current !== epoch) return;
             online = true;
             hasConnected = true;
             await applyPendingTravel();
+            if (closed || current !== epoch) return;
             onStatus('online');
+            confirm();
             emit();
           })
-          .catch(networkError);
+          .catch((error) => {
+            if (closed || current !== epoch) return;
+            if (!ready) rejectFirst(error);
+            else networkError(error);
+          });
       },
-      networkError,
+      (error) => (ready ? networkError(error) : rejectFirst(error)),
     ),
   );
 
-  const pageHide = (event) => {
+  function pageHide(event) {
     if (!event.persisted) close();
-  };
+  }
   window.addEventListener('pagehide', pageHide);
   function close() {
     if (closed) return;
@@ -570,12 +720,20 @@ export async function connectFirebaseTown(
     clearTimeout(emitTimer);
     for (const stop of unsubscribers) stop();
     window.removeEventListener('pagehide', pageHide);
-    sdk.remove(presenceRef).catch(() => {});
-    if (Object.keys(cache.presence[id] || {}).filter((key) => key !== connectionId).length === 0) {
+    if (localPlayer) sdk.remove(presenceRef).catch(() => {});
+    if (
+      localPlayer &&
+      Object.keys(cache.presence[id] || {}).filter((key) => key !== connectionId).length === 0
+    ) {
       releaseClaim('seats', localPlayer.seat).catch(() => {});
       releaseClaim('churchSlots', localPlayer.churchSlot).catch(() => {});
     }
   }
+  await firstJoin;
+  guard.throwIfAborted();
+  const initialState = visibleState(currentState(), now());
+  if (!initialState.players.some((p) => p.id === id) || (createEvent && initialState.hostId !== id))
+    throw Error('입장 상태를 확인할 수 없어요. 다시 시도해 주세요.');
   // App obtains the returned id before its first state render.
   initialTimer = setTimeout(() => {
     ready = true;
@@ -584,12 +742,18 @@ export async function connectFirebaseTown(
   return {
     id,
     mode: 'firebase',
+    initialState,
     close,
     async send(type, payload = {}) {
-      const task = queue.then(() => run(type, payload));
+      if (closed || !online) return failure(Error('마을에 다시 연결 중이에요.'));
+      const queuedAt = epoch;
+      const task = queue.then(() => {
+        checkConnection(queuedAt);
+        return run(type, payload);
+      });
       queue = task.catch(() => {});
       try {
-        await task;
+        await withDeadline(null, () => task, 9000);
         return { ok: true };
       } catch (error) {
         return failure(error);

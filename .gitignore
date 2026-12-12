@@ -7,3 +7,5 @@ database-debug.log*
 .env.*
 *-service-account*.json
 serviceAccount*.json
+release/
+test-results/

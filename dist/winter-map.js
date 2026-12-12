@@ -3,6 +3,7 @@ export const WIDTH = 3600,
   HEIGHT = 2300,
   SPEED = 198;
 export const START = { x: 0.477, y: 0.575 };
+export const CHURCH_NAME = '행복한제자교회';
 export const norm = (x, y) => ({ x: x / WIDTH, y: y / HEIGHT });
 export const pixels = (p) => ({ x: p.x * WIDTH, y: p.y * HEIGHT });
 export const travelStops = [
@@ -24,7 +25,7 @@ export function region(x, y) {
   if (y < 765) return '전나무 숲길';
   if (x > 2570) return '코코아 카페 앞길';
   if (x > 1850 && y < 1030) return '트리 뒤 눈길';
-  if (x < 1600 && y < 1340) return '별빛교회 앞마당';
+  if (x < 1600 && y < 1340) return CHURCH_NAME + ' 앞마당';
   return '트리 광장';
 }
 export const roads = [
@@ -158,33 +159,46 @@ for (const [x, y, n, w, h] of [
 for (let x = 51; x < 3590; x += 56 + rand() * 55)
   pinewoods.push([x, 2273 + rand() * 100, 0.8 + rand() * 0.56]);
 export const riverX = (y) => 1800 + 0.5 * (1900 - y) + Math.sin((y - 1840) / 84) * 35;
-const blockers = buildings.map(([type, x, y, k]) => {
-  const [w, h] = {
-    church: [255, 103],
-    pine: [94, 68],
-    cafe: [119, 70],
-    shop: [114, 66],
-    house: [121, 61],
-  }[type];
-  return [x, y - k * h * 0.72, w * k + 10, h * k * 0.7 + 11];
-});
+// Buildings face south. Their origin on the ground is the front wall, not
+// the center of the roof. Leave a quarter metre for the character's boots.
+const footprints = { church: [8.2, 5], cafe: [6.5, 4], shop: [5, 3.5], house: [4.3, 3] };
+const blockers = buildings
+  .filter(([type]) => type !== 'pine')
+  .map(([type, x, y]) => {
+    const [w, d] = footprints[type];
+    return [x, y - d * 24, w * 24 + 12, d * 24 + 12];
+  });
 blockers.push(
   [533, 652, 128, 60],
   [652, 713, 63, 26],
   [2758, 643, 95, 52],
   [3060, 721, 75, 26],
   [495, 1319, 71, 39],
-  [2250, 1329, 51, 22],
+  [2250, 1329, 84, 53],
+  [2630, 1280, 64, 25],
   [2774, 1634, 101, 18],
   [1722, 384, 61, 18],
   [831, 1773, 58, 28],
   [1280, 1561, 54, 18],
 );
 for (const [x, y, k] of pinewoods) if (k > 0.55) blockers.push([x, y - 15, 21 * k, 18 * k]);
+// A single long tap can test thousands of floor positions. Index the static
+// footprints once rather than testing every tree on every step of A*.
+const tile = 128,
+  across = Math.ceil(WIDTH / tile);
+const buckets = Array.from({ length: across * Math.ceil(HEIGHT / tile) }, () => []);
+for (const box of blockers) {
+  const [x, y, w, h] = box;
+  for (let j = Math.max(0, Math.floor((y - h) / tile)); j <= Math.floor((y + h) / tile); j++)
+    for (let i = Math.max(0, Math.floor((x - w) / tile)); i <= Math.floor((x + w) / tile); i++)
+      buckets[j * across + i]?.push(box);
+}
 export function clear(x, y) {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
   if (x < 104 || x > 3496 || y < 346 || y > 2160) return false;
+  if ((x - 1980) ** 2 + (y - 1166) ** 2 < 51 ** 2) return false;
   if (y > 1598 && Math.abs(x - riverX(y)) < 105 && (y < 1797 || y > 1910)) return false;
-  for (const [cx, cy, w, h] of blockers)
+  for (const [cx, cy, w, h] of buckets[Math.floor(y / tile) * across + Math.floor(x / tile)])
     if (Math.abs(cx - x) < w && Math.abs(cy - y) < h) return false;
   return true;
 }
@@ -255,7 +269,7 @@ export function route(a, b) {
       for (let i = u; i !== -1; i = prev[i]) raw.push(cell(i));
       const output = [];
       let point = a;
-      for (let j = raw.length - 1; j >= 0;) {
+      for (let j = raw.length - 1; j >= 0; ) {
         let i = 0;
         while (i < j && !canWalk(point, raw[i])) i++;
         point = raw[i];
@@ -280,29 +294,27 @@ export function route(a, b) {
 }
 export const spots = [
   // key, label, centre of artwork, touch radii, approach
-  ['church', '별빛교회', 1380, 1000, 204, 168, 1400, 1218],
+  ['church', CHURCH_NAME, 1380, 1000, 204, 168, 1400, 1218],
   ['tree', '트리 꾸미기', 1980, 979, 114, 131, 1930, 1220],
-  ['gifts', '예물 뽑기', 1980, 1144, 155, 48, 2050, 1230],
+  ['gifts', '예물 뽑기', 2250, 1273, 84, 94, 2250, 1390],
   ['cafe', '코코아 카페', 2895, 1176, 164, 150, 2860, 1385],
   ['tower', '선물탑 쌓기', 748, 1290, 147, 138, 766, 1488],
-  ['race', '낙타 레이스', 550, 652, 196, 132, 577, 802],
+  ['tent', '동방박사 캠프', 550, 652, 196, 132, 577, 802],
   ['starlight', '별빛 날리기', 1939, 343, 82, 75, 1926, 425],
   ['view', '마을 전망대', 1705, 361, 70, 52, 1728, 441],
-  ['ranking', '순위 게시판', 2250, 1284, 80, 70, 2250, 1390],
+  ['ranking', '순위 게시판', 2630, 1235, 80, 70, 2630, 1370],
   ['market', '쿠키 가게', 495, 1280, 78, 76, 491, 1381],
   ['post', '우체통', 965, 1302, 42, 54, 960, 1373],
   ['bell', '작은 종', 1124, 512, 78, 40, 1118, 613],
   ['fire', '모닥불', 390, 769, 50, 51, 400, 840],
-  ['sheep', '양 떼 만나기', 2890, 692, 155, 85, 2875, 800],
-  ['bench', '나무 벤치', 2774, 1627, 112, 42, 2774, 1686],
-  ['bench', '광장 벤치', 1280, 1552, 74, 44, 1280, 1600],
+  ['pasture', '목자의 들판', 2890, 692, 155, 85, 2875, 800],
+  ['bench:0', '나무 벤치', 2774, 1627, 112, 42, 2774, 1686],
+  ['bench:1', '광장 벤치', 1280, 1552, 74, 44, 1280, 1600],
   ['snowman', '눈사람', 831, 1728, 56, 75, 872, 1810],
   ['bridge', '눈꽃다리', 1795, 1842, 74, 30, 1800, 1842],
-  ['lamp', '가로등', 624, 1685, 38, 77, 612, 1786],
+  ['lamp', '가로등', 624, 1685, 38, 77, 628, 1760],
   ['pond', '빙판', 1330, 1870, 141, 70, 1330, 1880],
-  ['rabbit', '숲속 토끼', 2180, 725, 51, 55, 2190, 790],
   ['oven', '군고구마', 362, 1150, 62, 40, 425, 1225],
-  ['bird', '겨울새', 2346, 1540, 55, 54, 2338, 1609],
 ];
 export const descriptions = {
   market: [

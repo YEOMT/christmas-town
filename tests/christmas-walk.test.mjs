@@ -48,14 +48,14 @@ test('All twelve Christmas readings are distinct and cover the actual trail in s
     if (v.url) assert.match(v.url, /^https:\/\/ebible.org\/engwebp\/[A-Z0-9]+\.htm#V\d+$/);
   });
 });
-test('Only the four featured games have stations, score entries and playable icons', async () => {
+test('Only the three featured games have stations, score entries and playable icons', async () => {
   const ids = GAMES.map((g) => g.id);
-  assert.deepEqual(ids, ['starlight', 'race', 'tower', 'gifts']);
+  assert.deepEqual(ids, ['starlight', 'tower', 'gifts']);
   for (const g of GAMES) {
     assert.equal(spots.filter((s) => s[0] === g.id && s[1] === g.title).length, 1);
     await access(new URL('../dist/' + g.image, import.meta.url));
   }
-  for (const path of ['app.js', 'index.html', 'room-entry.js', 'village.js', 'winter-map.js']) {
+  for (const path of ['app.js', 'index.html', 'room-entry.js', 'cozy-view.js', 'winter-map.js']) {
     const body = await readFile(new URL('../dist/' + path, import.meta.url), 'utf8');
     assert.doesNotMatch(body, /경품권|선물 추첨|합심 썰매|협동 말씀 여정|별빛 언덕/);
   }

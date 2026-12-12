@@ -187,7 +187,7 @@ await deny('chat cannot impersonate', `${room}/chat/message2`, {
 await deny('chat text bounded', `${room}/chat/message3`, {
   uid: bob,
   method: 'PUT',
-  body: { ...chat, id: 'message3', text: 'x'.repeat(181) },
+  body: { ...chat, id: 'message3', text: 'x'.repeat(161) },
 });
 const round = {
   id: 'round1',
@@ -196,12 +196,16 @@ const round = {
   members: [alice, bob],
   memberIds: { [alice]: true, [bob]: true },
 };
-await deny('guests cannot start a round', `${room}/control`, {
+await deny('guests cannot start a round', `${room}/controlV4`, {
   uid: bob,
   method: 'PUT',
   body: { round },
 });
-await allow('host starts round', `${room}/control`, { uid: alice, method: 'PUT', body: { round } });
+await allow('host starts round', `${room}/controlV4`, {
+  uid: alice,
+  method: 'PUT',
+  body: { round },
+});
 await allow('member finishes own result', `${room}/finished/round1/${bob}`, {
   uid: bob,
   method: 'PUT',
@@ -291,8 +295,8 @@ for (const version of [0, 2, 2.5, 5])
       body: version,
     },
   );
-await allow(
-  'archived version 1 remains readable and writable',
+await deny(
+  'retired race is read only even in previous records',
   `${room}/records/${bob}/previousGames/race`,
   {
     uid: bob,
@@ -300,7 +304,7 @@ await allow(
     body: { ...score.games.gifts, rulesVersion: 1 },
   },
 );
-assert.equal(gameIds.length, 4);
+assert.equal(gameIds.length, 3);
 const allGames = Object.fromEntries(
   gameIds.map((gameId) => [
     gameId,
@@ -314,18 +318,18 @@ const allGames = Object.fromEntries(
   ]),
 );
 await allow(
-  'all four games including star distance save with total 400',
+  'all three games including star distance save with total 300',
   `${room}/records/${bob}`,
   {
     uid: bob,
     method: 'PUT',
-    body: { ...upgraded, total: 400, games: allGames },
+    body: { ...upgraded, total: 300, games: allGames },
   },
 );
-await deny('total above four-game cap rejected', `${room}/records/${bob}/total`, {
+await deny('total above three-game cap rejected', `${room}/records/${bob}/total`, {
   uid: bob,
   method: 'PUT',
-  body: 401,
+  body: 301,
 });
 await deny('another record cannot be changed', `${room}/records/${bob}/total`, {
   uid: alice,
@@ -344,13 +348,13 @@ await deny('unknown game rejected', `${room}/records/${bob}/games/unknown`, {
 });
 await deny('whole-room overwrite denied', room, { uid: alice, method: 'PUT', body: { meta } });
 await deny('cross-room read denied', 'towns/CT-WXYZ-6789/players', { uid: bob });
-await allow('host ends round', `${room}/control/round`, { uid: alice, method: 'DELETE' });
+await allow('host ends round', `${room}/controlV4/round`, { uid: alice, method: 'DELETE' });
 await deny('finished round cannot accept new result', `${room}/finished/round1/${alice}`, {
   uid: alice,
   method: 'PUT',
   body: true,
 });
-await allow('host can start the star flight event', `${room}/control/round`, {
+await allow('host can start the star flight event', `${room}/controlV4/round`, {
   uid: alice,
   method: 'PUT',
   body: { ...round, id: 'star-round', gameId: 'starlight' },
@@ -365,32 +369,36 @@ await allow('star flight presence accepted', `${room}/players/${bob}/game`, {
   method: 'PUT',
   body: { id: 'starlight', roundId: 'star-attempt', x: 0.5, y: 0.5, progress: 12345 },
 });
-await allow('four-game ceremony total accepted', `${room}/control/finalResults`, {
+await allow('three-game ceremony total accepted', `${room}/controlV4/finalResults`, {
   uid: alice,
   method: 'PUT',
-  body: { edition: 3, time: now, scores: [{ id: bob, name: '마을 친구', total: 400, rounds: 4 }] },
+  body: { edition: 4, time: now, scores: [{ id: bob, name: '마을 친구', total: 300, rounds: 4 }] },
 });
 await deny(
   'negative points denied for active games',
-  `${room}/records/${bob}/games/race/rawScore`,
+  `${room}/records/${bob}/games/starlight/rawScore`,
   { uid: bob, method: 'PUT', body: -1 },
 );
 await deny(
   'v4 client cannot overwrite v5 even with more points',
-  `${room}/records/${bob}/games/race`,
-  { uid: bob, method: 'PUT', body: { ...allGames.race, rawScore: 12000, rulesVersion: 4 } },
+  `${room}/records/${bob}/games/starlight`,
+  { uid: bob, method: 'PUT', body: { ...allGames.starlight, rawScore: 12000, rulesVersion: 4 } },
 );
-await deny('retired role not accepted on an official round', `${room}/control/round/roles/${bob}`, {
-  uid: alice,
-  method: 'PUT',
-  body: 'soldier',
-});
+await deny(
+  'retired role not accepted on an official round',
+  `${room}/controlV4/round/roles/${bob}`,
+  {
+    uid: alice,
+    method: 'PUT',
+    body: 'soldier',
+  },
+);
 await deny('excess tower floors rejected', `${room}/records/${bob}/games/tower/floors`, {
   uid: bob,
   method: 'PUT',
   body: 51,
 });
-await deny('retired game cannot start', `${room}/control/round`, {
+await deny('retired game cannot start', `${room}/controlV4/round`, {
   uid: alice,
   method: 'PUT',
   body: { ...round, gameId: 'bells' },
@@ -408,11 +416,97 @@ await allow('old record fixture', `${room}/records/${bob}/games/bells`, {
 await allow('new client keeps old entries unchanged', `${room}/records/${bob}`, {
   uid: bob,
   method: 'PUT',
-  body: { ...upgraded, total: 400, games: { ...allGames, bells: score.games.gifts } },
+  body: { ...upgraded, total: 300, games: { ...allGames, bells: score.games.gifts } },
 });
 await deny('retired game cannot change a record', `${room}/records/${bob}/games/bells/score`, {
   uid: bob,
   method: 'PUT',
   body: 55,
 });
+const own = `${room}/records/${bob}`;
+const archived = { ...score.games.gifts, rulesVersion: 5 };
+const raceFixture = {
+  ...upgraded,
+  total: 400,
+  latest: { ...upgraded.latest, gameId: 'race', rulesVersion: 5 },
+  games: { ...allGames, race: archived },
+  previousGames: { race: { ...archived, rulesVersion: 3 } },
+};
+await allow('install fourth-game results from the previous edition', own, {
+  admin: true,
+  method: 'PUT',
+  body: raceFixture,
+});
+await allow('edit name with frozen 400-point record', own + '/name', {
+  uid: bob,
+  method: 'PUT',
+  body: '새 이름',
+});
+for (const branch of ['games', 'previousGames']) {
+  await deny('race record immutable on ' + branch, own + '/' + branch + '/race/score', {
+    uid: bob,
+    method: 'PUT',
+    body: 90,
+  });
+  await deny('race cannot be deleted on ' + branch, own + '/' + branch + '/race', {
+    uid: bob,
+    method: 'DELETE',
+  });
+  await deny('parent cannot be deleted on ' + branch, own + '/' + branch, {
+    uid: bob,
+    method: 'DELETE',
+  });
+}
+await deny('cannot erase old records by replacing parent', own, {
+  uid: bob,
+  method: 'PUT',
+  body: { ...upgraded, total: 300, games: allGames },
+});
+await deny('cannot delete a record including its archives', own, { uid: bob, method: 'DELETE' });
+await allow('new results preserve old race and calculate three-game total', own, {
+  uid: bob,
+  method: 'PUT',
+  body: { ...raceFixture, latest: upgraded.latest, total: 300 },
+});
+await deny('tampered sum below cap rejected', own + '/total', {
+  uid: bob,
+  method: 'PUT',
+  body: 299,
+});
+await deny('cannot create new race', room + '/controlV4/round', {
+  uid: alice,
+  method: 'PUT',
+  body: { ...round, gameId: 'race' },
+});
+await deny('archived ceremony cannot be overwritten by host', room + '/control/finalResults', {
+  uid: alice,
+  method: 'PUT',
+  body: { edition: 3 },
+});
+await deny('guest cannot pause chat', room + '/controlV4/chatPaused', {
+  uid: bob,
+  method: 'PUT',
+  body: true,
+});
+await allow('host pauses chat', room + '/controlV4/chatPaused', {
+  uid: alice,
+  method: 'PUT',
+  body: true,
+});
+await deny('paused guest cannot send chat', room + '/chat/paused', {
+  uid: bob,
+  method: 'PUT',
+  body: { ...chat, id: 'paused' },
+});
+await allow('host closes event', room + '/controlV4', {
+  uid: alice,
+  method: 'PUT',
+  body: { closed: true },
+});
+await deny('closed event blocks new guests', room + '/members/late', {
+  uid: 'late',
+  method: 'PUT',
+  body: true,
+});
+await deny('closed event blocks new attempts', own, { uid: bob, method: 'PUT', body: upgraded });
 console.log(`Firebase emulator: ${passed} permission and schema assertions passed.`);

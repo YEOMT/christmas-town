@@ -6,6 +6,7 @@ import { resolve, dirname, sep, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
 import { EVENT_ROOM, roomName } from './dist/room-entry.js';
+import { PROTOCOL_VERSION } from './dist/firebase-config.js';
 import { activeTotal } from './dist/score-rules.js';
 import {
   applyAction,
@@ -64,6 +65,9 @@ async function loadRoom(name) {
       }));
     if (Array.isArray(saved.ornaments)) state.ornaments = saved.ornaments;
     if (Array.isArray(saved.finalResults?.scores)) state.finalResults = saved.finalResults;
+    if (saved.archivedFinalResults) state.archivedFinalResults = saved.archivedFinalResults;
+    state.closed = saved.closed === true;
+    state.chatPaused = saved.chatPaused === true;
     // Keep archived activity data on disk only, outside the live room state.
     for (const key of ['party', 'partyMembers', 'partyResults', 'quests', 'questLeaders']) {
       if (saved[key] != null) legacy[key] = saved[key];
@@ -106,6 +110,9 @@ function saveRoom(room) {
     scores: room.state.scores,
     ornaments: room.state.ornaments,
     finalResults: room.state.finalResults,
+    archivedFinalResults: room.state.archivedFinalResults,
+    closed: room.state.closed,
+    chatPaused: room.state.chatPaused,
     ...room.legacy,
     candles: room.state.candles,
     ribbons: room.state.ribbons,
@@ -220,18 +227,29 @@ const lanHosts = () =>
   });
 async function handleApi(req, res, name, operation) {
   checkOrigin(req);
+  if (operation === 'meta' && req.method === 'GET') {
+    if (!EVENT_ROOM.test(name)) throw fail(422, '초대 코드를 확인해 주세요.');
+    const room = await getRoom(name);
+    if (room.eventWrite) await room.eventWrite;
+    if (!room.state.event) throw fail(404, '모임이 없어요. 진행자에게 코드를 확인해 주세요.');
+    if (room.state.closed) throw fail(410, '이미 마감된 모임이에요.');
+    return reply(res, 200, { name: room.state.event.name, protocol: PROTOCOL_VERSION });
+  }
   if (operation === 'join' && req.method === 'POST') {
-    const { profile, createEvent } = await bodyOf(req);
+    const { profile, createEvent, protocol } = await bodyOf(req);
+    if (protocol != null && protocol !== PROTOCOL_VERSION)
+      throw fail(409, '마을 버전이 달라요. 새로고침해 주세요.');
     const auth = req.headers.authorization?.replace(/^Bearer /, '');
     const token =
       auth && /^[a-zA-Z\d_-]{43}$/.test(auth) ? auth : randomBytes(32).toString('base64url');
     const id = identity(name, token);
     const room = await getRoom(name);
     if (EVENT_ROOM.test(name)) {
+      if (room.state.closed) throw fail(410, '이미 마감된 모임이에요.');
       if (!room.state.event) {
         const title = roomName(createEvent?.name);
         if (!title) throw fail(422, '등록된 행사방이 없어요. 호스트의 초대 코드를 확인하세요.');
-        room.state.event = { name: title, creatorId: id };
+        room.state.event = { name: title, creatorId: id, protocol: PROTOCOL_VERSION };
         room.eventWrite = saveRoom(room)
           .catch((error) => {
             delete room.state.event;
@@ -240,6 +258,8 @@ async function handleApi(req, res, name, operation) {
           .finally(() => {
             room.eventWrite = null;
           });
+      } else if (room.state.event.protocol != null && protocol !== room.state.event.protocol) {
+        throw fail(409, '마을 버전이 달라요. 새로고침해 주세요.');
       } else if (createEvent && room.state.event.creatorId !== id) {
         throw fail(409, '이미 사용 중인 방 코드예요. 새 모임을 만들어 주세요.');
       }
@@ -322,7 +342,7 @@ async function handleApi(req, res, name, operation) {
     type === 'publishResults' ||
     type === 'start' ||
     type === 'ornament' ||
-    ['ribbonCollect', 'candle'].includes(type) ||
+    ['ribbonCollect', 'candle', 'pauseChat', 'closeEvent'].includes(type) ||
     (type === 'profile' && room.state.scores.some((s) => s.id === id))
   )
     await saveRoom(room);
@@ -348,7 +368,7 @@ const server = http.createServer(async (req, res) => {
         origins: lanHosts().map((host) => 'http://' + host + ':' + server.address().port),
       });
     }
-    const api = /^\/api\/town\/([^/]{1,64})\/(join|events|action|leave)$/.exec(pathname);
+    const api = /^\/api\/town\/([^/]{1,64})\/(join|events|action|leave|meta)$/.exec(pathname);
     if (api && /^[\p{L}\p{N}_-]{1,48}$/u.test(api[1]))
       return await handleApi(req, res, api[1], api[2]);
     if (req.method !== 'GET' && req.method !== 'HEAD') throw fail(405, '지원하지 않는 요청이에요.');

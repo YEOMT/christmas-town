@@ -1,19 +1,18 @@
+import { asset } from './local-assets.js';
 import { arcadeStations, ARCADE_GAMES } from './arcade-games.js';
 import { gameRulesVersion, formatRecord } from './score-rules.js';
-import { oneButtonActionStations } from './one-button-action.js';
 import { ONE_BUTTON_INFO } from './one-button-info.js';
 import { starFlightStation } from './star-flight.js';
 import { partyArcadeStations } from './party-arcade.js';
 
-const { starlight, race, gifts } = ONE_BUTTON_INFO;
-export const GAMES = [starlight, race, ARCADE_GAMES[0], gifts].map((g) => ({
+const { starlight, gifts } = ONE_BUTTON_INFO;
+export const GAMES = [starlight, ARCADE_GAMES[0], gifts].map((g) => ({
   ...g,
-  image: 'art/game-' + g.id + '.svg',
+  image: asset('art/game-' + g.id + '.svg'),
   label: g.category,
 }));
 const stations = {
   starlight: starFlightStation,
-  race: oneButtonActionStations.race,
   tower: arcadeStations.tower,
   gifts: partyArcadeStations.gifts,
 };

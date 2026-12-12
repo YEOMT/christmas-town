@@ -1,4 +1,5 @@
 import { LOOK_OPTIONS, EMOTIONS, normalizeLook, drawAvatar } from './avatar.js';
+import { cleanText } from './room-core.js';
 
 const layouts = [
   { tab: '캐릭터', fields: ['species', 'presets'] },
@@ -380,14 +381,14 @@ function sample(canvas, p, key, v) {
   drawAvatar(c, preview, 49, feet, s, { detail: true, shadow: false });
 }
 let active = null;
-export function openWardrobe({ profile = {}, first = false, onSave } = {}) {
+export function openWardrobe({ profile = {}, first = false, onSave, eventName = '' } = {}) {
   if (active) return active;
-  active = runWardrobe(profile, first, onSave).finally(() => {
+  active = runWardrobe(profile, first, onSave, eventName).finally(() => {
     active = null;
   });
   return active;
 }
-function runWardrobe(profile, first, onSave) {
+function runWardrobe(profile, first, onSave, eventName) {
   return new Promise((resolve) => {
     const draft = { ...normalizeLook(profile), name: profile.name || '눈꽃별' };
     const furMemory = new Map([[draft.species, draft.fur]]);
@@ -396,6 +397,8 @@ function runWardrobe(profile, first, onSave) {
     const previous = document.activeElement;
     document.body.append(modal);
     const form = node('form', 'wardrobe-shell');
+    // Whitespace, IME and empty values share a single accessible error message.
+    form.noValidate = true;
     modal.append(form);
     const header = node('header', 'wardrobe-header'),
       badge = node('span', 'wardrobe-emblem');
@@ -404,13 +407,17 @@ function runWardrobe(profile, first, onSave) {
       h2 = node('h2', '', first ? '내 캐릭터 만들기' : '캐릭터 꾸미기');
     h2.id = 'wardrobe-title';
     h2.tabIndex = -1;
+    if (first && eventName) {
+      captions.append(node('strong', 'wardrobe-event', '행복한제자교회'));
+      h2.textContent = cleanText(eventName, 36) + ' 입장';
+    }
     captions.append(
       h2,
       node(
         'p',
         '',
         first
-          ? '마을 친구를 고르고 겨울옷을 입혀 보세요.'
+          ? '이름과 모습을 정해 주세요. 나중에 바꿀 수 있어요.'
           : '친구의 모습과 겨울 차림을 바꿔 보세요.',
       ),
     );
@@ -489,13 +496,26 @@ function runWardrobe(profile, first, onSave) {
     name.maxLength = 16;
     name.required = true;
     name.autocomplete = 'off';
+    name.enterKeyHint = 'done';
     name.value = draft.name;
+    name.setAttribute('aria-describedby', 'wardrobe-name-feedback');
+    const feedback = node('div', 'wardrobe-feedback');
+    feedback.hidden = true;
+    const error = node('span', '', '이름을 입력해 주세요.');
+    error.id = 'wardrobe-name-feedback';
+    error.setAttribute('role', 'alert');
+    const suggestion = button('wardrobe-suggest', '추천 이름 쓰기', () => {
+      name.value = '눈꽃별';
+      name.oninput();
+    });
+    feedback.append(error, suggestion);
     name.oninput = () => {
-      name.setCustomValidity('');
+      name.removeAttribute('aria-invalid');
+      feedback.hidden = true;
       draft.name = name.value;
     };
     nameLabel.append(name);
-    right.append(nameLabel);
+    right.append(nameLabel, feedback);
     const tabs = node('div', 'wardrobe-tabs');
     tabs.setAttribute('role', 'tablist');
     tabs.setAttribute('aria-label', '꾸미기 종류');
@@ -528,7 +548,12 @@ function runWardrobe(profile, first, onSave) {
     main.append(right);
     form.append(main);
     const footer = node('footer', 'wardrobe-footer');
-    const summary = node('span', 'wardrobe-hint', '입장 후에도 다시 꾸밀 수 있어요.');
+    const summary = node(
+      'span',
+      'wardrobe-hint',
+      first ? '입장 후에도 다시 꾸밀 수 있어요.' : '변경 사항을 저장해 주세요.',
+    );
+    summary.setAttribute('role', 'status');
     const submit = node('button', 'wardrobe-submit');
     submit.type = 'submit';
     submit.append(
@@ -615,6 +640,19 @@ function runWardrobe(profile, first, onSave) {
       bgKey = '',
       lastBlink = false;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const viewport = window.visualViewport;
+    function fitKeyboard() {
+      if (!viewport || closed) return;
+      const top = Math.max(0, viewport.offsetTop);
+      const bottom = Math.max(0, window.innerHeight - top - viewport.height);
+      modal.style.setProperty('--keyboard-height', Math.floor(viewport.height) + 'px');
+      modal.style.top = top + 'px';
+      modal.style.bottom = bottom + 'px';
+      modal.classList.toggle('wardrobe-small', viewport.height < 450);
+      if (document.activeElement === name) name.scrollIntoView({ block: 'nearest' });
+    }
+    viewport?.addEventListener('resize', fitKeyboard);
+    viewport?.addEventListener('scroll', fitKeyboard);
     function draw(stamp) {
       if (closed) return;
       if (!document.hidden && stamp - prevStamp >= 1000 / 22) {
@@ -670,35 +708,90 @@ function runWardrobe(profile, first, onSave) {
     function finish(result) {
       if (closed || busy) return;
       closed = true;
+      viewport?.removeEventListener('resize', fitKeyboard);
+      viewport?.removeEventListener('scroll', fitKeyboard);
+      clearTimeout(commitTimer);
       cancelAnimationFrame(raf);
       modal.close();
       modal.remove();
       if (previous?.isConnected) previous.focus({ preventScroll: true });
       resolve(result);
     }
+    let composing = false,
+      commitRequested = false,
+      commitTimer;
+    // The keyboard's Enter confirms a syllable first. A deliberate button
+    // tap while composing requests just one submit after the final input.
+    name.addEventListener('compositionstart', () => {
+      composing = true;
+    });
+    name.addEventListener('compositionend', () => {
+      composing = false;
+      if (commitRequested) {
+        clearTimeout(commitTimer);
+        commitTimer = setTimeout(commitName, 0);
+      }
+    });
+    name.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && (composing || event.isComposing || event.keyCode === 229))
+        event.preventDefault();
+    });
+    function commitName() {
+      if (closed || busy || !commitRequested) return;
+      commitRequested = composing = false;
+      form.requestSubmit(submit);
+    }
+    // Keep the virtual keyboard in place between press and release. The
+    // ordinary button click still dispatches the native submit event.
+    submit.addEventListener('pointerdown', (event) => {
+      if (document.activeElement === name && event.isPrimary) event.preventDefault();
+    });
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (busy) return;
-      const nick = name.value.trim();
+      if (busy || closed || commitRequested) return;
+      if (composing) {
+        if (e.submitter !== submit) return;
+        commitRequested = true;
+        commitTimer = setTimeout(commitName, 220);
+        name.blur();
+        return;
+      }
+      const nick = cleanText(name.value, 16);
       if (!nick) {
-        name.setCustomValidity('마을에서 사용할 이름을 입력해 주세요.');
-        name.reportValidity();
+        name.setAttribute('aria-invalid', 'true');
+        feedback.hidden = false;
+        name.focus({ preventScroll: true });
+        feedback.scrollIntoView({ block: 'nearest' });
         return;
       }
       const result = { ...profile, ...draft, name: nick };
+      busy = true;
+      submit.disabled = true;
+      form.setAttribute('aria-busy', 'true');
+      summary.classList.remove('is-error');
+      summary.textContent = first ? '입장 중…' : '저장 중…';
+      main.inert = true;
       if (onSave) {
-        busy = true;
-        submit.disabled = true;
+        let timer;
         try {
-          if ((await onSave(result)) === false) return;
+          const timeout = new Promise((_, reject) => {
+            timer = setTimeout(() => reject(Error('timeout')), 10000);
+          });
+          const saved = await Promise.race([onSave(result), timeout]);
+          if (saved === false || saved?.ok === false) throw Error('save');
         } catch {
+          summary.classList.add('is-error');
           summary.textContent = '모습을 저장하지 못했어요. 다시 눌러 주세요.';
           return;
         } finally {
+          clearTimeout(timer);
+          main.inert = false;
+          form.removeAttribute('aria-busy');
           busy = false;
           submit.disabled = false;
         }
       }
+      busy = false;
       finish(result);
     });
     modal.addEventListener('cancel', (e) => {
@@ -707,6 +800,7 @@ function runWardrobe(profile, first, onSave) {
     });
     renderFields();
     modal.showModal();
+    fitKeyboard();
     h2.focus({ preventScroll: true });
     raf = requestAnimationFrame(draw);
   });

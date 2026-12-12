@@ -527,3 +527,308 @@ body > .toast {
     display: none;
   }
 }
+
+#starting {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  padding: 22px;
+  background: radial-gradient(circle at 50% 20%, #35406a, #161831);
+  color: #fff6e0;
+}
+#starting b {
+  font-size: 28px;
+  color: #ffd78c;
+}
+#starting a {
+  color: #ffe5aa;
+  margin-top: 12px;
+}
+#starting[hidden],
+#village-3d[hidden],
+#outdoors[hidden],
+#walk-status[hidden],
+.photo-mode #outdoors,
+.photo-mode #walk-status,
+.photo-mode #starting {
+  display: none;
+}
+#village-3d {
+  pointer-events: none;
+}
+#village {
+  background: transparent;
+  outline-offset: -4px;
+}
+#outdoors,
+#walk-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  position: absolute;
+  z-index: 3;
+  bottom: max(15px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  min-height: 46px;
+  border: 1px solid #f4d59899;
+  background: #211e34ed;
+  color: #fff0cc;
+  font-size: 15px;
+  font-weight: 750;
+  padding: 10px 19px;
+  border-radius: 23px;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px #11072340;
+}
+#outdoors svg {
+  width: 20px;
+  height: 20px;
+}
+#walk-status {
+  top: max(77px, calc(68px + env(safe-area-inset-top)));
+  bottom: auto;
+  background: #ffdf9d;
+  color: #382033;
+  max-width: calc(100% - 90px);
+  font-size: 14px;
+}
+.town-location,
+.town-hud-button,
+.town-walk-tip,
+.camera-tool button {
+  backdrop-filter: blur(10px);
+}
+#stage .camera-tool button {
+  width: 44px;
+  height: 44px;
+}
+.town-world .stage {
+  background: #24213a;
+}
+#stage:has(#outdoors:not([hidden])) .town-walk-tip {
+  display: none;
+}
+.town-hud .town-location {
+  background: linear-gradient(125deg, #2a2037f5, #263051eb);
+  border-color: #ffd59566;
+}
+.town-world .town-dock {
+  background: linear-gradient(180deg, #22243c, #171a2f);
+}
+#stage .town-walk-tip {
+  left: 12px;
+  bottom: 14px;
+  font-size: 13px;
+}
+@media (max-width: 620px) {
+  .town-cafe-games {
+    grid-template-columns: 1fr;
+  }
+  .town-cafe-game {
+    display: grid;
+    grid-template-columns: 32% 1fr;
+    grid-template-rows: auto auto;
+    align-items: center;
+  }
+  .town-cafe-game img {
+    height: 90px;
+    grid-row: span 2;
+  }
+  .town-cafe-game strong {
+    align-self: end;
+    margin-bottom: 3px;
+    font-size: 17px;
+  }
+  .town-cafe-game small {
+    align-self: start;
+  }
+  #stage .camera-tool {
+    right: 8px;
+    top: max(74px, env(safe-area-inset-top));
+  }
+  #stage .town-walk-tip {
+    max-width: calc(100% - 132px);
+  }
+  #walk-status {
+    left: 12px;
+    transform: none;
+  }
+}
+@media (max-height: 490px) {
+  .town-walk-tip {
+    display: none;
+  }
+  #stage .camera-tool {
+    display: flex;
+    top: auto;
+    bottom: 10px;
+  }
+  #stage .camera-tool button {
+    margin: 0;
+  }
+  #walk-status {
+    top: 8px;
+  }
+  #outdoors {
+    left: 10px;
+    transform: none;
+  }
+}
+
+#village:focus:not(:focus-visible) {
+  outline: none;
+}
+@media (max-width: 620px) and (min-height: 491px) {
+  #stage .camera-tool {
+    display: flex;
+    left: 50%;
+    transform: translateX(-50%);
+    top: max(78px, calc(env(safe-area-inset-top) + 70px));
+    right: auto;
+    gap: 6px;
+  }
+  #stage .camera-tool button {
+    margin: 0;
+    background: #1b2039bc;
+    border-radius: 50%;
+  }
+  #stage:has(#walk-status:not([hidden])) .camera-tool {
+    display: none;
+  }
+  #walk-status {
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: calc(100% - 24px);
+  }
+}
+@media (max-width: 365px) {
+  #stage .town-location {
+    max-width: 42vw;
+    padding: 8px;
+  }
+  #stage .town-location b {
+    font-size: 13px;
+  }
+  #stage .town-location span {
+    font-size: 11px;
+  }
+  #stage .town-location img {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  #village:focus {
+    outline: none;
+  }
+}
+.event-entry-body .event-kicker {
+  font-size: 12px;
+}
+.event-entry-body .event-entry-choices button {
+  min-height: 53px;
+  font-size: 15px;
+  border-radius: 14px;
+}
+.event-entry-body .event-entry-choices button:first-child {
+  background: #f4d197;
+  color: #392132;
+  border-color: #ffe7ab;
+}
+.event-entry-body .event-entry-choices button:disabled {
+  filter: saturate(0.32);
+  opacity: 0.55;
+}
+.event-entry-body .event-solo {
+  font-size: 16px;
+  min-height: 50px;
+  border-radius: 14px;
+}
+.event-entry {
+  border-radius: 24px;
+  border-color: #d8ac7396;
+  background: #20263a;
+}
+.event-entry::backdrop {
+  background: #0e183559;
+  backdrop-filter: blur(5px);
+}
+.event-entry-art {
+  position: relative;
+  overflow: hidden;
+  background: #20263a;
+}
+.event-entry-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.event-entry-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 70%, #20263a);
+}
+.event-entry button.event-solo.event-submit {
+  font-weight: 800;
+  margin: 0 0 10px;
+  background: #f4cf88;
+}
+.event-entry button.event-solo.event-submit + .event-entry-choices button {
+  color: #fdf5e8;
+  background: #2b3649;
+  border-color: #81775f;
+}
+.event-entry button:focus:not(:focus-visible) {
+  outline: none;
+}
+.event-entry .event-preview-note a {
+  margin-top: 12px;
+}
+
+.event-entry-body .event-entry-form input {
+  background: #101d2d;
+}
+.event-entry p {
+  line-height: 1.6;
+  font-size: 15px;
+}
+
+body:has(#toast.show) .town-walk-tip {
+  visibility: hidden;
+}
+.town-world .town-dock button {
+  touch-action: manipulation;
+}
+.town-world .town-dock button:active,
+#stage .camera-tool button:active {
+  transform: scale(0.96);
+  background: #4b3e53;
+}
+#stage .town-walk-tip {
+  transition: opacity 0.25s;
+}
+#stage:has(#walk-status:not([hidden])) .town-walk-tip {
+  opacity: 0;
+}
+#town-dialog .dialog-x {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+}
+#town-dialog .btn {
+  min-height: 46px;
+}
+#town-dialog .modal-desc {
+  font-size: 16px;
+}
+@media (max-width: 375px) {
+  .town-dock button {
+    font-size: 12px;
+  }
+}

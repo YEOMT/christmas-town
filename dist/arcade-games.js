@@ -15,7 +15,7 @@ export const ARCADE_GAMES = [
     story:
       '예물함을 열어 아기 예수님께 귀한 선물을 드린 동방박사들을 떠올리며, 마을의 성탄 선물을 쌓아요.',
   },
-].map((g) => ({ ...g, image: 'art/game-' + g.id + '.svg', label: g.category }));
+];
 
 const NS = 'http://www.w3.org/2000/svg';
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
@@ -221,18 +221,19 @@ function stationView(ctx, id, height, background, limit) {
         particles.splice(i, 1);
       }
   }
-  function burst(x, y, label, color, large = false) {
+  function burst(x, y, label, color, large = false, ribbons = false) {
     if (reduced) return;
     const root = svg('g', { transform: 'translate(' + x + ' ' + y + ')', class: 'arc-burst' });
     for (let i = 0; i < (large ? 12 : 6); i++) {
       const angle = i * 2.39996,
         dist = ((i % 3) + 2) * (large ? 8 : 5);
-      const p = svg(
-        i % 3 ? 'circle' : 'path',
-        i % 3
-          ? { r: i % 2 ? 2 : 3, fill: color }
-          : { d: 'm0-4 1 3 3 1-3 1-1 3-1-3-3-1 3-1Z', fill: color },
-      );
+      const p = ribbons && i % 2
+        ? svg('path', {
+            d: 'M0 0Q-7-7-6-2T0 0Q7-7 6-2T0 0L3 5 0 3 -3 5Z',
+            fill: ['#fff0af', '#ff7f86', '#95ffdc'][i % 3],
+            stroke: '#8e495c', 'stroke-width': .48,
+          })
+        : svg('path', { d: 'm0-4 1 3 3 1-3 1-1 3-1-3-3-1 3-1Z', fill: color });
       p.setAttribute(
         'style',
         '--dx:' + Math.cos(angle) * dist + 'px;--dy:' + (Math.sin(angle) * dist - 7) + 'px',
@@ -323,7 +324,7 @@ function touchButton(view, label, action, style) {
     style,
   );
   view.listen(button, 'pointerdown', (e) => {
-    if (e.button > 0) return;
+    if (e.button > 0 || e.isPrimary === false) return;
     e.preventDefault();
     down = performance.now();
     action();
@@ -405,9 +406,16 @@ function tower(ctx) {
       opacity: '.8',
     });
   const centre = svg('line', { stroke: '#ffeeac', 'stroke-width': 1.1, 'stroke-dasharray': '2 2' });
+  const landing = svg('path', {
+    fill: '#fff1ac', stroke: '#543647', 'stroke-width': 1.35, 'stroke-linejoin': 'round',
+  });
+  const aim = svg('g', { 'aria-hidden': 'true' });
+  const pointer = svg('path', { stroke: '#3e3245', 'stroke-width': 1.6 });
+  aim.append(pointer);
+  const tolerance = () => clamp(width * 0.072, 2.5, 7);
   const base = svg('g', { transform: 'translate(116 252)' });
-  base.innerHTML = ribbonBox(baseWidth, 14, 1);
-  towerGroup.append(base, guide, centre, moving);
+  base.innerHTML = ribbonBox(baseWidth, 14, 0);
+  towerGroup.append(base, guide, centre, landing, moving, aim);
   v.world.append(towerGroup);
   let previous = { x: 116, w: baseWidth },
     start = 0,
@@ -434,6 +442,7 @@ function tower(ctx) {
     width = previous.w;
     moving.innerHTML = ribbonBox(width, 14, n + 1);
     guide.setAttribute('d', 'M' + previous.x + ' ' + (lower(n) - 3) + 'v-28m' + width + ' 28v-28');
+    landing.setAttribute('d', 'M' + previous.x + ' ' + lower(n) + 'l4 -4h' + width + 'l-4 4Z');
     for (const key of ['x1', 'x2']) centre.setAttribute(key, previous.x + previous.w / 2);
     centre.setAttribute('y1', lower(n) - 31);
     centre.setAttribute('y2', lower(n) + 11);
@@ -451,6 +460,16 @@ function tower(ctx) {
     moving.setAttribute('transform', 'translate(' + x.toFixed(2) + ' ' + y + ')');
     moving.setAttribute('data-width', width.toFixed(2));
     moving.setAttribute('data-floor', n + 1);
+    const centred = Math.abs(x - previous.x) <= tolerance();
+    const linedUp = Math.abs(x - previous.x) < width;
+    // The marker changes shape as well as colour. No audio is needed to tell
+    // when an overlapping box becomes a perfect landing.
+    landing.setAttribute('fill', centred ? '#fffbd9' : linedUp ? '#ffda75' : '#ad817b');
+    aim.setAttribute('transform', 'translate(' + (x + width / 2).toFixed(2) + ' ' + (y - 8) + ')');
+    pointer.setAttribute('fill', centred ? '#fff099' : linedUp ? '#a4fbe5' : '#f99788');
+    pointer.setAttribute('d', centred
+      ? 'M0-17 3-12 9-11 5-6 6 0 0-3-6 0-5-6-9-11-3-12Z'
+      : 'M-6-10H6L0-3Z');
     const scroll = Math.max(0, (n - 7) * floorHeight);
     towerGroup.setAttribute('transform', 'translate(0 ' + scroll + ')');
     v.hud(
@@ -468,6 +487,8 @@ function tower(ctx) {
     zoomAt = performance.now();
     v.freeze(t);
     moving.setAttribute('visibility', 'hidden');
+    aim.setAttribute('visibility', 'hidden');
+    landing.setAttribute('visibility', 'hidden');
     guide.setAttribute('visibility', 'hidden');
     centre.setAttribute('visibility', 'hidden');
     const fullTop = lower(n) - 15,
@@ -497,7 +518,7 @@ function tower(ctx) {
     const x = boxX(t),
       old = previous,
       drift = x - old.x;
-    const perfect = Math.abs(drift) <= clamp(width * 0.072, 2.5, 7);
+    const perfect = Math.abs(drift) <= tolerance();
     const left = Math.max(old.x, x),
       right = Math.min(old.x + old.w, x + width),
       overlap = right - left;
@@ -549,7 +570,7 @@ function tower(ctx) {
     });
     row.innerHTML = '<g class="arc-land">' + ribbonBox(nextW, 14, n) + '</g>';
     towerGroup.append(row);
-    towerGroup.append(guide, centre, moving);
+    towerGroup.append(guide, centre, landing, moving, aim);
     const bonus =
       perfect && streak % 3 === 0 && old.w < baseWidth
         ? ' · 너비 회복!'
@@ -558,21 +579,22 @@ function tower(ctx) {
           : '';
     v.setLine(
       perfect
-        ? 'PERFECT · ' + streak + '연속 +' + gain + bonus
+        ? '정중앙! · ' + streak + '연속 +' + gain + bonus
         : '착지 +100 · 너비 ' + Math.round((nextW / baseWidth) * 100) + '%',
       perfect ? 'gold' : 'hit',
     );
     v.tone(
-      (perfect ? 440 : 247) * Math.pow(1.09, Math.min(streak, 12)),
+      perfect ? [392, 440, 494, 523, 587, 659, 740, 784, 880, 988, 1047, 1175][Math.min(streak, 12) - 1] : 247,
       perfect ? 0.15 : 0.09,
       perfect ? 'sine' : 'triangle',
     );
     v.burst(
       nextX + nextW / 2,
       lower(n) + Math.max(0, (n - 7) * floorHeight),
-      perfect ? 'PERFECT' : '+' + gain,
+      perfect ? '정중앙! +' + gain : '+' + gain,
       streak && streak % 10 === 0 ? '#ffe5a3' : '#f8e7d2',
-      streak > 0 && streak % 10 === 0,
+      perfect && streak % 3 === 0,
+      perfect,
     );
     ctx.progress?.(themes[Math.min(3, Math.floor(n / 10))], n, (Math.floor(n / 10) + 1) * 10);
     setNext(t);
@@ -581,13 +603,13 @@ function tower(ctx) {
   const button = touchButton(v, '선물 내려놓기', drop, 'ctg-action arc-drop');
   v.controls.append(button);
   v.listen(v.screen, 'pointerdown', (e) => {
-    if (e.button > 0) return;
+    if (e.button > 0 || e.isPrimary === false) return;
     e.preventDefault();
     drop();
   });
   v.listen(window, 'keydown', (e) => {
     if (
-      e.code !== 'Space' ||
+      !['Space', 'Enter'].includes(e.code) ||
       e.target?.closest?.('input,summary') ||
       (e.target?.closest?.('button') && e.target !== button)
     )
@@ -596,7 +618,7 @@ function tower(ctx) {
     if (!e.repeat) drop();
   });
   setNext(0);
-  v.setLine('리본이 겹치면 화면을 누르세요. 3연속 퍼펙트로 너비가 회복돼요.');
+  v.setLine('두 리본이 겹칠 때 한 번 누르세요.');
   ctx.progress?.(themes[0], 0, 10);
   return v.run((t) => {
     if (ending !== null) {

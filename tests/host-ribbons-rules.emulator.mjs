@@ -152,12 +152,12 @@ const travel = {
   memberIds: { host: true, guest: true },
 };
 travel.expiresAt = travel.issuedAt + 30000;
-await check('guest cannot move everyone', false, base + '/control/travel', {
+await check('guest cannot move everyone', false, base + '/controlV4/travel', {
   uid: 'guest',
   body: travel,
 });
-await check('host moves everyone', true, base + '/control/travel', { uid: 'host', body: travel });
-await check('unregistered travel destination denied', false, base + '/control/travel', {
+await check('host moves everyone', true, base + '/controlV4/travel', { uid: 'host', body: travel });
+await check('unregistered travel destination denied', false, base + '/controlV4/travel', {
   uid: 'host',
   body: { ...travel, area: 'private' },
 });
@@ -172,15 +172,15 @@ const round = {
 };
 round.startsAt = round.startedAt + 4000;
 round.endsAt = round.startsAt + 15000;
-await check('guest cannot start official round', false, base + '/control/round', {
+await check('guest cannot start official round', false, base + '/controlV4/round', {
   uid: 'guest',
   body: round,
 });
-await check('host starts timed official round', true, base + '/control/round', {
+await check('host starts timed official round', true, base + '/controlV4/round', {
   uid: 'host',
   body: round,
 });
-await check('inconsistent official deadline denied', false, base + '/control/round', {
+await check('inconsistent official deadline denied', false, base + '/controlV4/round', {
   uid: 'host',
   body: { ...round, endsAt: round.endsAt + 1 },
 });
@@ -193,7 +193,7 @@ await check(
 const live = { ...round, startedAt: Date.now() - 6000 };
 live.startsAt = live.startedAt + 4000;
 live.endsAt = live.startsAt + 15000;
-await check('live fixture', true, base + '/control/round', { admin: true, body: live });
+await check('live fixture', true, base + '/controlV4/round', { admin: true, body: live });
 await check('participant finishes within round', true, base + '/finished/' + live.id + '/guest', {
   uid: 'guest',
   body: true,
@@ -201,7 +201,7 @@ await check('participant finishes within round', true, base + '/finished/' + liv
 const late = { ...live, id: 'c'.repeat(24), startedAt: Date.now() - 50000 };
 late.startsAt = late.startedAt + 4000;
 late.endsAt = late.startsAt + 15000;
-await check('expired fixture', true, base + '/control/round', { admin: true, body: late });
+await check('expired fixture', true, base + '/controlV4/round', { admin: true, body: late });
 await check('late finish beyond grace denied', false, base + '/finished/' + late.id + '/guest', {
   uid: 'guest',
   body: true,

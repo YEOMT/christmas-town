@@ -4,12 +4,10 @@ import {
   sanctuaryPath,
   isSanctuaryFloor,
   isClearSanctuaryPath,
-  SANCTUARY_ENTRY,
   SANCTUARY_EXHIBITS,
-  SANCTUARY_PEWS,
-  SANCTUARY_SEATS,
   SANCTUARY_SPEED,
-} from '../dist/sanctuary.js';
+} from '../dist/sanctuary-nav.js';
+import {SANCTUARY_ENTRY,SANCTUARY_PEWS,SANCTUARY_SEATS} from '../dist/sanctuary-layout.js';
 import { RIBBON_LOCATIONS } from '../dist/ribbon-locations.js';
 
 function verifyRoute(origin, target) {
