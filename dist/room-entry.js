@@ -1,10 +1,5 @@
 import { asset } from './local-assets.js';
-import {
-  firebaseConfigured,
-  BUILD_ID,
-  PROTOCOL_VERSION,
-  PUBLIC_APP_URL,
-} from './firebase-config.js';
+import { BUILD_ID, PROTOCOL_VERSION, PUBLIC_APP_URL } from './firebase-config.js';
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const EVENT_ROOM = /^CT-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/;
 export const roomName = (value) =>
@@ -110,7 +105,12 @@ export function renderInviteQR(parent, address, size = 288) {
     return false;
   }
 }
-export function chooseRoom({ error = '', previous = '', onlineAvailable = true } = {}) {
+export function chooseRoom({
+  error = '',
+  previous = '',
+  onlineAvailable = true,
+  peer = false,
+} = {}) {
   return new Promise((resolve) => {
     const dialog = document.createElement('dialog');
     dialog.className = 'event-entry';
@@ -138,15 +138,15 @@ export function chooseRoom({ error = '', previous = '', onlineAvailable = true }
     body.append(note);
     const file = location.protocol === 'file:';
     const site = file && publishedSite();
-    const localFile = file && !firebaseConfigured();
     if (site) {
-      note.textContent = '함께하려면 인터넷이 필요해요. 혼자서도 모든 게임을 즐길 수 있어요.';
-      if (localFile) {
-        solo.classList.add('event-submit');
-        body.querySelector('.event-entry-choices').before(solo);
-        note.textContent =
-          '이 파일에서는 혼자 즐길 수 있어요. 함께하려면 진행자 PC에서 마을 서버를 열어 주세요.';
-      }
+      note.textContent = '모임은 인터넷 마을에서 열려요. 혼자서는 인터넷 없이도 즐길 수 있어요.';
+      solo.classList.add('event-submit');
+      body.querySelector('.event-entry-choices').before(solo);
+      const lan = document.createElement('details');
+      lan.className = 'event-phone';
+      lan.innerHTML =
+        '<summary>같은 Wi-Fi로 모이기</summary><p>진행자 PC에서 압축을 풀고 Start-Town.cmd를 실행하세요. 모임을 만든 뒤 같은 Wi-Fi에 연결한 휴대폰으로 진행 화면의 QR을 찍어 주세요.</p><a href="http://localhost:3000/?mode=create">이 PC의 마을 서버로 이동</a>';
+      body.append(lan);
       const details = document.createElement('details');
       details.className = 'event-phone';
       details.innerHTML =
@@ -154,7 +154,7 @@ export function chooseRoom({ error = '', previous = '', onlineAvailable = true }
       const link = details.querySelector('a');
       link.href = site.href;
       link.textContent = '공개 사이트 열기';
-      if (!localFile) body.append(details);
+      body.append(details);
       function phone() {
         if (!details.open) return;
         const code = view === 'join' && extractRoom(input.value);
@@ -167,6 +167,8 @@ export function chooseRoom({ error = '', previous = '', onlineAvailable = true }
       details.ontoggle = phone;
       dialog.addEventListener('change', phone);
       dialog.addEventListener('input', phone);
+    } else if (peer) {
+      note.textContent = '모임은 진행자 화면이 열려 있는 동안 함께할 수 있어요.';
     } else if (!onlineAvailable) {
       note.textContent =
         error ||
@@ -214,29 +216,14 @@ export function chooseRoom({ error = '', previous = '', onlineAvailable = true }
     }
     function tab(mode, focus = true) {
       if (busy) return;
-      if (localFile) {
-        form.hidden = true;
-        note.replaceChildren(
-          document.createTextNode(
-            mode === 'create'
-              ? '진행자 PC에서 압축을 풀고 Start-Town.cmd를 실행해 주세요. 같은 Wi-Fi에 연결한 뒤 아래 버튼으로 방을 열 수 있어요.'
-              : '진행자가 띄운 QR을 카메라로 스캔하세요. 같은 Wi-Fi에서 입장할 수 있어요. 인터넷 모임은 Firebase 설정 후 열립니다.',
-          ),
-        );
-        if (mode === 'create') {
-          const launch = document.createElement('a');
-          launch.className = 'btn gold';
-          launch.href = 'http://localhost:3000/?mode=create';
-          launch.textContent = '이 PC의 마을 서버로 이동';
-          note.append(document.createElement('br'), launch);
-        }
-        note.scrollIntoView({ block: 'nearest' });
-        return;
-      }
       if (site && mode === 'create') return openOnline();
       view = mode;
       form.hidden = false;
       const create = mode === 'create';
+      if (peer)
+        note.textContent = create
+          ? '최대 30명까지 함께해요. 이 탭을 닫거나 새로고침하면 모임과 기록이 사라져요. 진행자 PC에서 열어 두세요.'
+          : '진행자의 기기에 연결해요. 연결이 어렵다면 Wi-Fi를 바꾸거나 모바일 데이터로 시도하세요.';
       for (const b of dialog.querySelectorAll('[data-view]'))
         b.setAttribute('aria-pressed', String(b.dataset.view === mode));
       label.textContent = create ? '행사 이름' : '초대 코드 또는 초대 링크';

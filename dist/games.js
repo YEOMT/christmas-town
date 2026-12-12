@@ -3,6 +3,7 @@ import { arcadeStations, ARCADE_GAMES } from './arcade-games.js';
 import { gameRulesVersion, formatRecord } from './score-rules.js';
 import { ONE_BUTTON_INFO } from './one-button-info.js';
 import { starFlightStation } from './star-flight.js';
+import { STAR_FINISH_METRES } from './star-physics.js';
 import { partyArcadeStations } from './party-arcade.js';
 
 const { starlight, gifts } = ONE_BUTTON_INFO;
@@ -247,8 +248,9 @@ export function openGame(options) {
     if (closed) return;
     content.replaceChildren();
     const img = element('img', 'ctg-result-art');
-    img.src = game.image;
-    img.alt = '';
+    const reachedManger = id === 'starlight' && rawScore === STAR_FINISH_METRES * 10;
+    img.src = reachedManger ? asset('art/nativity-puzzle.webp') : game.image;
+    img.alt = reachedManger ? '베들레헴 구유에 누우신 아기 예수님과 마리아, 요셉, 목자들' : '';
     const box = element('div', 'ctg-intro');
     box.append(
       element('span', 'ctg-source', game.ref),
@@ -258,7 +260,7 @@ export function openGame(options) {
     const summaryRow = element('div', 'ctg-result-grid');
     for (const [name, value] of [
       [
-        id === 'starlight' ? '최장 거리' : ranked ? '획득 점수' : '연습 점수',
+        id === 'starlight' ? '멈춘 거리' : ranked ? '획득 점수' : '연습 점수',
         formatRecord(rawScore ?? score, id),
       ],
       ...(rawScore === undefined ? [] : [['종합 숙련점', score + ' / 100점']]),

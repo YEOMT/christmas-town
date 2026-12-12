@@ -32,9 +32,9 @@ const definitions = {
       [0.24, 0.37],
       [0.31, 0.27],
     ],
-    body: '#e6af46',
+    body: '#e9971f',
     edge: '#95613d',
-    trim: '#ffe293',
+    trim: '#ffe78a',
     kind: 'gold',
   },
   incense: {
@@ -50,9 +50,9 @@ const definitions = {
       [0.27, 0.34],
       [0.39, 0.14],
     ],
-    body: '#649d94',
+    body: '#23a895',
     edge: '#3c626c',
-    trim: '#e8c17a',
+    trim: '#ffce61',
     kind: 'incense',
   },
   myrrh: {
@@ -68,9 +68,9 @@ const definitions = {
       [0.35, 0.17],
       [0.42, 0.22],
     ],
-    body: '#ad708a',
+    body: '#a756ae',
     edge: '#704a69',
-    trim: '#f2c78b',
+    trim: '#ffc760',
     kind: 'myrrh',
   },
   parcel: {
@@ -173,6 +173,16 @@ const definitions = {
     trim: '#ffe0ae',
     kind: 'toy',
   },
+  // The soft toys have flat soles to stack on box lids. Rolled sweets and
+  // peppermint drops are loose bodies which can wedge between two tines.
+  bear: { kind: 'bear', mass: .34, friction: .68, box: [.29, .335, .26], body: '#dc8851', trim: '#f64a48' },
+  rabbit: { kind: 'rabbit', mass: .24, friction: .74, box: [.26, .34, .24], body: '#fff1d4', trim: '#eb6780' },
+  penguin: { kind: 'penguin', mass: .41, friction: .61, box: [.27, .316, .24], body: '#36567f', trim: '#54cebd' },
+  candy: { kind: 'candy', mass: .14, friction: .32, radius: .213, body: '#d84053', trim: '#fff4d5' },
+  mint: { kind: 'mint', mass: .15, friction: .37, radius: .226, body: '#31b983', trim: '#fff4d5' },
+  lemon: { kind: 'lemon', mass: .12, friction: .29, radius: .189, body: '#f3be40', trim: '#fff2e0' },
+  parcelBlue: { kind: 'parcelBlue', mass: .35, friction: .59, box: [.315, .27, .28], body: '#3d78b0', trim: '#ff9dc5' },
+  parcelPink: { kind: 'parcelPink', mass: .29, friction: .56, box: [.272, .24, .27], body: '#d3487b', trim: '#ffdc77' },
 };
 const layout = [
   ['gold', -0.95, 0.73],
@@ -185,32 +195,63 @@ const layout = [
   ['sack', 0.76, 1.22],
   ['ornament', -1.35, -1.29],
   ['toy', 2.53, 1.39],
+  // The fourth value is the height of the shelf of boxes underneath.
+  // Once released they settle and can be knocked off in either direction.
+  ['parcelBlue', -2.92, -1.58],
+  ['bear', -2.92, -1.58, .55],
+  ['crate', -2.13, -1.56],
+  ['rabbit', -2.13, -1.56, .57],
+  ['penguin', -2.99, -.68],
+  ['parcelPink', -1.42, -.46],
+  ['bear', -1.42, -.46, .49],
+  ['rabbit', -.04, -1.36, .61],
+  ['parcelBlue', -.67, -1.45],
+  ['mint', -.69, -1.45, .55],
+  ['candy', .54, -1.55],
+  ['mint', 1.89, -1.66],
+  ['penguin', 2.86, -1.53, 1.18],
+  ['parcelPink', 3.02, -1.58],
+  ['bear', 3.02, -1.58, .49],
+  ['rabbit', 3.05, -.54],
+  ['candy', 2.98, .32],
+  ['parcel', 1.25, .1],
+  ['mint', .39, -.33],
+  ['lemon', -.69, -.42],
+  ['penguin', .09, 1.52],
+  ['parcelBlue', -1.6, 1.63],
+  ['mint', -.53, 1.65],
+  ['lemon', 1.5, 1.73],
+  ['candy', 2.94, 1.03],
+  ['lemon', -2.74, .015],
+  ['candy', -1.87, .037],
+  ['rabbit', 3.075, 1.603],
 ];
 function addStatic(world, half, at, material) {
   const b = new Body({ mass: 0, material, shape: new Box(v(...half)), position: v(...at) });
   world.addBody(b);
   return b;
 }
-function bodyFromDefinition(spec, x, z, index, world, mat) {
-  const y = spec.box ? spec.box[1] : -spec.rings[0][0];
+function bodyFromDefinition(spec, x, z, base, angle, world, mat) {
+  const y = spec.box ? spec.box[1] : spec.radius || -spec.rings[0][0];
   const b = new Body({
     mass: spec.mass,
     material: mat,
-    position: v(x, y + 0.025, z),
-    linearDamping: 0.08,
-    angularDamping: 0.18,
+    position: v(x, y + 0.025 + base, z),
+    linearDamping: spec.radius ? 0.56 : 0.08,
+    angularDamping: spec.radius ? 0.65 : 0.18,
     allowSleep: true,
     sleepSpeedLimit: 0.055,
     sleepTimeLimit: 0.25,
   });
-  if (spec.box) b.addShape(new Box(v(...spec.box)));
+  if (spec.radius) b.addShape(new Sphere(spec.radius));
+  else if (spec.box) b.addShape(new Box(v(...spec.box)));
   else
     for (let i = 1; i < spec.rings.length; i++) {
       const [lo, lr] = spec.rings[i - 1],
         [hi, hr] = spec.rings[i];
       b.addShape(new Cylinder(hr, lr, hi - lo, spec.segments), v(0, (hi + lo) / 2, 0));
     }
-  b.quaternion.setFromAxisAngle(UP, index * 0.77);
+  b.quaternion.setFromAxisAngle(UP, angle);
   world.addBody(b);
   return { id: spec.kind, spec, body: b, delivered: false };
 }
@@ -274,23 +315,29 @@ export function createCraneModel(seed = 1) {
     addStatic(world, [3.56, 0.09, 2.19], [0, 3.6, 0], trayMaterial),
   ];
   for (const b of walls) b.collisionFilterGroup = 2;
-  const objects = layout.map(([id, x, z], i) => {
-    const spec = definitions[id],
-      mat = new Material(id);
-    world.addContactMaterial(
-      new ContactMaterial(fingerMaterial, mat, {
-        friction: spec.friction * 1.25,
-        restitution: 0.015,
-        contactEquationStiffness: 4e6,
-        frictionEquationStiffness: 2e6,
-      }),
-    );
-    world.addContactMaterial(
-      new ContactMaterial(trayMaterial, mat, { friction: spec.friction, restitution: 0.12 }),
-    );
+  const materials = new Map();
+  const objects = layout.map(([id, x, z, base = 0], i) => {
+    const spec = definitions[id];
+    if (!materials.has(id)) {
+      const mat = new Material(id);
+      materials.set(id, mat);
+      world.addContactMaterial(
+        new ContactMaterial(fingerMaterial, mat, {
+          friction: spec.friction * 1.25,
+          restitution: 0.015,
+          contactEquationStiffness: 4e6,
+          frictionEquationStiffness: 2e6,
+        }),
+      );
+      world.addContactMaterial(
+        new ContactMaterial(trayMaterial, mat, { friction: spec.friction, restitution: 0.12 }),
+      );
+    }
     // All representatives playing a given round see the same small starting variations.
-    const a = Math.sin(((seed % 997) + 13) * (i + 2) * 0.73) * 0.065;
-    return bodyFromDefinition(spec, x + a, z - a * 0.42, i, world, mat);
+    const variation = Math.sin(((seed % 997) + 13) * (i + 2) * 0.73);
+    const a = variation * .065;
+    const angle = spec.box && id !== 'crate' ? variation * .22 - .12 : i * .77;
+    return bodyFromDefinition(spec, x + a, z - a * 0.42, base, angle, world, materials.get(id));
   });
   const joints = Array.from({ length: 3 }, () => [
     fingerSegment(world, 0.75, 0.057, fingerMaterial),
@@ -311,6 +358,7 @@ export function createCraneModel(seed = 1) {
     deliveries: [],
     tries: 0,
     contacts: 0,
+    pressureLoss: 0,
     finished: false,
     events: [],
     motion: { x: 0, z: 0 },
@@ -330,6 +378,16 @@ export function createCraneModel(seed = 1) {
   }
   function drop() {
     if (m.phase !== 'aim' || m.finished) return false;
+    // Off-axis weight works against the gripper once it moves sideways.
+    // Model this with servo compliance, never by locking, ejecting a prize
+    // or making a random win decision. The three contacts still do the work.
+    let offset = Infinity;
+    for (const obj of objects) {
+      if (obj.delivered) continue;
+      const p = obj.body.position;
+      offset = Math.min(offset, Math.hypot(p.x - m.claw.x, p.z - m.claw.z));
+    }
+    m.pressureLoss = .51 * clamp((offset - .045) / .235, 0, 1);
     m.goal = null;
     m.tries++;
     phase('lower');
@@ -423,6 +481,7 @@ export function createCraneModel(seed = 1) {
         if (c.y >= 2.78) phase('carry');
         break;
       case 'carry': {
+        c.opening = toward(c.opening, m.pressureLoss, d * .64);
         const dx = CHUTE.x - c.x,
           dz = CHUTE.z - c.z,
           dist = Math.hypot(dx, dz);

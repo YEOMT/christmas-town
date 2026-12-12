@@ -52,6 +52,7 @@ async function enter() {
   await shot('welcome');
   await tap('.event-solo');
   await p.locator('.wardrobe-name input').fill('겨울별');
+  await until('.wardrobe-model[data-render=\"3d\"]');
   await shot('wardrobe');
   await tap('.wardrobe-submit');
   await until('#village[data-render="3d"]');

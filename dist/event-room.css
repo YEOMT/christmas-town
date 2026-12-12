@@ -50,6 +50,8 @@
   gap: 7px;
 }
 .event-entry-choices[hidden],
+.event-qr-image[hidden],
+[data-invite-warning][hidden],
 .town-connection-note[hidden],
 .intro-actions [hidden] {
   display: none !important;

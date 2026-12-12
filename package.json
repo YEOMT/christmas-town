@@ -1,6 +1,6 @@
 {
   "name": "christmas-town",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -14,6 +14,8 @@
     "test:visual": "node tests/touch.mjs --visual",
     "test:rules": "node tests/local-emulator.mjs",
     "test:room": "node tests/online-room.mjs",
+    "test:star": "node tests/star-landing-browser.mjs",
+    "test:peer": "node tests/peer-room.mjs",
     "test:entry": "node tests/entry-ui.mjs --portable",
     "test:fallback": "node tests/scene-fallback.mjs"
   },
@@ -21,8 +23,10 @@
     "esbuild": "0.28.2",
     "firebase": "13.4.0",
     "jsqr": "1.4.0",
+    "peerjs": "1.5.5",
     "playwright": "1.66.0",
     "pngjs": "7.0.0",
-    "three": "0.187.0"
+    "three": "0.187.0",
+    "ws": "8.23.2"
   }
 }

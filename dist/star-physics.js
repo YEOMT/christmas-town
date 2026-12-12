@@ -2,6 +2,9 @@
 // The star uses a circular collision hull, slope normals, restitution and rolling drag.
 export const STAR_STEP = 1 / 240;
 export const STAR_WORLD_LENGTH = 18000;
+export const STAR_START_X = 15;
+export const STAR_FINISH_METRES = 1700;
+export const STAR_OBSERVE_SECONDS = 1;
 export const STAR_FLIGHT_SPEED = 1.4;
 export const STAR_MAX_SPEED = 150;
 const GRAVITY = 18;
@@ -20,7 +23,7 @@ export function groundHeight(x) {
 export function groundSlope(x) {
   return (groundHeight(x + 0.15) - groundHeight(x - 0.15)) / 0.3;
 }
-export function createStarWorld(seed = 37) {
+export function createStarWorld(seed = 37, finishX = null) {
   const rnd = random(seed >>> 0);
   const objects = [];
   // Every circuit contains the ten party-course interactions, plus the original
@@ -41,7 +44,9 @@ export function createStarWorld(seed = 37) {
     'shepherd',
     'rock',
   ];
-  for (let i = 0, x = 115; x < STAR_WORLD_LENGTH - 300; i++) {
+  // Keep a clear approach around the stable, even on a randomized practice course.
+  const limit = finishX == null ? STAR_WORLD_LENGTH - 300 : finishX - 88;
+  for (let i = 0, x = 115; x < limit; i++) {
     const type = types[i % types.length];
     const width = type === 'river' ? 34 + rnd() * 34 : type === 'ice' ? 70 + rnd() * 40 : 0;
     const o = { id: i, type, x, y: groundHeight(x), width, phase: rnd() * Math.PI * 2 };
@@ -57,7 +62,7 @@ export function createStarWorld(seed = 37) {
     if (type === 'updraft') Object.assign(o, { width: 40, height: 78 });
     if (type === 'giftpile') Object.assign(o, { r: 8.5, y: o.y + 6 });
     objects.push(o);
-    if (i % 3 === 1) {
+    if (i % 3 === 1 && (finishX == null || x + 42 < limit)) {
       const bx = x + 42;
       objects.push({
         id: 'bird-' + i,
@@ -76,7 +81,15 @@ export function createStarWorld(seed = 37) {
     if (!buckets.has(index)) buckets.set(index, []);
     buckets.get(index).push(o);
   }
-  return { seed, objects, buckets, length: STAR_WORLD_LENGTH };
+  return { seed, objects, buckets, length: finishX ?? STAR_WORLD_LENGTH, finishX };
+}
+export function createBethlehemCourse(seed = 37) {
+  return createStarWorld(seed, STAR_START_X + STAR_FINISH_METRES);
+}
+// Round once in decimetres for both the live meter and the submitted raw score.
+// A bounce back moves the meter back, even after a much longer outward flight.
+export function starDistancePoints(body) {
+  return Math.round(Math.max(0, body.x - body.startX) * 10);
 }
 export function nearStarObjects(world, x, radius = 200) {
   const found = [];
@@ -109,7 +122,7 @@ export function launchStar(angleDegrees, meterPower, options = {}) {
     : Math.max(0.06, Math.min(1, power));
   const angle = (clamp(angleDegrees, 12, 78) * Math.PI) / 180;
   const speed = 18 + effective * 67;
-  const x = options.x ?? 15;
+  const x = options.x ?? STAR_START_X;
   return {
     x,
     y: options.y ?? groundHeight(x) + 8,
@@ -123,6 +136,7 @@ export function launchStar(angleDegrees, meterPower, options = {}) {
     grounded: false,
     resting: 0,
     stopped: false,
+    arrived: false,
     distance: 0,
     maxX: x,
     maxHeight: 0,
@@ -353,6 +367,20 @@ function simulate(body, world, h) {
   body.y += body.vy * h;
   body.rotation += body.spin * h;
   body.spin *= Math.exp(-0.05 * h);
+  // The light over the manger catches horizontal travel. Gravity keeps
+  // working, so even an airborne arrival must land and settle on the snow.
+  // Resolve the finish at the same 0.1 m precision as the scoreboard.
+  if (world.finishX != null && (body.arrived || body.x >= world.finishX - 0.05)) {
+    if (!body.arrived) {
+      body.arrived = true;
+      body.vy *= 0.28;
+      body.spin *= 0.22;
+      body.resting = 0;
+      event(body, 'arrival', '베들레헴에 도착했어요!', world.finishX, body.y);
+    }
+    body.x = world.finishX;
+    body.vx = 0;
+  }
   let material = 'snow';
   const nearby = nearStarObjects(world, body.x, 95);
   for (const o of nearby) {
@@ -423,7 +451,13 @@ function simulate(body, world, h) {
     body.supportedAt = body.time;
     const incoming = -(body.vx * nx + body.vy * ny);
     const hardBounce = incoming > 2.8;
-    const restitution = material === 'river' ? 0.28 : material === 'ice' ? 0.78 : 0.81;
+    const restitution = body.arrived
+      ? 0.19
+      : material === 'river'
+        ? 0.28
+        : material === 'ice'
+          ? 0.78
+          : 0.81;
     impulse(
       body,
       nx,
@@ -468,7 +502,8 @@ function simulate(body, world, h) {
     body.vx = Math.max(0, body.vx);
   }
   // The distant course boundary acts as a soft snow bank instead of ending mid-flight.
-  if (body.x > world.length - 30) {
+  if (body.arrived) body.vx = 0;
+  if (world.finishX == null && body.x > world.length - 30) {
     body.x = world.length - 30;
     body.vx = -Math.abs(body.vx) * 0.25;
   }
@@ -494,7 +529,7 @@ export function stepStar(body, world, dt, { speed = 1 } = {}) {
   return body;
 }
 
-// Record progress survives a bounce backwards or a roll down a hill.
+// Trajectory diagnostics only. The result and HUD use starDistancePoints.
 export function bestStarDistance(body) {
   return Math.max(0, body.maxX - body.startX);
 }
@@ -503,8 +538,18 @@ export function bestStarDistance(body) {
 // fast-forward through rolls, backward motion and unusually long flights.
 export function advanceStarView(body, world, dt, age) {
   const slow = body.vx <= 5 || (body.time - body.supportedAt < 0.12 && Math.abs(body.vy) < 3);
-  const speed =
-    age > 20 ? 16 : age > 14 ? 8 : slow && age > 1.5 ? 5 : age > 2.5 ? 2.6 : STAR_FLIGHT_SPEED;
+  const nearManger = world.finishX != null && world.finishX - body.x < 100;
+  const speed = nearManger
+    ? 2.2
+    : age > 20
+      ? 16
+      : age > 14
+        ? 8
+        : slow && age > 1.5
+          ? 5
+          : age > 2.5
+            ? 2.6
+            : STAR_FLIGHT_SPEED;
   let remaining = clamp(dt, 0, 0.25) * speed;
   while (remaining > 0 && !body.stopped) {
     const step = Math.min(0.25, remaining);

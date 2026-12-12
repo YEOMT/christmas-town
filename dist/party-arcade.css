@@ -126,5 +126,101 @@
   display: none;
 }
 .party-game-dialog .ctg-hud {
-  justify-content: space-between;
+  display: none;
+}
+.party-game-dialog .party-game-field {
+  position: relative;
+}
+.party-game-dialog .party-game-frame {
+  position: static;
+}
+.party-game-dialog .party-game-badge {
+  inset: 37px 10px auto auto;
+  transform: translateY(-50%);
+}
+.crane-guide {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 82px 8px 10px;
+  background: #1b2a37;
+  border-bottom: 1px solid #816342;
+  font-weight: 700;
+  color: #ffecc1;
+}
+.crane-reference {
+  display: flex;
+  gap: 7px;
+}
+.crane-token {
+  display: grid;
+  grid-template-columns: 53px auto;
+  position: relative;
+  align-items: center;
+  padding: 1px 12px 1px 4px;
+  border-radius: 12px;
+  border: 1px solid #947557;
+  background: radial-gradient(circle at 26% 43%, #5a4e42, #352c36 60%);
+}
+.crane-token img {
+  width: 100%;
+  display: block;
+  filter: drop-shadow(0 3px 2px #090f1e88);
+}
+.crane-token[data-collected="true"] {
+  color: #cefff1;
+  border-color: #73ecc5;
+  background: #1f5b53;
+}
+.crane-token b:not(:empty) {
+  position: absolute;
+  right: -3px;
+  top: -5px;
+  background: #acf8d5;
+  border: 1px solid #20483a;
+  border-radius: 50%;
+  color: #18382e;
+  padding: 0;
+  width: 18px;
+  height: 18px;
+  font-size: 13px;
+  line-height: 16px;
+  text-align: center;
+}
+.crane-count {
+  font-size: 1rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 560px) and (orientation: portrait) {
+  .ct-game-dialog .party-game-canvas { aspect-ratio: 40 / 25; }
+  .ct-game-dialog .party-key { font-size: .88rem; white-space: nowrap; }
+}
+@media (max-width: 560px), (orientation: landscape) and (max-height: 540px) {
+  .crane-guide {
+    padding: 6px 53px 6px 6px;
+    gap: 8px;
+    font-size: .83rem;
+  }
+  .crane-reference { gap: 5px; }
+  .crane-token {
+    grid-template-columns: clamp(30px, 9vw, 44px) auto;
+    padding: 2px 4px 2px 0;
+    border-radius: 9px;
+    white-space: nowrap;
+  }
+  .crane-count {font-size: .85rem;}
+  .party-game-dialog .party-game-badge {
+    top: calc(9px + clamp(15px, 4.5vw, 22px));
+    right: 6px;
+    padding: 5px 6px;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .ct-game-dialog .party-game-field {
+    max-width: calc(190dvh - 254px);
+  }
+  .crane-token { grid-template-columns: 32px auto; }
+  .party-game-dialog .party-game-badge { top: 25px; }
+  .party-game-dialog .party-game-controls { padding-inline: 10px; }
 }

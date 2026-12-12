@@ -312,11 +312,11 @@ function chapel(k) {
     const width = ((pew.right - pew.left) * W) / 3;
     box(p, 0, 0.33, -0.15, width, 0.23, 0.595, timber);
     box(p, 0, 0.47, -0.15, width - 0.022, 0.139, 0.57, red);
-    box(p, 0, 0.56, 0.074, width, 0.703, 0.121, oak);
-    box(p, 0, 0.66, 0.142, width - 0.067, 0.335, 0.036, timber);
-    box(p, 0, 0.661, 0.167, width - 0.156, 0.236, 0.024, '#984329');
-    box(p, 0, 0.943, 0.071, width, 0.11, 0.202, honey);
-    box(p, 0, 0.875, 0.159, width, 0.048, 0.025, brass);
+    box(p, 0, 0.634, 0.074, width, 0.85, 0.121, oak);
+    box(p, 0, 0.704, 0.142, width - 0.067, 0.433, 0.036, timber);
+    box(p, 0, 0.709, 0.167, width - 0.156, 0.335, 0.024, '#984329');
+    box(p, 0, 1.087, 0.071, width, 0.11, 0.202, honey);
+    box(p, 0, 1.019, 0.159, width, 0.048, 0.025, brass);
     if (seat.position !== 1) {
       const s = seat.position - 1;
       const x = (width / 2 - 0.047) * s;

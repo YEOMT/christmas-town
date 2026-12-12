@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { BUILD_ID, PROTOCOL_VERSION } from '../dist/firebase-config.js';
+import {
+  BUILD_ID,
+  PROTOCOL_VERSION,
+  BACKEND,
+  firebaseConfigured,
+} from '../dist/firebase-config.js';
 import {
   EVENT_ROOM,
   extractRoom,
@@ -50,6 +55,16 @@ test('QR excludes loopback, file, data, credentials and blob. Local server resol
   );
   assert.equal(townBackend('file:///town.html'), 'preview');
   assert.equal(townBackend('http://192.168.0.23:3000/'), 'server');
+  if (BACKEND === 'auto') {
+    assert.equal(
+      townBackend('https://example.github.io/christmas-town/'),
+      firebaseConfigured() ? 'firebase' : 'peer',
+    );
+    assert.equal(
+      townBackend('https://github.io.example.org/'),
+      firebaseConfigured() ? 'firebase' : 'server',
+    );
+  }
 });
 test('published app version check and local file use the same build and protocol', async () => {
   const build = JSON.parse(await readFile(new URL('../dist/town-build.json', import.meta.url)));

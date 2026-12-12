@@ -13,7 +13,9 @@ import {
   drawScenery,
 } from './party-paint.js';
 
-const P = (x, y, z) => [402 + x * 77 + z * 23, 275 - y * 63 + z * 24];
+// Slightly steeper cabinet view makes the back rows easier to pick out.
+export const craneProjection = (x, y, z) => [402 + x * 77 + z * 20, 258 - y * 53 + z * 34];
+const P = craneProjection;
 const plan = { x: 663, y: 12, w: 126, h: 88 };
 const xyz = ([x, y, z]) => P(x, y, z);
 const face = (g, points, fill, edge, width) => polygon(g, points.map(xyz), fill, edge, width);
@@ -45,12 +47,12 @@ function mesh(g, body, polys) {
       ny = u[2] * v[0] - u[0] * v[2],
       nz = u[0] * v[1] - u[1] * v[0],
       size = Math.hypot(nx, ny, nz) || 1;
-    if (-0.3 * nx + 0.38 * ny + nz <= 0) continue;
+    if (-.26 * nx + .64 * ny + nz <= 0) continue;
     const lighting = clamp(0.94 + ((-0.38 * nx + 0.62 * ny + 0.24 * nz) / size) * 0.36, 0.68, 1.26);
     faces.push({
       pts,
       col: shade(color, lighting),
-      d: pts.reduce((s, p) => s - 0.3 * p[0] + 0.38 * p[1] + p[2], 0) / pts.length,
+      d: pts.reduce((s, p) => s - .26 * p[0] + .64 * p[1] + p[2], 0) / pts.length,
     });
   }
   for (const f of faces.sort((a, b) => a.d - b.d)) face(g, f.pts, f.col);
@@ -92,15 +94,117 @@ function cuboid(out, x, y, z, wx, hy, dz, col) {
     out.push([idx.map((i) => p[i]), col]);
 }
 const cache = new Map();
+const resting = new WeakMap();
+const posed = (q) => ({position: {x:0,y:0,z:0}, quaternion:q});
+function paintPrize(g, o) {
+  const b = o.body;
+  if (b.sleepState !== 2 || typeof document === 'undefined') {
+    resting.delete(b);
+    mesh(g,b,prizeMesh(o.spec));
+    return;
+  }
+  // Most of a full tray sleeps. Reuse each settled pose until a collision
+  // wakes it, instead of reprojecting thousands of idle faces every frame.
+  if (!resting.has(b)) {
+    const pad = document.createElement('canvas');
+    pad.width = pad.height = 192;
+    const c = pad.getContext('2d');
+    c.setTransform(1.5,0,0,1.5,96-402*1.5,96-258*1.5);
+    mesh(c,posed(b.quaternion),prizeMesh(o.spec));
+    resting.set(b,pad);
+  }
+  const [x,y] = P(b.position.x,b.position.y,b.position.z);
+  g.drawImage(resting.get(b),x-64,y-64,128,128);
+}
+
+// Draw the guide from the actual geometry and colours. The check appears only
+// after a body falls through the chute, never when the claw starts lifting.
+function makeGuide(ui,m) {
+  const guide = ui.ctx.element('div','crane-guide');
+  const row = ui.ctx.element('div','crane-reference');
+  row.setAttribute('role','group');
+  row.setAttribute('aria-label','찾을 예물 그림');
+  const cells = [];
+  for (const [id,name] of Object.entries(GIFT_NAMES)) {
+    const item = m.objects.find(o => o.id === id);
+    const pad = document.createElement('canvas');
+    pad.width = pad.height = 160;
+    const ctx = pad.getContext('2d');
+    ctx.setTransform(1.71,0,0,1.71,80-402*1.71,84-258*1.71);
+    mesh(ctx,posed({x:0,y:0,z:0,w:1}),prizeMesh(item.spec));
+    const cell = ui.ctx.element('span','crane-token');
+    const img = ui.ctx.element('img');
+    img.alt = {gold:'십자가가 새겨진 금빛 함',incense:'금빛 뚜껑이 있는 초록 항아리',myrrh:'목이 긴 보라색 병'}[id];
+    img.src = pad.toDataURL();
+    const status = ui.ctx.element('b');
+    cell.append(img, ui.ctx.element('span','',name),status);
+    row.append(cell);
+    cells.push({cell,id,status});
+  }
+  const count = ui.ctx.element('strong','crane-count');
+  count.setAttribute('role','status');
+  guide.append(row,count);
+  ui.ctx.field.prepend(guide);
+  return () => {
+    for (const {cell,id,status} of cells) {
+      const got = m.items.has(id);
+      cell.dataset.collected = String(got);
+      status.textContent = got ? '✓' : '';
+      status.setAttribute('aria-label',got?'모았어요':'찾는 중');
+    }
+    count.textContent = m.items.size + ' / 3';
+  };
+}
+function roundPart(out, x, y, z, rx, ry, rz, color, band) {
+  const parts = [];
+  rings(parts, [[-1, .07],[-.72,.71],[0,1],[.72,.71],[1,.07]], 8, color, band);
+  for (const [pts, fill] of parts)
+    out.push([pts.map(([a,b,c]) => [x + a * rx, y + b * ry, z + c * rz]),fill]);
+}
+function softToy(out, spec) {
+  const {body, trim, kind} = spec;
+  const penguin = kind === 'penguin', rabbit = kind === 'rabbit';
+  const ivory = '#fff2d9', ink = '#2e2337';
+  roundPart(out, 0, -.126, 0, .271, .227, .225, body);
+  roundPart(out, 0, -.14, .135, .165, .154, .096, ivory);
+  roundPart(out, 0, .152, 0, .297, .26, .25, body);
+  roundPart(out, 0, .109, .158, penguin ? .21 : .153, .125, .117, ivory);
+  for (const s of [-1,1]) {
+    if (!penguin) {
+      roundPart(out, s * .154, .369, -.052, .104, rabbit ? .196 : .094, .072, body);
+      roundPart(out, s * .154, .384, .004, .051, rabbit ? .12 : .05, .036, '#ffab9b');
+    }
+    roundPart(out, s * .256, -.077, .071, .082, .134, .104, body);
+    roundPart(out, s * .132, -.267, .108, .105, .094, .134, penguin ? '#ffad4e' : body);
+    cuboid(out, s * .1, .177, .236, .028, .033, .025, ink);
+    cuboid(out, s * .102, .194, .263, .011, .011, .008, ivory);
+  }
+  cuboid(out, 0, .119, .287, penguin ? .054 : .035, .024, .029, penguin ? '#ffad4e' : ink);
+  cuboid(out, 0, -.052, .199, .248, .045, .038, trim);
+  cuboid(out, .104, -.139, .213, .051, .091, .023, trim);
+}
+function sweet(out, spec) {
+  const {body, trim, radius} = spec;
+  roundPart(out, 0, 0, 0, radius, radius, radius, body, (n,i) => (i + n) % 4 ? body : trim);
+  for (const s of [-1,1]) {
+    const a = radius * s * .8, b = radius * s * 1.58;
+    for (const t of [-1,1]) {
+      const u = [a,.04*t,0],v = [b,.132*t,.026],w = [b,0,.085];
+      out.push([[u,v,w],trim],[[w,v,u],trim],[[u,[a,0,.052],w],body],[[w,[a,0,.052],u],body]);
+    }
+  }
+}
 function prizeMesh(spec) {
   if (cache.has(spec.kind)) return cache.get(spec.kind);
   const out = [],
     col = spec.body,
     t = spec.trim;
-  if (spec.box) {
+  if (spec.radius) sweet(out, spec);
+  else if (['bear','rabbit','penguin'].includes(spec.kind)) softToy(out, spec);
+  else if (spec.box) {
     const [a, b, c] = spec.box;
     cuboid(out, 0, 0, 0, a, b, c, col);
-    if (spec.kind === 'parcel') {
+    if (spec.kind.startsWith('parcel')) {
       cuboid(out, 0, 0.01, 0, 0.053, b + 0.009, c + 0.012, t);
       cuboid(out, 0, b + 0.015, 0, a + 0.004, 0.014, 0.04, t);
       for (const k of [-1, 1]) cuboid(out, k * 0.071, b + 0.054, 0, 0.063, 0.037, 0.049, t);
@@ -120,20 +224,22 @@ function prizeMesh(spec) {
     );
     const bands = {
       gold: [
-        [-0.13, 0.466],
-        [-0.08, 0.477],
+        [-0.13, 0.486],
+        [-0.048, 0.488],
+        [.152,.458],
+        [.202,.427],
       ],
       incense: [
-        [-0.06, 0.44],
-        [0.01, 0.43],
+        [-0.06, 0.456],
+        [0.029, 0.444],
         [0.23, 0.345],
         [0.27, 0.35],
       ],
       myrrh: [
-        [-0.12, 0.44],
-        [-0.07, 0.44],
-        [0.33, 0.185],
-        [0.35, 0.19],
+        [-0.132, 0.448],
+        [-0.037, 0.445],
+        [0.297, 0.195],
+        [0.375, 0.217],
       ],
       bell: [
         [-0.27, 0.372],
@@ -157,18 +263,21 @@ function prizeMesh(spec) {
     if (spec.kind === 'gold') {
       cuboid(out, 0, 0.314, 0, 0.075, 0.026, 0.16, t);
       cuboid(out, 0, 0.324, 0, 0.14, 0.027, 0.045, t);
+      for (const s of [-1,1]) cuboid(out, 0, -.035, s * .47, .085,.106,.025,'#ffe989');
     }
-    if (spec.kind === 'incense')
+    if (spec.kind === 'incense') {
+      for (const s of [-1,1]) roundPart(out, s * .41, .079, 0, .116, .105, .074, t);
       rings(
         out,
         [
-          [0.36, 0.105],
-          [0.45, 0.08],
-          [0.51, 0.028],
+          [0.338, 0.192],
+          [0.443, 0.107],
+          [0.512, 0.052],
         ],
         10,
         t,
       );
+    }
     if (spec.kind === 'myrrh')
       rings(
         out,
@@ -177,7 +286,7 @@ function prizeMesh(spec) {
           [0.5, 0.13],
         ],
         10,
-        '#b28b69',
+        '#ffdc82',
       );
     if (spec.kind === 'toy') {
       for (const k of [-1, 1]) {
@@ -400,8 +509,9 @@ function drawFront(g, m) {
     [3.54, 3.48, 2.15],
     [-3.54, 3.48, 2.15],
   ];
-  ray(g, [canopy[0], canopy[1], canopy[2], canopy[3], canopy[0]], '#34575b', 13);
-  ray(g, [canopy[1], canopy[2], canopy[3], canopy[0]], '#dcc28d', 3);
+  ray(g, [canopy[3], canopy[0], canopy[1], canopy[2]], '#34575b', 11);
+  ray(g, [canopy[3], canopy[0], canopy[1], canopy[2]], '#dcc28d', 3);
+  ray(g, [canopy[2], canopy[3]], '#fbe5b666', 2);
   for (const x of [-3.23, -3.15, 3.19])
     ray(
       g,
@@ -494,21 +604,24 @@ function alignedGift(m) {
     return !o.delivered && GIFT_NAMES[o.id] && Math.hypot(p.x - m.claw.x, p.z - m.claw.z) < 0.22;
   });
 }
-// A tap uses the centre of the visible model, not the floor behind its lid.
-// If two silhouettes overlap the nearer object wins. The coordinates freeze
-// on press, so a shove from another prize can still spoil a catch.
-function prizeUnderFinger(m, point, touchRadius) {
+// Keep the finger's offset inside each target instead of snapping a near miss
+// to the centre. The same projection and depth order are used for rendering.
+export function craneAim(m, point, touchRadius = 0) {
   let nearest, best = Infinity;
   for (const obj of m.objects) {
     if (obj.delivered || obj.body.position.y < 0) continue;
     const p = obj.body.position;
     const [x,y] = P(p.x, p.y, p.z);
-    const size = GIFT_NAMES[obj.id] ? 34 : 24;
-    const distance = Math.hypot(point.x - x, (point.y - y) * 1.1);
+    const size = GIFT_NAMES[obj.id] ? 35 : obj.spec.radius ? 16 : 24;
+    const dx = point.x - x, dy = point.y - y;
+    const distance = Math.hypot(dx, dy * 1.1);
     if (distance > Math.max(size, touchRadius)) continue;
-    const bias = Math.max(0, distance - size * .5) - (p.z - .3 * p.x) * 2;
+    const bias = Math.max(0, distance - size * .38) - (p.z - .26 * p.x + .64 * p.y) * 2;
     if (bias < best) {
-      nearest = obj;
+      // A little assistance softens fingertip error on narrow screens.
+      const scale = touchRadius > 0 ? .76 : .91;
+      const dz = scale * dy / 55;
+      nearest = {obj,x:p.x + (scale * dx - dz * 20) / 77,z:p.z + dz};
       best = bias;
     }
   }
@@ -555,20 +668,6 @@ export function drawCrane(g, m, target = null) {
   );
   g.restore();
   if (m.phase === 'aim') {
-    for (const o of m.objects) {
-      if (o.delivered || !GIFT_NAMES[o.id]) continue;
-      const p = o.body.position;
-      const [x, y] = P(p.x, 0, p.z);
-      const selected = aligned === o || o === target;
-      glow(g, x, y - 15, 58, selected ? '#fff8a7ef' : '#ffd38382', '#ffe97600');
-      g.save();
-      g.lineWidth = selected ? 5 : 2.8;
-      g.strokeStyle = selected ? '#fffac9' : '#ffe388';
-      g.beginPath();
-      g.ellipse(x, y, 42, 15, 0, 0, Math.PI * 2);
-      g.stroke();
-      g.restore();
-    }
     g.save();
     g.setLineDash([6, 6]);
     line(g, [P(c.x, c.y, c.z), shadow], aligned ? '#fff3ae' : '#bafff2a8', 2.5);
@@ -578,12 +677,12 @@ export function drawCrane(g, m, target = null) {
   const draw = [];
   for (const o of m.objects.filter((o) => !o.delivered)) {
     const b = o.body;
-    draw.push({ d: b.position.z - 0.3 * b.position.x, paint: () => mesh(g, b, prizeMesh(o.spec)) });
+    draw.push({ d: b.position.z - .26*b.position.x + .64*b.position.y, paint: () => paintPrize(g,o) });
   }
   for (const pts of m.geometry) {
     const mid = pts[2];
     draw.push({
-      d: mid.z - 0.3 * mid.x,
+      d: mid.z - .26*mid.x + .64*mid.y,
       paint: () => {
         const screen = pts.map((p) => P(p.x, p.y, p.z));
         line(g, screen, '#354450', 9);
@@ -649,15 +748,19 @@ export function drawCrane(g, m, target = null) {
   );
   ellipse(g, hub[0], hub[1] - 8, 14, 4.1, '#f2dba5');
   drawFront(g, m);
-  if (m.phase === 'aim') {
-    for (const obj of m.objects) {
-      if (obj.delivered || !GIFT_NAMES[obj.id]) continue;
-      const p = obj.body.position;
-      const [x,y] = P(p.x, p.y, p.z);
-      const selected = target === obj || aligned === obj;
-      ellipse(g, x - 17, y - 16, 13, 13, selected ? '#12333f' : '#43353a');
-      star(g, x - 17, y - 16, 11, selected ? '#9cffee' : '#ffda6a', 5);
+  if (m.phase === 'aim' && (target || aligned)) {
+    const obj = target?.obj ?? aligned;
+    const [x,y] = P(target?.x ?? c.x, obj.body.position.y, target?.z ?? c.z);
+    g.save();
+    for (const [width,color] of [[6,'#172c48'],[3,'#ffe387']]) {
+      g.lineWidth = width;
+      g.strokeStyle = color;
+      g.beginPath();
+      g.arc(x,y,19,0,Math.PI * 2);
+      g.stroke();
     }
+    ellipse(g,x,y,4,4,'#fff9bb');
+    g.restore();
   }
   topView(g, m);
   // Front control deck has the same axes and coordinates as the glass floor.
@@ -681,8 +784,8 @@ export function drawCrane(g, m, target = null) {
     g,
     m.phase === 'aim'
       ? aligned
-        ? GIFT_NAMES[aligned.id] + ' 중앙 · 잡을 수 있어요!'
-        : '별이 반짝이는 예물을 눌러요'
+        ? GIFT_NAMES[aligned.id] + ' 근처 · 가운데를 노려요'
+        : '그림과 같은 물건을 찾아요'
       : {
           lower: '집게 내려가는 중',
           close: '세 발이 닫혀요',
@@ -702,7 +805,8 @@ export function craneStation(ui) {
     pad = ui.ctx.element('div', 'party-crane-pad'),
     primary = ui.button('집게 내리기', trigger, 'party-primary');
   let target = null;
-  const guide = '별 표시가 있는 물건을 누르면 집게가 가서 잡아요.';
+  const updateGuide = makeGuide(ui,m);
+  const guide = '그림과 같은 예물의 한가운데를 눌러요.';
   ui.canvas.setAttribute('aria-label', '예물 뽑기. ' + guide + ' 방향키로 조정한 뒤 스페이스로 내려도 돼요.');
   const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   function clear() {
@@ -809,17 +913,17 @@ export function craneStation(ui) {
     }
     const hitRadius = e.pointerType === 'touch'
       ? Math.min(53, 22 * 800 / ui.canvas.getBoundingClientRect().width) : 0;
-    const prize = prizeUnderFinger(m, p, hitRadius);
+    const prize = craneAim(m, p, hitRadius);
     if (prize) {
       clear();
       target = prize;
-      m.aim(prize.body.position.x, prize.body.position.z);
-      ui.hint((GIFT_NAMES[prize.id] || '장난감') + ' 쪽으로 이동한 뒤 집게가 내려가요.');
+      m.aim(prize.x,prize.z);
+      ui.hint('누른 곳으로 이동한 뒤 집게가 내려가요.');
       ui.tone(71, .1);
       return;
     }
-    const z = (p.y - 275) / 24,
-      x = (p.x - 402 - z * 23) / 77;
+    const z = (p.y - 258) / 34,
+      x = (p.x - 402 - z * 20) / 77;
     if (z >= -2.16 && z <= 2.16) {
       clear();
       m.aim(x, z);
@@ -845,7 +949,7 @@ export function craneStation(ui) {
         ui.hint(toast);
         ui.tone(GIFT_NAMES[event.id] ? 83 : 72, 0.28);
       } else if (event.kind === 'aim' && m.elapsed - toastAt > 1.8) {
-        ui.hint('놓쳤어요. 물건을 한 번 더 누르거나 방향키로 조절하세요.');
+        ui.hint('미끄러졌어요. 이번에는 예물의 가운데를 노려 보세요.');
       } else if (event.kind === 'lower') {
         ui.hint('집게가 내려가요. 배출구에 떨어지면 성공이에요.');
       } else if (event.kind === 'lift') ui.tone(66, 0.12);
@@ -854,6 +958,7 @@ export function craneStation(ui) {
     primary.disabled = m.phase !== 'aim' || !!target;
     if (m.items.size !== count) {
       count = m.items.size;
+      updateGuide();
       const names = [...m.items].map(id => GIFT_NAMES[id]).join(' · ');
       ui.hud(names || '황금 · 유향 · 몰약을 모아요', count, 3);
     }

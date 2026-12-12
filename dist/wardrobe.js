@@ -1,3 +1,4 @@
+import { paintPreview } from './winter-doll.js';
 import { LOOK_OPTIONS, EMOTIONS, normalizeLook, drawAvatar } from './avatar.js';
 import { cleanText } from './room-core.js';
 
@@ -683,20 +684,24 @@ function runWardrobe(profile, first, onSave, eventName) {
           c.setTransform(1, 0, 0, 1, 0, 0);
           c.drawImage(bg, 0, 0);
           c.setTransform(dpr, 0, 0, dpr, 0, 0);
-          drawAvatar(
-            c,
-            draft,
-            w * 0.5,
-            h * 0.806,
-            Math.min(h * (draft.species === 'rabbit' ? 0.00793 : 0.00865), w * 0.015),
-            {
-              direction: directions[direction][0],
-              time: reduced ? 0 : stamp / 1000,
-              step: walking ? (stamp / 1000) * 9 : 0,
-              detail: true,
-              emotion,
-            },
-          );
+          const preview = {
+            direction: directions[direction][0],
+            time: reduced ? 0 : stamp / 1000,
+            step: walking ? (stamp / 1000) * 9 : 0,
+            walking,
+            emotion,
+          };
+          const real = paintPreview(c, draft, w, h, dpr, preview);
+          canvas.dataset.render = real ? '3d' : 'map';
+          if (!real)
+            drawAvatar(
+              c,
+              draft,
+              w * 0.5,
+              h * 0.806,
+              Math.min(h * (draft.species === 'rabbit' ? 0.00793 : 0.00865), w * 0.015),
+              { ...preview, detail: true },
+            );
           lastBlink = blink;
           previousEmotion = emotion;
           stale = false;

@@ -24,7 +24,34 @@ await build({
   outfile: 'dist/assets/three.module.js',
 });
 await cp('node_modules/three/LICENSE', 'dist/assets/THREE-LICENSE.txt');
+await build({
+  entryPoints: ['node_modules/peerjs/dist/bundler.mjs'],
+  format: 'esm',
+  bundle: true,
+  minify: true,
+  outfile: 'dist/assets/peer.module.js',
+});
+const packages = [
+  'peerjs',
+  'peerjs-js-binarypack',
+  '@msgpack/msgpack',
+  'eventemitter3',
+  'sdp',
+  'webrtc-adapter',
+];
+const peerLicenses = await Promise.all(
+  packages.map(async (name) => {
+    const file = name === 'webrtc-adapter' ? 'LICENSE.md' : 'LICENSE';
+    return (
+      name +
+      '\n' +
+      (await readFile('node_modules/' + name + '/' + file, 'utf8')).replaceAll('\r\n', '\n')
+    );
+  }),
+);
+await writeFile('dist/assets/PEER-LICENSES.txt', peerLicenses.join('\n\n'));
 const files = [
+  'assets/PEER-LICENSES.txt',
   'assets/FONT-LICENSE.txt',
   'assets/LUCIDE-LICENSE.txt',
   'assets/QRCODE-LICENSE.txt',

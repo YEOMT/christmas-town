@@ -189,17 +189,22 @@ function connectionUI() {
   const alone = localOnly();
   $('online').textContent = alone
     ? '혼자 둘러보기'
-    : status === 'reconnecting'
-      ? '재연결 중'
-      : status === 'offline'
-        ? '연결 끊김'
-        : status === 'connecting'
-          ? '접속 중'
-          : state.players.length + '명 접속';
+    : status === 'ended'
+      ? '모임 마감'
+      : status === 'reconnecting'
+        ? '재연결 중'
+        : status === 'offline'
+          ? '연결 끊김'
+          : status === 'connecting'
+            ? '접속 중'
+            : state.players.length + '명 접속';
   $('host-btn').hidden = !alone && !host();
   $('town-name').textContent = state.event?.name || '크리스마스 타운';
-  $('chat-input').disabled = alone || !!state.chatPaused || !!state.closed || status === 'offline';
-  $('chat-send').disabled = alone || !!state.chatPaused || !!state.closed || status === 'offline';
+  $('chat-input').disabled = $('chat-send').disabled =
+    alone ||
+    !!state.chatPaused ||
+    !!state.closed ||
+    ['offline', 'reconnecting', 'ended'].includes(status);
   $('chat-input').placeholder = state.chatPaused
     ? '진행자가 채팅을 잠시 멈췄어요'
     : alone
@@ -207,12 +212,38 @@ function connectionUI() {
       : '따뜻한 인사를 건네 보세요';
   const note = $('town-connection-note');
   note.textContent =
-    status === 'reconnecting'
-      ? '마을에 다시 연결하고 있어요. 연결되면 친구들과의 활동과 기록 저장이 이어져요.'
-      : status === 'offline'
-        ? '인터넷 연결을 확인해 주세요. 연결이 돌아오면 마을에 다시 입장해요.'
-        : '';
+    status === 'signaling'
+      ? '새 참가자를 받을 수 있도록 초대 연결을 복구 중이에요. 이 화면을 열어 두세요.'
+      : status === 'ended'
+        ? '모임을 마쳤어요. 함께해 주셔서 감사해요.'
+        : status === 'reconnecting'
+          ? '마을에 다시 연결하고 있어요. 연결되면 친구들과의 활동과 기록 저장이 이어져요.'
+          : status === 'offline'
+            ? connection?.mode === 'peer'
+              ? '진행자와 다시 연결 중이에요. 진행자가 화면을 닫았다면 새 모임의 QR을 찍어 주세요.'
+              : '인터넷 연결을 확인해 주세요. 연결이 돌아오면 마을에 다시 입장해요.'
+            : '';
   note.hidden = !note.textContent;
+  if (connection?.mode === 'peer') {
+    const message =
+      status === 'signaling'
+        ? '초대 연결을 복구하고 있어요. 진행자 화면을 닫지 마세요.'
+        : status === 'reconnecting' || status === 'offline'
+          ? '진행자와 다시 연결하면 초대할 수 있어요.'
+          : state.closed || status === 'ended'
+            ? '모임을 마감했어요. 새로 입장할 수 없어요.'
+            : '';
+    for (const box of document.querySelectorAll('.event-qr-card, .event-projector-body')) {
+      box.querySelector('.event-qr-image').hidden = !!message;
+      const warning = box.querySelector('[data-invite-warning]');
+      if (warning) {
+        warning.textContent = message;
+        warning.hidden = !message;
+      }
+      for (const button of box.querySelectorAll('.event-copy,[data-expand]'))
+        button.disabled = !!message;
+    }
+  }
 }
 function showPreviewInfo() {
   show(
@@ -1199,6 +1230,7 @@ document.addEventListener('click', (event) => {
 });
 function inviteContents(large = false) {
   if (localOnly()) return '';
+  if (state.closed) return '<p class="modal-note">모임을 마감했어요. 새로 입장할 수 없어요.</p>';
   return (
     '<section class="event-qr-card' +
     (large ? ' event-qr-large' : '') +
@@ -1211,6 +1243,13 @@ function inviteContents(large = false) {
 }
 async function mountInvite(card, large = false) {
   if (!card || localOnly()) return;
+  if (connection?.mode === 'peer') {
+    const warning = document.createElement('p');
+    warning.dataset.inviteWarning = '';
+    warning.className = 'event-qr-note';
+    warning.setAttribute('role', 'status');
+    card.querySelector('.event-qr-image').before(warning);
+  }
   invitePromise ??= inviteTargets(room, location.href, async () => {
     const res = await fetch('./api/lan', { cache: 'no-store' });
     if (!res.ok) throw Error();
@@ -1228,6 +1267,10 @@ async function mountInvite(card, large = false) {
     note.textContent =
       '현재 주소는 이 컴퓨터에서 열려요. 같은 Wi-Fi에서 접속 가능한 서버 주소로 열어 주세요.';
   else if (targets.lan) note.textContent = '같은 Wi-Fi에 연결한 휴대폰 카메라로 QR을 비추세요.';
+  else if (connection?.mode === 'peer')
+    note.textContent = host()
+      ? '진행자 화면을 계속 열어 두세요. 탭을 닫거나 새로고침하면 모임과 기록이 사라져요.'
+      : '진행자가 화면을 열어 둔 동안만 입장할 수 있어요.';
   for (const url of targets.urls) {
     const opt = document.createElement('option');
     opt.value = url;
@@ -1255,6 +1298,7 @@ async function mountInvite(card, large = false) {
   display();
   if (large && targets.reachable && status !== 'local' && window.QRCode) {
     const expand = document.createElement('button');
+    expand.dataset.expand = '';
     expand.type = 'button';
     expand.className = 'btn gold';
     expand.textContent = 'QR 크게 띄우기';
@@ -1274,6 +1318,7 @@ async function mountInvite(card, large = false) {
       );
     }
   };
+  if (connection?.mode === 'peer') connectionUI();
 }
 function projectInvite(url) {
   const sheet = document.createElement('dialog');
@@ -1282,7 +1327,7 @@ function projectInvite(url) {
   sheet.innerHTML =
     '<div class="event-projector-body"><h2 id="event-projector-title">' +
     esc(eventName()) +
-    '</h2><p>휴대폰 카메라로 방에 입장하세요</p><div class="event-qr-image" aria-label="참가자 입장 QR 코드"></div><p>' +
+    '</h2><p>휴대폰 카메라로 방에 입장하세요</p><p data-invite-warning hidden role="status"></p><div class="event-qr-image" aria-label="참가자 입장 QR 코드"></div><p>' +
     esc(room) +
     ' · <span data-live-count></span>명 접속</p><button type="button">진행 화면으로</button></div>';
   sheet.querySelector('[data-live-count]').textContent = state.players.length;
@@ -1591,7 +1636,9 @@ function showHost() {
           ],
           ['돌아가기', 'arrow-left', showHost],
         ],
-        '<p class="modal-desc">새 참가와 점수 제출을 마감해요. 기존 기록은 남아요.</p>',
+        connection?.mode === 'peer'
+          ? '<p class="modal-desc">새 참가와 점수 제출을 마감해요. 진행자 탭을 닫기 전까지 순위를 볼 수 있어요.</p>'
+          : '<p class="modal-desc">새 참가와 점수 제출을 마감해요. 기존 기록은 남아요.</p>',
       );
     if (state.closed && $('begin-round')) $('begin-round').disabled = true;
   }
@@ -2154,7 +2201,12 @@ function tryAgain(error) {
 }
 while (!connection) {
   loadingStep('');
-  if (!choice?.room) choice = await chooseRoom({ error: entryError, onlineAvailable });
+  if (!choice?.room)
+    choice = await chooseRoom({
+      error: entryError,
+      onlineAvailable,
+      peer: townBackend() === 'peer',
+    });
   room = choice.room;
   soloPreview = !!choice.solo;
   const key = 'town-wardrobe-visited:' + room;
@@ -2169,7 +2221,11 @@ while (!connection) {
     let name = choice.createEvent?.name || '';
     if (!choice.createEvent && !soloPreview) {
       loadingStep('초대받은 모임을 확인하고 있어요…');
-      name = (await getEventInfo(room, { signal: AbortSignal.timeout(9000) })).name;
+      name = (
+        await getEventInfo(room, {
+          signal: AbortSignal.timeout(townBackend() === 'peer' ? 16000 : 9000),
+        })
+      ).name;
     }
     if (
       !choice.confirmed &&
@@ -2181,7 +2237,7 @@ while (!connection) {
       performance.mark('town:profileConfirmed');
     }
     loadingStep(soloPreview ? '마을에 입장 중…' : name + ' · 입장 중…');
-    deadline = setTimeout(() => stop.abort(), 11000);
+    deadline = setTimeout(() => stop.abort(), townBackend() === 'peer' ? 16000 : 11000);
     hostWelcome = !!choice.createEvent;
     let first;
     const result = await connectTown({

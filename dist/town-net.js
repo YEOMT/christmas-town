@@ -18,7 +18,8 @@ export function townBackend(address = globalThis.document?.baseURI || '') {
   if (BACKEND === 'solo' || !['http:', 'https:'].includes(url.protocol)) return 'preview';
   if (BACKEND === 'server' || (BACKEND === 'auto' && isLanHost(url.hostname))) return 'server';
   if (firebaseConfigured()) return 'firebase';
-  return BACKEND === 'firebase' || /(^|\.)github\.io$/i.test(url.hostname) ? 'preview' : 'server';
+  if (BACKEND === 'firebase') return 'preview';
+  return /(^|\.)github\.io$/i.test(url.hostname) ? 'peer' : 'server';
 }
 
 export async function getEventInfo(room, { signal } = {}) {
@@ -27,6 +28,10 @@ export async function getEventInfo(room, { signal } = {}) {
   if (backend === 'firebase') {
     const { getFirebaseEventInfo } = await import('./firebase-net.js');
     return getFirebaseEventInfo(room, signal);
+  }
+  if (backend === 'peer') {
+    const { getPeerEventInfo } = await import('./peer-net.js');
+    return getPeerEventInfo(room, signal);
   }
   if (backend !== 'server') throw Error('아직 Firebase가 연결되지 않았어요.');
   const result = await fetch(new URL('./api/town/' + room + '/meta', document.baseURI), {
@@ -266,6 +271,24 @@ export async function connectTown({
   if (backend === 'preview')
     throw Error('함께 모이는 기능을 준비하고 있어요. 먼저 혼자 둘러보기를 즐겨 주세요.');
   if (!EVENT_ROOM.test(room)) throw Error('초대 코드가 올바른지 확인해 주세요.');
+  if (backend === 'peer') {
+    const { connectPeerTown } = await import('./peer-net.js');
+    const identity = await claimIdentity('christmas-town:peer:v1:' + room);
+    try {
+      return await connectPeerTown({
+        room,
+        createEvent,
+        identity,
+        profile,
+        onState,
+        onStatus,
+        signal,
+      });
+    } catch (error) {
+      identity.close();
+      throw error;
+    }
+  }
   const base = new URL('./api/town/' + encodeURIComponent(room) + '/', document.baseURI);
   const sessionKey = 'christmas-town:session:v1:' + base.href;
   const identity = await claimIdentity(sessionKey);

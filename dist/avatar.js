@@ -1,4 +1,4 @@
-// A single articulated paper-toy character is used in the plaza, chapel and fitting room.
+// Shared outfit data and compact canvas portraits for menus and non-WebGL maps.
 export const EMOTIONS = [
   { id: 'hello', label: '인사', text: '반가워요!', icon: 'hand' },
   { id: 'joy', label: '신나요', text: '신나요!', icon: 'sparkles' },

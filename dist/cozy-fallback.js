@@ -648,8 +648,8 @@ export function createFallback(canvas, area) {
         const [x, y] = projection(p.x, p.y);
         ctx.lineTo(x, y);
       }
-      ctx.strokeStyle = '#fff4c4';
-      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#fff4c432';
+      ctx.lineWidth = 2.2;
       ctx.setLineDash([5, 9]);
       ctx.stroke();
       ctx.setLineDash([]);
@@ -658,13 +658,20 @@ export function createFallback(canvas, area) {
     for (const p of players) {
       const [x, y, k] = projection(p.x, p.y),
         s = clamp(k * 1.13, 0.53, 1.62);
+      const seatedHere = church && p.sitting;
       drawAvatar(ctx, p, x, y, s, {
-        direction: p.direction,
+        shadow: !seatedHere,
+        direction: seatedHere ? 'back' : p.direction,
         step: p.walking ? p.phase : 0,
         time: t,
         seated: p.sitting,
         emotion: p.emoteUntil > Date.now() ? p.emote : '',
       });
+      if (seatedHere) {
+        const span = Math.max(14, roomW * 0.051);
+        block(ctx, x - span * 0.5, y - s * 29, span, s * 27, 2, '#8b422d');
+        block(ctx, x - span * 0.5, y - s * 29, span, s * 5, 2, '#dc9855');
+      }
       if (scene.photo) continue;
       const label = p.bubble || p.name || '마을 친구';
       ctx.font = 'bold 12px ' + font;

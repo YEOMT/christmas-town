@@ -4,7 +4,7 @@ import { plaza } from './cozy-plaza.js';
 import { heightAt } from './cozy-land.js';
 import { interiors } from './cozy-interiors.js';
 import { createFallback } from './cozy-fallback.js';
-import { drawAvatar, normalizeLook } from './avatar.js';
+import { dollStage } from './winter-doll.js';
 import { roads, CHURCH_NAME } from './winter-map.js';
 import { foldedNote } from './scene-ribbons.js';
 import { RIBBON_LOCATIONS } from './ribbon-locations.js';
@@ -175,6 +175,7 @@ function perspective(canvas, area, renderer) {
     if ((o.isMesh || o.isSprite) && !o.userData.pass && !o.isLight) meshes.push(o);
   });
   const c = canvas.getContext('2d');
+  const cast = dollStage(scene);
   const pads = new Map(),
     ribbons = RIBBON_LOCATIONS.filter((n) => n.area === area);
   const plane = new T.PlaneGeometry(1, 1);
@@ -223,54 +224,26 @@ function perspective(canvas, area, renderer) {
     for (const p of list) {
       const key = p === frame.local ? 'self' : p.id;
       keep.add(key);
-      let avatar = pads.get(key);
-      if (!avatar) {
-        const map = board(146, 196, () => {});
-        map.generateMipmaps = false;
-        map.minFilter = T.LinearFilter;
-        const sprite = new T.Mesh(
-          plane,
-          new T.MeshBasicMaterial({ map, transparent: true, side: T.DoubleSide, alphaTest: 0.034 }),
-        );
-        const shadow = new T.Mesh(plane, shade);
+      let shadow = pads.get(key);
+      if (!shadow) {
+        shadow = new T.Mesh(plane, shade);
         shadow.rotation.x = -Math.PI / 2;
-        shadow.scale.set(1.47, 0.89, 1);
-        scene.add(sprite, shadow);
-        avatar = { sprite, shadow, map };
-        pads.set(key, avatar);
-      }
-      const { sprite, shadow, map } = avatar;
-      const step = p.walking ? p.phase : 0,
-        emotion = p.emoteUntil > Date.now() ? p.emote : '';
-      const sig = [
-        ...Object.values(normalizeLook(p)),
-        p.direction,
-        p.sitting,
-        Math.ceil((step * 12) / tau),
-        emotion,
-        emotion ? Math.floor(t * 7) : t % 5.4 > 5.18 && t % 5.4 < 5.34,
-      ].join('|');
-      if (sig !== avatar.sig) {
-        avatar.sig = sig;
-        const ctx = map.image.getContext('2d');
-        ctx.clearRect(0, 0, 146, 196);
-        drawAvatar(ctx, p, 73, 180, 2, {
-          time: t,
-          direction: p.direction,
-          step,
-          emotion,
-          seated: p.sitting,
-          shadow: false,
-        });
-        map.needsUpdate = true;
+        shadow.scale.set(1.51, 1.02, 1);
+        scene.add(shadow);
+        pads.set(key, shadow);
       }
       const foot = world(p);
-      sprite.material.depthTest = !(outside && key === 'self');
-      sprite.renderOrder = key === 'self' ? 5 : 1;
-      sprite.scale.set(2.22, 2.98 * (1 + 0.009 * Math.sin(2.84 * t)), 1);
-      sprite.position.copy(foot);
-      sprite.position.y += 1.255 + (p.sitting ? 0.34 : 0);
-      if (p.sitting && church) sprite.position.z += 0.18;
+      cast.add(key, p, foot, {
+        direction: p.direction,
+        time: t,
+        dt: frame.dt,
+        step: p.walking ? p.phase : 0,
+        walking: p.walking,
+        seated: p.sitting,
+        chapel: church,
+        emotion: p.emoteUntil > Date.now() ? p.emote : '',
+        snap: reduced,
+      });
       shadow.visible = !p.sitting;
       shadow.position.copy(foot);
       shadow.position.y += 0.059;
@@ -279,11 +252,10 @@ function perspective(canvas, area, renderer) {
           -Math.PI / 2 -
           Math.atan((floor(foot.x, foot.z + 0.12) - floor(foot.x, foot.z - 0.12)) / 0.24);
     }
+    cast.flush();
     for (const [id, obj] of pads)
       if (!keep.has(id)) {
-        obj.map.dispose();
-        obj.sprite.material.dispose();
-        scene.remove(obj.sprite, obj.shadow);
+        scene.remove(obj);
         pads.delete(id);
       }
   }
@@ -469,23 +441,25 @@ function perspective(canvas, area, renderer) {
     if (frame.photo) return;
     if (frame.path.length) {
       c.save();
-      c.strokeStyle = '#8d5325a8';
-      c.lineWidth = 5;
+      c.globalAlpha = 0.19;
+      c.strokeStyle = '#7753359c';
+      c.lineWidth = 3.2;
       c.lineCap = 'round';
-      c.setLineDash([1, 14]);
+      c.setLineDash([0.5, 16]);
       c.beginPath();
       for (const p of [frame.local, ...frame.path]) {
         const pt = project(world(p, 0.086));
         c.lineTo(pt.x, pt.y);
       }
       c.stroke();
-      c.lineWidth = 3;
-      c.strokeStyle = '#ffecac';
+      c.lineWidth = 2.2;
+      c.strokeStyle = '#fff3d7';
       c.stroke();
       const end = project(world(frame.path.at(-1), 0.084));
       c.setLineDash([]);
       c.beginPath();
-      c.ellipse(end.x, end.y, 14, 8, 0, 0, tau);
+      c.globalAlpha = 0.39;
+      c.ellipse(end.x, end.y, 11, 6, 0, 0, tau);
       c.stroke();
       c.restore();
     }
@@ -507,7 +481,7 @@ function perspective(canvas, area, renderer) {
     }
     const occupied = [];
     for (const p of [...list].reverse()) {
-      const pt = project(world(p, p.sitting ? 2.51 : 2.42));
+      const pt = project(world(p, p.species === 'rabbit' ? 2.86 : 2.72));
       if (!pt.visible) continue;
       const me = p === frame.local;
       if (me && frame.hasCocoa) {
@@ -684,6 +658,7 @@ function perspective(canvas, area, renderer) {
     },
     destroy() {
       scene.background?.dispose?.();
+      cast.dispose();
       kit.dispose();
       shade.map.dispose();
       shade.dispose();
