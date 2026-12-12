@@ -111,6 +111,11 @@ try {
   await host.locator('.event-entry-form [type=submit]').tap();
   await host.locator('.wardrobe-name input').fill('진행자');
   await host.locator('.wardrobe-submit').tap();
+  await host.waitForFunction(() => performance.getEntriesByName('town:sceneReady').length);
+  assert.equal(await host.locator('#town-dialog[open]').count(), 0);
+  await host.getByRole('button', { name: '진행자 메뉴' }).tap();
+  await host.locator('#town-dialog.host-docked[open]').waitFor();
+  await host.locator('.event-qr-note').filter({ hasText: '새로고침' }).waitFor();
   const qr = host.locator('.event-qr-card canvas');
   const image = PNG.sync.read(await qr.screenshot());
   const invitation = jsQR(new Uint8ClampedArray(image.data), image.width, image.height)?.data;
@@ -126,6 +131,8 @@ try {
   const connected = (p) =>
     p.locator('#online').filter({ hasText: '2명' }).waitFor({ state: 'attached' });
   await Promise.all([connected(host), connected(guest)]);
+  assert.equal(await guest.locator('#host-btn').isVisible(), false);
+  assert.equal(await host.locator('#town-dialog [data-live-count]').textContent(), '2');
   await host.locator('#dialog-x').tap();
   for (const p of [host, guest]) {
     await p.locator('#town-menu').tap();
@@ -152,6 +159,9 @@ try {
   await host.locator('#host-destination').selectOption('church');
   await host.locator('#host-travel').tap();
   await guest.locator('#scene-name').filter({ hasText: '예배당' }).waitFor({ state: 'attached' });
+  await host.locator('#scene-name').filter({ hasText: '예배당' }).waitFor({ state: 'attached' });
+  await host.locator('#host-btn').tap();
+  await host.locator('#town-dialog[open]').waitFor({ state: 'detached' });
   const other = await page(390, 844);
   await other.goto(home + '?room=CT-ABCD-2345');
   await other.locator('#town-dialog').filter({ hasText: '모임을 찾지 못했어요' }).waitFor();

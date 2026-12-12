@@ -89,7 +89,7 @@
               ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)"
             },
             "species": {
-              ".validate": "newData.isString() && (newData.val() === 'human' || newData.val() === 'dog' || newData.val() === 'cat' || newData.val() === 'rabbit' || newData.val() === 'fox' || newData.val() === 'bear')"
+              ".validate": "newData.isString() && (newData.val() === 'human' || newData.val() === 'dog' || newData.val() === 'cat' || newData.val() === 'rabbit' || newData.val() === 'girl' || newData.val() === 'robot')"
             },
             "marking": {
               ".validate": "newData.isString() && (newData.val() === 'plain' || newData.val() === 'blaze' || newData.val() === 'patch' || newData.val() === 'speckles')"
@@ -101,7 +101,7 @@
               ".validate": "newData.isString() && (newData.val() === 'short' || newData.val() === 'bob' || newData.val() === 'curl' || newData.val() === 'braid' || newData.val() === 'tuft')"
             },
             "coat": {
-              ".validate": "newData.isString() && (newData.val() === 'parka' || newData.val() === 'duffle' || newData.val() === 'knit' || newData.val() === 'cape' || newData.val() === 'quilt' || newData.val() === 'cardigan' || newData.val() === 'overalls' || newData.val() === 'pea')"
+              ".validate": "newData.isString() && (newData.val() === 'parka' || newData.val() === 'duffle' || newData.val() === 'knit' || newData.val() === 'cape' || newData.val() === 'quilt' || newData.val() === 'cardigan' || newData.val() === 'overalls' || newData.val() === 'pea' || newData.val() === 'dress' || newData.val() === 'pinafore' || newData.val() === 'varsity' || newData.val() === 'tux')"
             },
             "accessory": {
               ".validate": "newData.isString() && (newData.val() === 'scarf' || newData.val() === 'glasses' || newData.val() === 'satchel' || newData.val() === 'bow' || newData.val() === 'none' || newData.val() === 'brooch' || newData.val() === 'camera')"

@@ -17,7 +17,8 @@ import {
   EVENT_ROOM,
 } from './room-entry.js';
 import { createCarolAudio, carolTitle } from './carol-audio.js';
-import { createTreeEditor } from './tree-decorations.js';
+import { createTreeEditor, treeStudio } from './tree-decorations.js';
+import { TREE_LABELS as labels, TREE_COLORS as paints } from './tree-layout.js';
 import {
   recordPoints,
   isBetterRecord,
@@ -53,7 +54,6 @@ const save = (key, value) => {
   }
 };
 let room = '',
-  hostWelcome = false,
   invitePromise = null,
   inviteChoice = 0,
   lastCarolTime = -1,
@@ -109,6 +109,10 @@ const getId = () => connection?.id;
 const self = () => state.players.find((p) => p.id === getId());
 const host = () => !!getId() && state.hostId === getId();
 const localOnly = () => soloPreview || status === 'local';
+const hostViewport = matchMedia('(min-width: 960px)');
+const hostDocked = () => dialog.open && dialog.classList.contains('host-docked');
+const blocksWalk = () =>
+  dialog.open && (!hostDocked() || !!document.querySelector('.event-projector[open]'));
 
 function showEventDesk() {
   clearInterval(eventDeskTimer);
@@ -198,7 +202,7 @@ function connectionUI() {
           : status === 'connecting'
             ? '접속 중'
             : state.players.length + '명 접속';
-  $('host-btn').hidden = !alone && !host();
+  $('host-btn').hidden = alone || !host();
   $('town-name').textContent = state.event?.name || '크리스마스 타운';
   $('chat-input').disabled = $('chat-send').disabled =
     alone ||
@@ -255,14 +259,6 @@ function showPreviewInfo() {
       '">모임 선택으로</a>',
   );
 }
-const labels = { star: '별', ball: '방울', heart: '하트', bell: '종' };
-const paints = [
-  ['#e7bd64', '금빛'],
-  ['#d86f71', '겨울 장미'],
-  ['#8fbedb', '눈꽃 파랑'],
-  ['#85bb9c', '전나무'],
-  ['#bd9ecf', '라일락'],
-];
 let activeArea = 'plaza',
   screenVersion = 0,
   wardrobeOpen = false,
@@ -307,6 +303,7 @@ function updateZoom(delta = 0) {
   return zoomLevels[index];
 }
 function photo(v) {
+  if (v && hostDocked()) dismiss();
   photoMode = v;
   $('plaza').classList.toggle('photo-mode', v);
   world.setPhoto?.(v);
@@ -371,7 +368,7 @@ function makeScene(area) {
   const canvas = $('village');
   const config = {
     profile: { ...profile, id: getId() },
-    isPaused: () => !connection || dialog.open || !!gameSession || wardrobeOpen || areaPending,
+    isPaused: () => !connection || blocksWalk() || !!gameSession || wardrobeOpen || areaPending,
     isPlaying: () => !!gameSession,
     getState: () => state,
     onStatus: (label) => {
@@ -390,7 +387,7 @@ function makeScene(area) {
         return;
       }
       if (photoMode) return;
-      if (dialog.open || gameSession || wardrobeOpen || area !== activeArea) return;
+      if (blocksWalk() || gameSession || wardrobeOpen || area !== activeArea) return;
       if (kind === 'church') return changeArea('church');
       if (kind === 'cafe') return changeArea('cafe');
       if (kind === 'exit') return changeArea('plaza');
@@ -501,7 +498,7 @@ async function collectRibbon({ id, position }) {
   try {
     const origin = activeArea;
     if (await send('ribbonCollect', { ribbonId: id, position, area: activeArea })) {
-      if (origin === activeArea && !dialog.open && !gameSession && !wardrobeOpen && !photoMode)
+      if (origin === activeArea && !blocksWalk() && !gameSession && !wardrobeOpen && !photoMode)
         showVerse(id);
       else toast('말씀 수첩에 쪽지를 담았어요.');
     }
@@ -673,6 +670,27 @@ async function performInstrument(name) {
 function invalidateLaunch() {
   screenVersion++;
 }
+// A docked host can still walk, visit rooms and play. Small screens use
+// the same controls as a modal drawer, with native focus and Escape handling.
+function presentDialog(key) {
+  const drawer = key === 'host' && host() && !localOnly();
+  const dock = drawer && hostViewport.matches;
+  if (dialog.open && dock !== hostDocked()) dialog.close();
+  dialog.classList.toggle('host-drawer', drawer);
+  dialog.classList.toggle('host-docked', dock);
+  $('host-btn').setAttribute('aria-expanded', String(drawer));
+  if (!dialog.open) {
+    if (dock) dialog.show();
+    else dialog.showModal();
+  }
+}
+function resizeHostMenu() {
+  if (!dialog.open || currentModal !== 'host' || localOnly() || document.querySelector('.event-projector[open]')) return;
+  const previous = dialog.scrollTop;
+  presentDialog('host');
+  dialog.scrollTop = previous;
+}
+hostViewport.addEventListener('change', resizeHostMenu);
 function show(key, title, mark, html) {
   $('chat-home').append(chatPanel);
   treeEditor?.destroy();
@@ -682,7 +700,7 @@ function show(key, title, mark, html) {
   $('dialog-title').textContent = title;
   $('dialog-icon').innerHTML = icon(mark);
   $('dialog-body').innerHTML = html;
-  if (!dialog.open) dialog.showModal();
+  presentDialog(key);
   dialog.scrollTop = 0;
   icons();
 }
@@ -692,6 +710,7 @@ function dismiss() {
 }
 dialog.addEventListener('close', () => {
   if (dialog.open) return;
+  $('host-btn').setAttribute('aria-expanded', 'false');
   $('chat-home').append(chatPanel);
   treeEditor?.destroy();
   treeEditor = null;
@@ -862,7 +881,7 @@ function showTownMenu() {
     ]);
   if (inChurch())
     items.push(['예배 좌석', 'armchair', showSeats], ['악기 연주', 'music-2', showInstruments]);
-  if (host() || localOnly()) items.push(['행사 진행', 'sliders-horizontal', showHost]);
+  if (host() || localOnly()) items.push([localOnly() ? '행사 진행 연습' : '진행자 메뉴', 'crown', showHost]);
   if (!localOnly()) items.push(['친구 초대', 'qr-code', showInvite]);
   items.push(
     ['이용 안내', 'circle-help', () => showHelp(true)],
@@ -886,50 +905,6 @@ function showPassport() {
     '<p class="modal-desc" id="passport-progress"></p><div id="passport-stamps" class="passport-stamps"></div>',
   );
   renderPassport();
-}
-function buttons(list, active, key) {
-  return (
-    '<div class="choices">' +
-    list
-      .map(
-        ([v, label]) =>
-          '<button type="button" class="choice" data-key="' +
-          key +
-          '" data-value="' +
-          esc(v) +
-          '" aria-pressed="' +
-          (v === active) +
-          '">' +
-          esc(label) +
-          '</button>',
-      )
-      .join('') +
-    '</div>'
-  );
-}
-function swatches(list, active, key) {
-  return (
-    '<div class="swatches">' +
-    list
-      .map(
-        ([v, label]) =>
-          '<button type="button" class="swatch" style="background:' +
-          v +
-          '" title="' +
-          label +
-          '" aria-label="' +
-          label +
-          '" data-key="' +
-          key +
-          '" data-value="' +
-          v +
-          '" aria-pressed="' +
-          (v === active) +
-          '"></button>',
-      )
-      .join('') +
-    '</div>'
-  );
 }
 async function showProfile(first = false, eventName = '') {
   if (wardrobeOpen) return;
@@ -961,21 +936,13 @@ function showTree() {
     'tree',
     '우리 마을 트리',
     'tree-pine',
-    '<p class="modal-desc">함께 달아 놓은 장식 <b id="tree-count">' +
-      state.ornaments.length +
-      '</b>개. 모양과 색을 고르고, <strong>아래 나무의 가지를 직접 눌러</strong> 자리를 정해요.</p><div class="tree-palette"><div><div class="modal-field">장식 모양</div>' +
-      buttons(Object.entries(labels), selection.type, 'type') +
-      '</div><div><div class="modal-field">장식 색깔</div>' +
-      swatches(paints, selection.color, 'color') +
-      '</div></div><canvas id="tree-placement" class="tree-placement" tabindex="0" role="img" aria-label="장식할 초록 가지를 눌러 선택하세요. 키보드는 방향키로 위치를 정할 수 있어요."></canvas><p class="tree-placement-hint" id="tree-placement-hint" role="status">초록 가지를 눌러 장식할 자리를 골라요.</p><div class="modal-actions"><button class="btn gold" id="hang" disabled>' +
-      icon('plus') +
-      '이 가지에 달기</button><button class="btn soft" id="tree-done">광장에서 보기</button></div>',
+    treeStudio(state.ornaments.length, selection),
   );
   treeEditor = createTreeEditor($('tree-placement'), {
     decorations: state.ornaments,
     selection,
     onPick(point, message) {
-      if (point) location = point;
+      location = point;
       $('tree-placement-hint').textContent = message;
       $('hang').disabled = hanging || !location;
     },
@@ -1004,7 +971,7 @@ function showTree() {
       if (button.isConnected) {
         treeEditor?.clear();
         $('tree-placement-hint').textContent =
-          '장식을 달았어요! 다음 장식도 원하는 가지에 달아 보세요.';
+          '장식을 달았어요. 다음 가지를 골라요!';
       }
       toast(labels[placed.type] + ' 장식을 선택한 가지에 달았어요.');
     } else if (button.isConnected) {
@@ -1260,7 +1227,7 @@ async function mountInvite(card, large = false) {
   const select = card.querySelector('select'),
     input = card.querySelector('input'),
     qr = card.querySelector('.event-qr-image'),
-    note = card.querySelector('.event-qr-note');
+    note = card.querySelector('.event-qr-note:not([data-invite-warning])');
   if (status === 'local')
     note.textContent = '기기 연습 중이에요. 다른 휴대폰과 함께하려면 마을 서버를 실행하세요.';
   else if (!targets.reachable)
@@ -1305,18 +1272,23 @@ async function mountInvite(card, large = false) {
     qr.after(expand);
     expand.onclick = () => projectInvite(input.value);
   }
-  card.querySelector('.event-copy').onclick = async () => {
+  const copy = card.querySelector('.event-copy');
+  let copyTimer;
+  copy.setAttribute('aria-live', 'polite');
+  copy.onclick = async () => {
+    let copied = false;
     try {
       await navigator.clipboard.writeText(input.value);
-      toast('초대 링크를 복사했어요.');
+      copied = true;
     } catch {
       input.select();
-      toast(
-        document.execCommand('copy')
-          ? '초대 링크를 복사했어요.'
-          : '선택된 초대 링크를 길게 눌러 복사하세요.',
-      );
+      try {
+        copied = document.execCommand('copy');
+      } catch {}
     }
+    clearTimeout(copyTimer);
+    copy.textContent = copied ? '복사했어요!' : '링크를 길게 누르세요';
+    copyTimer = setTimeout(() => (copy.textContent = '초대 링크 복사'), 3000);
   };
   if (connection?.mode === 'peer') connectionUI();
 }
@@ -1340,7 +1312,10 @@ function projectInvite(url) {
     box.textContent = url;
   }
   sheet.querySelector('button').onclick = () => sheet.close();
-  sheet.addEventListener('close', () => sheet.remove(), { once: true });
+  sheet.addEventListener('close', () => {
+    sheet.remove();
+    resizeHostMenu();
+  }, { once: true });
 }
 function showInvite() {
   if (localOnly()) return showPreviewInfo();
@@ -1555,29 +1530,24 @@ function showHost() {
   if (!host() && !localOnly()) return showPeople();
   const r = state.round;
   const online = !localOnly();
-  const roster =
-    (online ? '<p id="area-counts" class="modal-note">' + esc(areaCounts()) + '</p>' : '') +
-    (online
-      ? '<div class="town-modal-grid"><button class="btn subtle" id="chat-pause">' +
-        (state.chatPaused ? '채팅 재개' : '채팅 잠시 멈춤') +
-        '</button><button class="btn subtle" id="event-end">' +
-        (state.closed ? '마감한 모임' : '모임 마감') +
-        '</button></div>'
-      : '') +
-    '<p class="modal-desc">' +
-    (online
-      ? '<b data-live-count>' + state.players.length + '</b>명 접속 · ' + esc(eventName())
-      : '이 기기에서 진행 중') +
-    '</p>';
+  const refresh = currentModal === 'host' && dialog.open;
+  const offset = refresh ? dialog.scrollTop : 0;
+  const roster = online
+    ? '<p id="area-counts" class="modal-note">' + esc(areaCounts()) + '</p>'
+    : '<p class="modal-desc">이 기기에서 행사 진행을 연습해 보세요.</p>';
   const travel = online
-    ? '<section><h3>모두 장소 이동</h3><label class="modal-field" for="host-destination">이동할 장소</label><select class="form-select" id="host-destination">' +
+    ? '<section><h3>' + icon('map-pin') + '다 함께 이동</h3>' +
+      '<select class="form-select" id="host-destination" aria-label="이동할 장소">' +
       Object.entries(AREAS)
         .map(([id, label]) => '<option value="' + id + '">' + esc(label) + '</option>')
         .join('') +
-      '</select><button class="btn subtle" id="host-travel">모두 이동시키기</button><p class="modal-note">예배당에 한 번에 30명까지 들어갑니다.</p></section>'
+      '</select><button class="btn subtle" id="host-travel">모두 이동시키기</button>' +
+      '<p class="modal-note" role="status">' +
+      (r ? '지금 이동하면 경기가 끝나요.' : '예배당에는 한 번에 30명까지 들어갈 수 있어요.') +
+      '</p></section>'
     : '';
   const round = r
-    ? '<section><h3>' +
+    ? '<section><h3>' + icon('gamepad-2') +
       esc(gamesById[r.gameId]?.title || '본경기') +
       '</h3><p id="host-round-clock">' +
       esc(roundClockText(r)) +
@@ -1589,34 +1559,39 @@ function showHost() {
       (r.members.includes(getId()) &&
       !r.finished.includes(getId()) &&
       (!r.endsAt || roomNow() < r.endsAt)
-        ? '<button class="btn subtle" id="enter-round">진행자도 참가</button>'
+        ? '<button class="btn gold" id="enter-round">진행자도 참가</button>'
         : '') +
-      '<button class="btn gold" id="end-round">경기 마치기</button></section>'
-    : '<section><h3>미니게임 시작</h3><label class="modal-field" for="game-pick">종목</label><select id="game-pick" class="form-select">' +
+      '<button class="btn subtle" id="end-round">경기 마치기</button></section>'
+    : '<section><h3>' + icon('gamepad-2') + '미니게임 시작</h3>' +
+      '<div class="host-game-setup"><label>종목<select id="game-pick" class="form-select">' +
       gameOptions +
-      '</select><label class="modal-field" for="game-limit">제한 시간 · 초</label><input class="form-select" type="number" id="game-limit" min="15" max="300" step="1" value="' +
+      '</select></label><label>제한 시간 · 초<input class="form-select" type="number" inputmode="numeric" id="game-limit" min="15" max="300" step="1" value="' +
       hostRoundDraft.durationSeconds +
-      '" />' +
+      '" /></label></div>' +
       '<button class="btn gold" id="begin-round">' +
       (online ? '참가자 모두 시작' : '이 기기에서 시작') +
-      '</button><p class="modal-note">15~300초. 제한 시간 안에 마친 경기의 기록을 저장해요.</p></section>';
+      '</button><p class="modal-note">15~300초 중에서 고르세요. 시간 안에 마쳐야 기록이 남아요.</p></section>';
+  const actions = online
+    ? '<button class="btn subtle" id="chat-pause">' + icon('messages-square') +
+      (state.chatPaused ? '채팅 재개' : '채팅 잠시 멈춤') +
+      '</button><button class="btn subtle" id="event-end">' + icon('lock') +
+      (state.closed ? '마감한 모임' : '모임 마감') + '</button>'
+    : '';
   show(
     'host',
-    '행사 진행',
-    'sliders-horizontal',
-    roster +
-      '<div class="town-host-controls">' +
-      round +
-      travel +
-      '</div>' +
-      '<div class="town-modal-grid"><button class="btn subtle" id="host-notes">말씀 수첩</button><button class="btn subtle" id="host-event-desk">60분 진행표</button>' +
-      (!r && state.scores.length
-        ? '<button class="btn subtle" id="award">최종 순위 발표</button>'
+    online ? '진행자 메뉴' : '행사 진행 연습',
+    'crown',
+    (online ? inviteContents(true) : '') +
+      roster +
+      '<div class="town-host-controls">' + round + travel + '</div>' +
+      '<div class="town-modal-grid host-admin">' +
+      (!r && state.scores.length && !state.closed
+        ? '<button class="btn gold" id="award">' + icon('trophy') + '최종 순위 발표</button>'
         : '') +
-      '</div>' +
-      (online
-        ? inviteContents(true)
-        : '<p class="modal-note">다른 휴대폰을 초대하려면 온라인 행사방에서 진행하세요.</p>'),
+      '<button class="btn subtle" id="host-notes">' + icon('book-open') + '말씀 수첩</button>' +
+      '<button class="btn subtle" id="host-event-desk">' + icon('clock') + '60분 진행표</button>' +
+      actions + '</div>' +
+      (online ? '' : '<p class="modal-note">다른 휴대폰을 초대하려면 온라인 행사방에서 진행하세요.</p>'),
   );
   if (online) {
     $('chat-pause').onclick = () => send('pauseChat', { paused: !state.chatPaused });
@@ -1640,12 +1615,24 @@ function showHost() {
           ? '<p class="modal-desc">새 참가와 점수 제출을 마감해요. 진행자 탭을 닫기 전까지 순위를 볼 수 있어요.</p>'
           : '<p class="modal-desc">새 참가와 점수 제출을 마감해요. 기존 기록은 남아요.</p>',
       );
-    if (state.closed && $('begin-round')) $('begin-round').disabled = true;
+    if (state.closed) {
+      for (const field of dialog.querySelectorAll('.town-host-controls :is(button,select,input),#chat-pause')) field.disabled = true;
+    }
   }
   $('host-notes').onclick = showJournal;
   $('host-event-desk').onclick = showEventDesk;
 
-  if (online) mountInvite(dialog.querySelector('.event-qr-card'), true);
+  if (online) {
+    const card = dialog.querySelector('.event-qr-card');
+    if (card) {
+      card.querySelector('.event-kicker').innerHTML =
+        '초대 QR · <b data-live-count>' + state.players.length + '</b>명 접속';
+    }
+    mountInvite(card, true).then(() => {
+      if (refresh && card?.isConnected) dialog.scrollTop = offset;
+    });
+  }
+  if (refresh) dialog.scrollTop = offset;
   if ($('award'))
     $('award').onclick = async () => {
       if (await send('publishResults')) showRanking('ceremony');
@@ -1662,7 +1649,11 @@ function showHost() {
         return;
       }
       button.disabled = true;
-      await send('hostTravel', { area: destination.value });
+      const target = destination.value;
+      if (await send('hostTravel', { area: target })) {
+        if (currentModal === 'host' && !hostDocked()) dismiss();
+        toast('다 함께 ' + AREAS[target] + '으로 이동해요.');
+      }
       button.disabled = false;
     };
   }
@@ -1696,7 +1687,10 @@ function showHost() {
 }
 setInterval(() => {
   const clock = $('host-round-clock');
-  if (clock && state.round) clock.textContent = roundClockText(state.round);
+  if (clock && state.round) {
+    clock.textContent = roundClockText(state.round);
+    if ($('enter-round') && state.round.endsAt && roomNow() >= state.round.endsAt) $('enter-round').disabled = true;
+  }
 }, 250);
 
 let playPending = false;
@@ -1913,10 +1907,6 @@ function onState(next) {
     const count = String(next.players.length);
     if (el.textContent !== count) el.textContent = count;
   });
-  if (hostWelcome && host()) {
-    hostWelcome = false;
-    showHost();
-  }
   const me = self();
   const travel = next.travel;
   const targets = travel?.memberIds;
@@ -2034,7 +2024,7 @@ function onState(next) {
     !!next.scores.length,
     next.finalResults?.time,
   ].join('|');
-  if (currentModal === 'host' && hs !== hostSignature) showHost();
+  if (currentModal === 'host' && dialog.open && hs !== hostSignature) showHost();
   hostSignature = hs;
   const rs = JSON.stringify([next.scores, next.finalResults?.time]);
   if (rs !== rankSignature) {
@@ -2089,6 +2079,7 @@ $('camera-end').onclick = () => photo(false);
 $('camera-save').onclick = () => savePhoto(world.capture());
 window.addEventListener('keydown', (e) => {
   if (photoMode && e.key === 'Escape') photo(false);
+  if (e.key === 'Escape' && hostDocked() && !blocksWalk() && !wardrobeOpen) dismiss();
 });
 $('chat-input').onkeydown = (e) => {
   if (e.key === 'Enter' && (e.isComposing || e.keyCode === 229)) e.preventDefault();
@@ -2109,7 +2100,7 @@ function gesture(text) {
 $('edit-avatar').onclick = showProfile;
 $('people').onclick = showPeople;
 $('daily').onclick = showJournal;
-$('host-btn').onclick = showHost;
+$('host-btn').onclick = () => (hostDocked() ? dismiss() : showHost());
 $('town-menu').onclick = showTownMenu;
 $('travel-open').onclick = showTravel;
 
@@ -2238,7 +2229,6 @@ while (!connection) {
     }
     loadingStep(soloPreview ? '마을에 입장 중…' : name + ' · 입장 중…');
     deadline = setTimeout(() => stop.abort(), townBackend() === 'peer' ? 16000 : 11000);
-    hostWelcome = !!choice.createEvent;
     let first;
     const result = await connectTown({
       room,
@@ -2280,14 +2270,14 @@ while (!connection) {
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     loadingStep('');
     performance.mark('town:sceneReady');
-    if (memoryOnly) toast('이번 실행에서만 저장돼요.');
+    if (choice.createEvent && host()) toast('오른쪽 진행자 메뉴에서 초대 QR을 열 수 있어요.');
+    else if (memoryOnly) toast('이번 실행에서만 저장돼요.');
   } catch (error) {
     clearTimeout(deadline);
     stop.abort();
     attempt++;
     connection?.close();
     connection = null;
-    hostWelcome = false;
     loadingStep('');
     entryError =
       error.name === 'AbortError' || error.name === 'TimeoutError'

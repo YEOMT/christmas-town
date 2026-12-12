@@ -1,186 +1,208 @@
-import { asset } from './local-assets.js';
-import { isTreeBranch, treeOrnamentPoint, TREE_CROP, TREE_CENTER } from './tree-layout.js';
+import {
+  treeAnchor,
+  branchAt,
+  openBranch,
+  TREE_VIEW,
+  TREE_COLORS,
+  TREE_LABELS,
+} from './tree-layout.js';
+import { drawTreeOrnament } from './tree-art.js';
+import { paintEvergreen } from './tree-model.js';
+import { winterNight, flatEvergreen } from './tree-winter.js';
 
-export const BARE_PLAZA_URL = asset('art/winter-plaza-bare.png');
-const TAU = Math.PI * 2;
-export function drawTreeOrnament(ctx, item, x, y, radius, clock = 0, highlighted = false) {
-  const color = /^#[\da-f]{6}$/i.test(item.color || '') ? item.color : '#f1bd58';
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(Math.sin(clock * 1.8 + x) * 0.045);
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = '#edce8e';
-  ctx.lineWidth = Math.max(0.8, radius * 0.13);
-  ctx.beginPath();
-  ctx.moveTo(0, -radius * 1.75);
-  ctx.lineTo(0, -radius * 0.8);
-  ctx.stroke();
-  ctx.shadowColor = color;
-  ctx.shadowBlur = highlighted ? radius * 2 : radius * 0.65;
-  const fill = ctx.createLinearGradient(-radius, -radius, radius, radius);
-  fill.addColorStop(0, '#fff5d7');
-  fill.addColorStop(0.32, color);
-  fill.addColorStop(1, color);
-  ctx.fillStyle = fill;
-  ctx.strokeStyle = 'rgba(52,32,39,.5)';
-  ctx.lineWidth = Math.max(0.8, radius * 0.11);
-  ctx.beginPath();
-  if (item.type === 'star') {
-    for (let i = 0; i < 10; i++) {
-      const angle = -Math.PI / 2 + (i * Math.PI) / 5;
-      const r = radius * (i % 2 ? 0.52 : 1.25);
-      const xx = Math.cos(angle) * r,
-        yy = Math.sin(angle) * r;
-      if (i) ctx.lineTo(xx, yy);
-      else ctx.moveTo(xx, yy);
-    }
-    ctx.closePath();
-  } else if (item.type === 'heart') {
-    ctx.moveTo(0, radius * 1.1);
-    ctx.bezierCurveTo(-radius * 2, -radius * 0.3, -radius, -radius * 1.65, 0, -radius * 0.58);
-    ctx.bezierCurveTo(radius, -radius * 1.65, radius * 2, -radius * 0.3, 0, radius * 1.1);
-  } else if (item.type === 'bell') {
-    ctx.moveTo(-radius, radius * 0.65);
-    ctx.quadraticCurveTo(-radius * 0.65, radius * 0.2, -radius * 0.65, -radius * 0.35);
-    ctx.quadraticCurveTo(0, -radius * 1.65, radius * 0.65, -radius * 0.35);
-    ctx.quadraticCurveTo(radius * 0.65, radius * 0.2, radius, radius * 0.65);
-    ctx.closePath();
-  } else ctx.arc(0, 0, radius, 0, TAU);
-  ctx.fill();
-  ctx.stroke();
-  ctx.shadowBlur = 0;
-  if (item.type === 'bell') {
-    ctx.fillStyle = '#ffe2a4';
-    ctx.beginPath();
-    ctx.arc(0, radius * 0.8, radius * 0.3, 0, TAU);
-    ctx.fill();
-  }
-  ctx.fillStyle = '#fff8e4';
-  ctx.beginPath();
-  ctx.ellipse(-radius * 0.3, -radius * 0.4, radius * 0.15, radius * 0.22, -0.5, 0, TAU);
-  ctx.fill();
-  if (highlighted) {
-    ctx.strokeStyle = '#fff0af';
-    ctx.lineWidth = 1.7;
-    ctx.setLineDash([4, 3]);
-    ctx.beginPath();
-    ctx.arc(0, 0, radius * 1.9, 0, TAU);
-    ctx.stroke();
-  }
-  ctx.restore();
+export function treeStudio(count, selection) {
+  const types = Object.entries(TREE_LABELS)
+    .map(
+      ([v, label]) =>
+        `<button class="tree-piece" type="button" data-key="type" data-value="${v}" aria-pressed="${selection.type === v}"><canvas width="96" height="96" aria-hidden="true"></canvas>${label}</button>`,
+    )
+    .join('');
+  const colors = TREE_COLORS.map(
+    ([v, label]) =>
+      `<button type="button" data-key="color" data-value="${v}" title="${label}" aria-label="${label}" aria-pressed="${selection.color === v}" style="--tint:${v}"></button>`,
+  ).join('');
+  return `<div class="tree-studio">
+  <div class="tree-stage">
+    <canvas id="tree-placement" class="tree-placement" tabindex="0" role="img" aria-label="장식할 가지를 누르거나 방향키로 위치를 정할 수 있어요."></canvas>
+    <span class="tree-total">장식 <strong id="tree-count">${count}</strong>개</span>
+    <button type="button" id="tree-zoom" aria-pressed="false">＋ 확대</button>
+  </div>
+  <section class="tree-palette" aria-label="장식 고르기">
+    <div class="tree-choices" role="group" aria-label="모양">${types}</div>
+    <div class="tree-swatches" role="group" aria-label="색깔">${colors}</div>
+    <div class="tree-placement-row">
+      <p id="tree-placement-hint" role="status">장식을 고르고 가지를 눌러요.</p>
+      <button type="button" id="tree-gap">빈자리 찾기</button>
+    </div>
+    <div class="tree-actions">
+      <button type="button" id="tree-done" class="btn soft">광장에서 보기</button>
+      <button type="button" id="hang" class="btn gold" disabled>이 가지에 달기</button>
+    </div>
+  </section>
+ </div>`;
 }
 
-// The editor shows the same artwork and world coordinates used in the plaza.
+const SIZE = 960;
+const { span, top, radius } = TREE_VIEW;
+const unit = SIZE / span;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+let cached;
+function backdrop() {
+  if (cached) return cached;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = SIZE;
+  const c = canvas.getContext('2d');
+  winterNight(c, SIZE);
+  const use3D =
+    document.getElementById('village')?.dataset.render !== 'map' && paintEvergreen(canvas);
+  if (!use3D) flatEvergreen(c, SIZE / 2, unit * top, unit);
+  canvas.dataset.render = use3D ? '3d' : 'map';
+  return (cached = canvas);
+}
 export function createTreeEditor(canvas, { decorations = [], selection, onPick = () => {} }) {
   const ctx = canvas.getContext('2d');
-  const image = new Image();
-  image.decoding = 'async';
-  image.src = BARE_PLAZA_URL;
+  const root = canvas.closest('.tree-studio');
+  const image = backdrop();
+  canvas.dataset.render = image.dataset.render;
+  canvas.width = canvas.height = SIZE;
   let items = decorations,
-    chosen = null,
     look = { ...selection },
-    stopped = false,
-    frame = 0;
-  let start = null;
-  const width = 540,
-    height = 528;
-  canvas.width = width;
-  canvas.height = height;
-  const project = (p) => ({
-    x: ((p.x - TREE_CROP.x) / TREE_CROP.width) * width,
-    y: ((p.y - TREE_CROP.y) / TREE_CROP.height) * height,
-  });
-  const world = (x, y) => ({
-    x: TREE_CROP.x + (x / width) * TREE_CROP.width,
-    y: TREE_CROP.y + (y / height) * TREE_CROP.height,
-  });
-  function paint(stamp = 0) {
-    if (stopped) return;
-    ctx.fillStyle = '#142c35';
-    ctx.fillRect(0, 0, width, height);
-    if (image.complete && image.naturalWidth)
-      ctx.drawImage(
-        image,
-        TREE_CROP.x * image.naturalWidth,
-        TREE_CROP.y * image.naturalHeight,
-        TREE_CROP.width * image.naturalWidth,
-        TREE_CROP.height * image.naturalHeight,
-        0,
-        0,
-        width,
-        height,
-      );
-    for (let i = 0; i < items.length; i++) {
-      const p = project(treeOrnamentPoint(items[i], i));
-      drawTreeOrnament(ctx, items[i], p.x, p.y, 15, stamp / 1000);
-    }
-    if (chosen) {
-      const p = project(chosen);
-      drawTreeOrnament(ctx, look, p.x, p.y, 17, stamp / 1000, true);
-    }
-    frame = requestAnimationFrame(paint);
+    chosen = null;
+  let zoom = 1,
+    left = 0,
+    up = 0,
+    drag = null,
+    preview = null;
+  const zoomButton = root.querySelector('#tree-zoom');
+  const gap = root.querySelector('#tree-gap');
+  const previews = [...root.querySelectorAll('.tree-piece')];
+  const events = new AbortController();
+  function listen(el, type, fn) {
+    el.addEventListener(type, fn, { signal: events.signal });
   }
-  function selectPoint(p) {
-    const rounded = {
-      x: Math.round(p.x * 10000) / 10000,
-      y: Math.round(p.y * 10000) / 10000,
-    };
-    if (!isTreeBranch(rounded.x, rounded.y)) {
+  function icons() {
+    for (const b of previews) {
+      const c = b.querySelector('canvas').getContext('2d');
+      c.clearRect(0, 0, 96, 96);
+      drawTreeOrnament(c, { type: b.dataset.value, color: look.color }, 48, 52, 34);
+    }
+  }
+  const screen = (item, i) => {
+    const p = treeAnchor(item, i);
+    return { x: SIZE / 2 + p.x * unit, y: (top - p.y) * unit };
+  };
+  function focus(item) {
+    const { x, y } = item ? screen(item) : { x: SIZE / 2, y: SIZE / 2 };
+    const side = SIZE / zoom;
+    left = clamp(x - side / 2, 0, SIZE - side);
+    up = clamp(y - side / 2, 0, SIZE - side);
+  }
+  function paint() {
+    ctx.save();
+    ctx.scale(zoom, zoom);
+    ctx.translate(-left, -up);
+    ctx.drawImage(image, 0, 0);
+    for (let i = 0; i < items.length; i++) {
+      const p = screen(items[i], i);
+      drawTreeOrnament(ctx, items[i], p.x, p.y, unit * radius);
+    }
+    if (preview || chosen) {
+      const p = screen(preview || chosen);
+      drawTreeOrnament(ctx, look, p.x, p.y, unit * radius, 0, true);
+    }
+    ctx.restore();
+  }
+  function pick(point, auto = false) {
+    if (!point) {
+      chosen = null;
+      paint();
       onPick(null, '초록 가지를 눌러 주세요.');
       return;
     }
-    chosen = rounded;
-    onPick(chosen, '이 가지에 장식을 걸까요?');
+    const free = openBranch(items, point);
+    chosen = free;
+    const msg = auto
+      ? '여기에 달아 볼까요?'
+      : point === free
+        ? '다른 가지도 눌러 보세요.'
+        : '가까운 빈자리를 골랐어요.';
+    if (zoom > 1 && (auto || point !== free)) focus(chosen);
+    paint();
+    onPick(chosen, msg);
   }
-  const press = (e) => {
-    if (!e.button) start = { x: e.clientX, y: e.clientY };
-  };
-  const cancel = () => {
-    start = null;
-  };
-  const release = (e) => {
-    if (!start || Math.hypot(e.clientX - start.x, e.clientY - start.y) > 12) {
-      start = null;
-      return;
-    }
-    start = null;
+  function aim(e) {
     const r = canvas.getBoundingClientRect();
-    selectPoint(
-      world(((e.clientX - r.left) / r.width) * width, ((e.clientY - r.top) / r.height) * height),
-    );
-  };
-  const key = (e) => {
+    const x = ((e.clientX - r.left) * SIZE) / (r.width * zoom) + left;
+    const y = ((e.clientY - r.top) * SIZE) / (r.height * zoom) + up;
+    return branchAt((x - SIZE / 2) / unit, top - y / unit);
+  }
+  listen(gap, 'click', () => {
+    const point = openBranch(chosen ? [...items, chosen] : items);
+    pick(point, true);
+  });
+  listen(zoomButton, 'click', () => {
+    zoom = zoom === 1 ? 1.65 : 1;
+    focus(chosen);
+    paint();
+    zoomButton.textContent = zoom === 1 ? '＋ 확대' : '－ 전체';
+    zoomButton.setAttribute('aria-pressed', String(zoom !== 1));
+  });
+  listen(canvas, 'pointerdown', (e) => {
+    if (e.button || !e.isPrimary) return;
+    canvas.setPointerCapture?.(e.pointerId);
+    drag = e.pointerId;
+  });
+  listen(canvas, 'pointermove', (e) => {
+    if (drag !== e.pointerId) return;
+    const p = aim(e);
+    if (!p) return;
+    preview = p;
+    paint();
+  });
+  listen(canvas, 'pointerup', (e) => {
+    if (drag !== e.pointerId) return;
+    drag = null;
+    preview = null;
+    pick(aim(e));
+  });
+  listen(canvas, 'pointercancel', () => {
+    drag = null;
+    preview = null;
+    paint();
+  });
+  listen(canvas, 'keydown', (e) => {
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter', ' '].includes(e.key)) return;
     e.preventDefault();
-    let p = chosen ? { ...chosen } : { x: TREE_CENTER, y: 0.37 };
-    if (e.key === 'ArrowLeft') p.x -= 0.008;
-    if (e.key === 'ArrowRight') p.x += 0.008;
-    if (e.key === 'ArrowUp') p.y -= 0.015;
-    if (e.key === 'ArrowDown') p.y += 0.015;
-    selectPoint(p);
-  };
-  canvas.addEventListener('pointerdown', press);
-  canvas.addEventListener('pointerup', release);
-  canvas.addEventListener('pointercancel', cancel);
-  canvas.addEventListener('keydown', key);
-  frame = requestAnimationFrame(paint);
+    if (!chosen) return pick(openBranch(items), true);
+    const { x, y } = treeAnchor(chosen);
+    const p = branchAt(
+      x + (e.key === 'ArrowLeft' ? -0.23 : e.key === 'ArrowRight' ? 0.23 : 0),
+      y + (e.key === 'ArrowDown' ? -0.23 : e.key === 'ArrowUp' ? 0.23 : 0),
+    );
+    if (!p) return;
+    if (zoom > 1) focus(p);
+    pick(p);
+  });
+  icons();
+  paint();
   return {
     setDecorations(value) {
-      items = Array.isArray(value) ? value : [];
+      const next = Array.isArray(value) ? value : [];
+      if (items.length === next.length && items.every((d, i) => d.id === next[i].id)) return;
+      items = next;
+      paint();
     },
     setSelection(value) {
       look = { ...value };
+      icons();
+      paint();
     },
     clear() {
       chosen = null;
+      paint();
     },
     destroy() {
-      stopped = true;
-      cancelAnimationFrame(frame);
-      canvas.removeEventListener('pointerdown', press);
-      canvas.removeEventListener('pointerup', release);
-      canvas.removeEventListener('pointercancel', cancel);
-      canvas.removeEventListener('keydown', key);
+      events.abort();
     },
   };
 }

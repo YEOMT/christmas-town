@@ -1,6 +1,6 @@
 # Firebase 연결 안내 · 서버에 기록을 보관하는 인터넷 모임
 
-**3.2 기본 설정에서는 GitHub Pages에서 진행자 브라우저로 QR 모임을 열 수 있습니다.** [진행자 안내](DEPLOY.md)를 먼저 확인하세요. 이 문서는 Firebase에 방과 기록을 저장하려는 운영자를 위한 선택 사항입니다.
+**3.3 기본 설정에서는 GitHub Pages에서 진행자 브라우저로 QR 모임을 열 수 있습니다.** [진행자 안내](DEPLOY.md)를 먼저 확인하세요. 이미 Firebase 모드로 운영 중이라면 새 캐릭터와 의상이 저장되도록 함께 제공된 `database.rules.json`을 확인하고 갱신해 주세요. 이 문서는 Firebase에 방과 기록을 저장하려는 운영자를 위한 선택 사항입니다.
 
 이 구성은 **GitHub Pages + Firebase Spark**를 사용합니다. 사이트 화면은 GitHub가 제공하고, Firebase의 익명 로그인과 Realtime Database가 같은 행사방의 사람·채팅·좌석·기록을 연결합니다. Node 서버를 켜 둔 컴퓨터나 Render 유료 서버는 필요하지 않습니다.
 

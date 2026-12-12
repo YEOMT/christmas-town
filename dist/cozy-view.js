@@ -263,10 +263,10 @@ function perspective(canvas, area, renderer) {
     const foot = world(frame.local);
     const slim = clamp((1.05 - w / h) / 0.5, 0, 1),
       a = reduced ? 1 : 1 - Math.exp(-frame.dt / 0.164);
-    const pitch = (outside ? 16.6 + slim : 24 + 2 * slim) * rad;
+    const pitch = (outside ? 22.3 + slim : 24 + 2 * slim) * rad;
     const fov = outside ? 52 + 4 * slim : church ? 49 : 51;
     const f = Math.tan((fov * rad) / 2);
-    const offset = outside ? 0.63 : church ? 0.737 : 0.715;
+    const offset = outside ? 0.65 : church ? 0.737 : 0.715;
     const beta = pitch + Math.atan((2 * offset - 1) * f);
     const wide = outside ? 18.25 : church ? 16 : 12;
     const near = outside ? clamp((foot.x + 1.72) / 5.85, 0, 1) : 0;
@@ -283,7 +283,7 @@ function perspective(canvas, area, renderer) {
     fz = follow(foot.z, fz, 0.35);
     // Frame the path between the tree and the parcels when the two would
     // otherwise fall on opposite sides of a portrait screen.
-    const focusTree = outside ? clamp(1 - Math.hypot(foot.x - 2.71, foot.z - 1.46) / 4.2, 0, 1) : 0;
+    const focusTree = outside ? clamp(1 - Math.hypot(foot.x - 2.71, foot.z - 3.50) / 4.2, 0, 1) : 0;
     const x = clamp(fx + panX + slim * focusTree * 2.91, -W * 0.49, W * 0.49),
       z = clamp(fz + panZ, -D * 0.48, D * 0.495);
     camera.fov = fov;
@@ -377,7 +377,7 @@ function perspective(canvas, area, renderer) {
       if (
         outside &&
         id === 'tree' &&
-        Math.hypot(frame.local.x * 3600 - 1980, frame.local.y * 2300 - 1166) < 123
+        Math.hypot(frame.local.x * 3600 - 1980, frame.local.y * 2300 - 1166) < 176
       )
         continue;
       const edge = pt.x <= 8 || pt.x >= w - 8;

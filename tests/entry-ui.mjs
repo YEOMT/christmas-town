@@ -51,6 +51,38 @@ try {
   await host.locator('.event-entry-form [type="submit"]').tap();
   await host.locator('.wardrobe-name input').fill('진행자');
   await host.locator('.wardrobe-submit').tap();
+  await host.waitForFunction(() => performance.getEntriesByName('town:sceneReady').length);
+  const hostMenu = host.getByRole('button', { name: '진행자 메뉴' });
+  const hostPanel = host.locator('#town-dialog.host-drawer[open]');
+  const imageOfHost = async (name) => {
+    if (process.env.TOWN_ENTRY_SCREENSHOTS)
+      await host.screenshot({ path: join(process.env.TOWN_ENTRY_SCREENSHOTS, name + '.png') });
+  };
+  assert.equal(await host.locator('#town-dialog[open]').count(), 0);
+  assert.equal(await hostMenu.getAttribute('aria-expanded'), 'false');
+  await imageOfHost('host-village');
+  async function walkWithHost(direction) {
+    const moving = host.waitForRequest(
+      (req) => req.url().endsWith('/action') && req.postDataJSON().type === 'move',
+    );
+    await host.locator('#village').focus();
+    await host.keyboard.down(direction);
+    try {
+      await moving;
+    } finally {
+      await host.keyboard.up(direction);
+    }
+  }
+  await walkWithHost('ArrowRight');
+  await hostMenu.tap();
+  await hostPanel.waitFor();
+  await imageOfHost('host-menu');
+  assert.equal(await hostMenu.getAttribute('aria-expanded'), 'true');
+  assert.equal(await hostPanel.evaluate((el) => el.matches(':modal')), false);
+  const map = await host.locator('#village').boundingBox();
+  const side = await hostPanel.boundingBox();
+  assert.ok(map.width > side.width && map.x + map.width <= side.x + 1);
+  await walkWithHost('ArrowLeft');
   const decoded = async (locator) => {
     const png = PNG.sync.read(await locator.screenshot());
     const result = jsQR(new Uint8ClampedArray(png.data), png.width, png.height);
@@ -61,6 +93,31 @@ try {
   assert.equal(invitation, await host.locator('.event-url').inputValue());
   assert.deepEqual([...new URL(invitation).searchParams.keys()], ['room']);
   assert.equal(new URL(invitation).search, new URL(host.url()).search);
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [844, 390],
+  ]) {
+    await host.setViewportSize({ width, height });
+    await host.waitForFunction(() => document.querySelector('#town-dialog.host-drawer:modal'));
+    await host.locator('#dialog-x').tap();
+    await host.locator('#town-dialog[open]').waitFor({ state: 'detached' });
+    const bounds = await hostMenu.boundingBox();
+    assert.ok(bounds.width >= 44 && bounds.height >= 44 && bounds.x + bounds.width <= width);
+    for (const camera of await host.locator('.camera-tool button').all()) {
+      const other = await camera.boundingBox();
+      assert.ok(other.x + other.width <= bounds.x || other.y >= bounds.y + bounds.height);
+    }
+    await imageOfHost('host-map-' + width);
+    await hostMenu.tap();
+    await hostPanel.waitFor();
+    await host.locator('.event-qr-image canvas').waitFor();
+    assert.ok(await hostPanel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    await imageOfHost('host-panel-' + width);
+    assert.equal(await host.locator('.event-url').inputValue(), invitation);
+  }
+  await host.setViewportSize({ width: 1366, height: 768 });
+  await host.waitForFunction(() => document.querySelector('#town-dialog.host-docked[open]'));
   await host.getByRole('button', { name: 'QR 크게 띄우기' }).tap();
   const poster = await decoded(host.locator('.event-projector canvas'));
   assert.equal(poster, invitation);
@@ -121,9 +178,14 @@ try {
   assert.equal(joins, 0);
   await submit.tap();
   await guest.waitForFunction(() => performance.getEntriesByName('town:sceneReady').length > 0);
+  assert.equal(await guest.locator('#host-btn').isVisible(), false);
   assert.equal(joins, 1);
   await host.locator('.event-projector [data-live-count]').filter({ hasText: '2' }).waitFor();
   await host.locator('.event-projector button').tap();
+  await host.keyboard.press('Escape');
+  await host.locator('#town-dialog[open]').waitFor({ state: 'detached' });
+  await host.locator('#game-list').tap();
+  await host.locator('.town-cafe-game').first().waitFor();
   await host.locator('#dialog-x').tap();
   for (const p of [host, guest]) {
     await p.locator('#town-menu').tap();
@@ -155,6 +217,21 @@ try {
   await guest.unroute('**/action');
   await submit.tap();
   await guest.locator('.wardrobe-dialog').waitFor({ state: 'detached' });
+  await host.locator('#dialog-x').tap();
+  await hostMenu.tap();
+  await host.locator('#game-pick').selectOption('tower');
+  await host.locator('#game-limit').fill('120');
+  await host.locator('#begin-round').tap();
+  await guest.locator('.ct-game-dialog[open]').waitFor();
+  assert.equal(await host.locator('.ct-game-dialog[open]').count(), 0);
+  await host.locator('#enter-round').tap();
+  for (const p of [host, guest]) {
+    assert.equal(await p.locator('.ct-game-dialog .ctg-tag').textContent(), '본경기');
+  }
+  await host.locator('.ctg-close').tap();
+  await hostMenu.tap();
+  await host.locator('#end-round').tap();
+  await guest.locator('.ct-game-dialog[open]').waitFor({ state: 'detached' });
   if (process.argv.includes('--portable')) {
     const p = await page(390, 844);
     const external = [];
@@ -185,7 +262,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    'Actual LAN card and projector QR decoded, two isolated mobile-touch contexts, five wardrobe sizes, Korean compose event, one signup, chat, rejoin and profile retry passed (WebGL fallback).',
+    'LAN host walked with and without drawer, mobile layout passed, actual card and projector QR decoded. Guest privacy, games, five wardrobe sizes, Korean compose, chat, rejoin and profile retry passed (WebGL fallback).',
   );
 } catch (error) {
   if (browser)

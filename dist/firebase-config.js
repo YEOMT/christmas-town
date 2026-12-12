@@ -2,7 +2,7 @@
 // service-account credential. Database rules and anonymous Auth protect writes.
 // Empty fields on GitHub Pages use a WebRTC host tab in auto mode.
 export const PUBLIC_APP_URL = 'https://yeomt.github.io/christmas-town/';
-export const BUILD_ID = '3.2.0';
+export const BUILD_ID = '3.3.0';
 export const PROTOCOL_VERSION = 4;
 // auto selects the LAN API for local addresses even if the hosted build has keys.
 export const BACKEND = 'auto'; // auto | solo | firebase | server

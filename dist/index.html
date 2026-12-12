@@ -59,11 +59,19 @@
               <button id="people" class="town-hud-button">
                 <i data-lucide="users"></i><span id="online">접속 중</span>
               </button>
-              <button id="host-btn" class="town-hud-button town-host-button" hidden>
-                <i data-lucide="sliders-horizontal"></i><span>진행</span>
-              </button>
             </div>
           </header>
+          <button
+            id="host-btn"
+            class="town-hud-button town-host-button"
+            aria-controls="town-dialog"
+            aria-haspopup="dialog"
+            aria-expanded="false"
+            title="초대 QR, 단체 게임과 장소 이동"
+            hidden
+          >
+            <i data-lucide="crown"></i><span>진행자 메뉴</span>
+          </button>
           <div class="camera-tool" aria-label="시야 조절">
             <button id="camera-plus" aria-label="확대"><i data-lucide="plus"></i></button>
             <button id="camera-minus" aria-label="축소"><i data-lucide="minus"></i></button>

@@ -88,7 +88,7 @@ try {
     await resize(844, 390, 'landscape');
     await resize(768, 1024, 'tablet');
     await resize(1300, 800, 'desktop');
-    await p.touchscreen.tap(258, 81);
+    await p.touchscreen.tap(239, 76); // Projected center of the cross at the raised pitch.
     await until('#stage.is-sanctuary');
     await shot('church');
     await tap('#travel-open');

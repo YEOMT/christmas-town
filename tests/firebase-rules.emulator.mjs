@@ -97,6 +97,24 @@ await allow('write own player', `${room}/players/${bob}`, {
   method: 'PUT',
   body: player(bob),
 });
+for (const [species, coat] of [
+  ['girl', 'dress'],
+  ['girl', 'pinafore'],
+  ['robot', 'varsity'],
+  ['human', 'tux'],
+  ['rabbit', 'cape'],
+]) {
+  await allow('write ' + species + ' ' + coat, `${room}/players/${bob}`, {
+    uid: bob,
+    method: 'PATCH',
+    body: { species, coat },
+  });
+}
+await deny('reject unknown character model', `${room}/players/${bob}/species`, {
+  uid: bob,
+  method: 'PUT',
+  body: 'invalid',
+});
 await allow('read fellow players', `${room}/players`, { uid: alice });
 await deny('cannot write another player', `${room}/players/${bob}/x`, {
   uid: alice,

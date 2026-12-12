@@ -1,8 +1,9 @@
 import * as T from './assets/three.module.js';
 import { buildings, pinewoods, CHURCH_NAME } from './winter-map.js';
 import { X, Z, landscape, heightAt, lamps } from './cozy-land.js';
-import { treeOrnamentPoint, TREE_CENTER } from './tree-layout.js';
-import { drawTreeOrnament } from './tree-decorations.js';
+import { treeAnchor, TREE_VIEW } from './tree-layout.js';
+import { evergreen, treeStar, lanterns } from './tree-model.js';
+import { drawTreeOrnament } from './tree-art.js';
 import { board } from './cozy-kit.js';
 
 const tau = 2 * Math.PI,
@@ -15,7 +16,6 @@ const tau = 2 * Math.PI,
   gold = '#f8ae43',
   lit = '!#ffdf87',
   light = '!#fff5bf';
-const lanterns = ['#ffb52c', '#fd5959', '#fff4b6', '#ffc351', '#7ae2db'];
 export function plaza(kit) {
   const { scene, group, box, cyl, ball, glow, bar, text, dynamic } = kit;
   let seed = 5325;
@@ -47,27 +47,7 @@ export function plaza(kit) {
       last = v;
     }
   }
-  function star(p, x, y, z, r) {
-    const shape = new T.Shape();
-    for (let j = 0; j < 10; j++) {
-      const a = (j * tau) / 10,
-        s = (j % 2 ? 0.48 : 1) * r;
-      shape[j ? 'lineTo' : 'moveTo'](s * Math.sin(a), s * Math.cos(a));
-    }
-    shape.closePath();
-    const o = new T.Mesh(
-      new T.ExtrudeGeometry(shape, {
-        depth: 0.07,
-        bevelSize: 0.045,
-        bevelThickness: 0.04,
-        bevelSegments: 1,
-      }),
-      new T.MeshBasicMaterial({ color: '#ffd467' }),
-    );
-    o.position.set(x, y, z);
-    p.add(o);
-    glow(p, x, y, z + 0.15, r * 5, '#ffc95c', 0.94);
-  }
+  const star = (...args) => treeStar(kit,...args);
   function bow(p, x, y, z, r) {
     const g = group(null, x, y, z, p);
     for (const s of [-1, 1]) {
@@ -310,50 +290,7 @@ export function plaza(kit) {
     }
   }
   const tree = plot('tree', 1980, 1166, 1.84, 1.04);
-  cyl(tree, 0, 0.2, 0, 0.94, 1, 0.39, wood, 18);
-  cyl(tree, 0, 0.415, 0, 1, 1, 0.091, gold, 18);
-  cyl(tree, 0, 0.75, 0, 0.28, 0.29, 1.19, wood);
-  for (let j = 0; j < 5; j++) {
-    const h = 0.81 + j * 1.18,
-      r = 2.16 - j * 0.275;
-    const o = cyl(tree, 0, h + 1.17, 0, 0.08, r, 2.44, j % 2 ? '#14614b' : '#105641', 14);
-    o.rotation.y = 0.155 * j;
-    // Layered tips end on the same scalloped skirt as each light string.
-    for (let k = 0; k < 16; k++) {
-      const a = (k * tau) / 16 + 0.156 * j,
-        px = Math.cos(a),
-        pz = Math.sin(a);
-      const tip = cyl(
-        tree,
-        px * r * 0.79,
-        h + 0.54,
-        pz * r * 0.79,
-        0.07,
-        r * 0.236,
-        1.53,
-        k % 2 ? '#18634c' : '#207558',
-        7,
-      );
-      tip.quaternion.setFromUnitVectors(
-        new T.Vector3(0, 1, 0),
-        new T.Vector3(-px * 0.47, 1, -pz * 0.47).normalize(),
-      );
-      if ((k + j) % 4 === 0)
-        ball(tree, px * r * 0.93, h + 0.389, pz * r * 0.93, 0.29, 0.137, 0.255, snow);
-    }
-    let prev;
-    for (let i = 0; i <= 40; i++) {
-      const a = (tau * i) / 40,
-        yy = 0.216 + 0.198 * Math.cos(4 * a + j * 1.25),
-        rr = r * (1.118 - yy * 0.33) + 0.05;
-      const next = [Math.sin(a) * rr, h + yy, Math.cos(a) * rr];
-      if (prev) bar(tree, prev, next, 0.022, '#eebe66');
-      if (i < 40) bead(tree, ...next, 0.059, '!' + lanterns[(i + j) % 5], 7.9);
-      prev = next;
-    }
-  }
-  star(tree, 0, 7.96, 0, 0.595);
-  const twinkle = dynamic(glow(tree, 0, 7.96, 0.26, 3.2, '#ffe8a3', 0.62));
+  const twinkle = evergreen(kit, tree);
   for (const [kind, x, y] of buildings) if (kind !== 'pine') house(kind, x, y);
   giftPile();
   for (const [x, y, k] of pinewoods) pine(x, y, k);
@@ -501,20 +438,11 @@ export function plaza(kit) {
       }
     list.forEach((d, i) => {
       if (pieces.has(d.id)) return;
-      const { x, y } = treeOrnamentPoint(d, i),
-        h = 7.16 - (5.89 * (y - 0.145)) / 0.431;
-      // Take the outermost skirt at this height. The tiers overlap at each rim.
-      let r = 0.5;
-      for (let j = 0; j < 5; j++) {
-        const dh = h - 0.81 - j * 1.18;
-        if (dh >= -0.26 && dh < 2.5)
-          r = Math.max(r, (2.16 - j * 0.275) * (1.11 - Math.max(0, dh) * 0.387) + 0.32);
-      }
-      const a = ((x - TREE_CENTER) / (0.009 + (y - 0.12) * 0.21)) * 1.19;
-      const map = board(96, 96, (c) => drawTreeOrnament(c, d, 48, 48, 28));
+      const { x, y, z } = treeAnchor(d, i);
+      const map = board(128, 128, (c) => drawTreeOrnament(c, d, 64, 64, 36));
       const o = new T.Sprite(new T.SpriteMaterial({ map, depthWrite: false }));
-      o.scale.setScalar(0.98);
-      o.position.set(r * Math.sin(a), h, r * Math.cos(a));
+      o.scale.setScalar(TREE_VIEW.radius * 128 / 36);
+      o.position.set(x, y, z);
       decor.add(o);
       pieces.set(d.id, o);
     });

@@ -1,3 +1,4 @@
+import { isAnimal, isPerson } from './character-styles.js';
 // Shared articulated miniature for the town and fitting room. A rig contains
 // joint transforms only. All guests share the same small set of GPU batches.
 import * as T from './assets/three.module.js';
@@ -35,7 +36,8 @@ function piece(parent, shape, color, x, y, z, w, h, d, rz = 0, rx = 0, ry = 0) {
 }
 const ell = (j, ...a) => piece(j, 'puff', ...a);
 const dot = (j, ...a) => piece(j, 'bead', ...a);
-const box = (j, ...a) => piece(j, 'cube', ...a);
+const box = (j, c, x, y, z, w, h, d, ...angles) =>
+  piece(j, 'shell', c, x, y, z, w / 2, h / 2, d / 2, ...angles);
 const band = (j, c, y, r, h, d, z = 0) => piece(j, 'ring', c, 0, y, z, r, h, d, 0, pi / 2);
 function stick(j, c, x, y, z, u, v, w, r) {
   const a = new T.Vector3(u - x, v - y, w - z);
@@ -62,11 +64,66 @@ function berries(j, x, y, z, sz = 1) {
   }
   dot(b, '#e14941', 0, -0.045, 0.042, 0.04, 0.04, 0.034);
 }
+// Rounded enamel shell with selectable illuminated face plates.
+function robotFace(head, p) {
+  const eyes = [],
+    smiles = [],
+    ears = [],
+    shell = p.fur,
+    lamp = p.hair;
+  const panel = (j, c, x, y, z, w, h, d) => piece(j, 'shell', c, x, y, z, w, h, d);
+  const ink = '#24314b';
+  panel(head, shell, 0, 0, 0, 0.569, 0.443, 0.429);
+  panel(head, deep(shell, 0.42), 0, -0.018, 0.196, 0.527, 0.356, 0.267);
+  panel(head, ink, 0, -0.019, 0.234, 0.493, 0.329, 0.253);
+  panel(head, '#101f32', 0, -0.022, 0.271, 0.461, 0.291, 0.226);
+  panel(head, deep(shell, 0.31), 0, -0.015, -0.395, 0.339, 0.212, 0.051);
+  for (let i = -1; i <= 1; i++) panel(head, ink, 0, 0.072 * i, -0.445, 0.154, 0.016, 0.014);
+  for (const s of [-1, 1]) {
+    ell(head, ink, s * 0.57, 0, -0.025, 0.102, 0.183, 0.168);
+    ell(head, p.trim, s * 0.613, 0.002, -0.025, 0.093, 0.146, 0.127);
+    ell(head, lamp, s * 0.682, 0.002, -0.025, 0.033, 0.069, 0.067);
+    dot(head, rose, 0.298 * s, -0.121, 0.498, 0.062, 0.016, 0.011);
+    const socket = joint(head, s * 0.195, 0.016, 0.495);
+    eyes.push(socket);
+    if (p.marking === 'patch') {
+      for (const side of [-1, 1])
+        dot(socket, lamp, side * 0.031, 0, 0, 0.045, 0.073, 0.015, -side * 0.65);
+    } else if (p.marking === 'speckles') {
+      for (let i = 0; i < 4; i++)
+        dot(socket, lamp, 0, 0, 0, 0.021, i % 2 ? 0.064 : 0.095, 0.012, (i * pi) / 4);
+    } else if (p.marking === 'blaze') {
+      for (const side of [-1, 1]) stick(socket, lamp, 0, 0.022, 0, side * 0.068, -0.032, 0, 0.018);
+    } else panel(socket, lamp, 0, 0, 0, 0.034, 0.079, 0.015);
+    const happy = joint(head, s * 0.195, 0.017, 0.496);
+    for (const side of [-1, 1]) stick(happy, lamp, side * 0.061, -0.032, 0, 0, 0.03, 0, 0.017);
+    smiles.push(happy);
+    if (p.accessory === 'glasses') {
+      piece(head, 'ring', gold, 0.195 * s, 0.002, 0.528, 0.141, 0.135, 0.119);
+      stick(head, gold, 0.337 * s, 0.004, 0.511, 0.564 * s, 0.019, 0, 0.014);
+    }
+  }
+  if (p.accessory === 'glasses') stick(head, gold, -0.06, 0, 0.531, 0.06, 0, 0.531, 0.014);
+  const lip = joint(head, 0, -0.109, 0.5);
+  for (const s of [-1, 1]) stick(lip, lamp, 0, -0.037, 0, 0.061 * s, 0.003, 0, 0.011);
+  const surprise = joint(head, 0, -0.118, 0.498);
+  piece(surprise, 'ring', lamp, 0, 0, 0, 0.038, 0.056, 0.115);
+  if (p.hat === 'none' || p.hat === 'earmuffs') {
+    const antenna = joint(head, 0.184, 0.371, -0.04);
+    antenna.rotation.z = -0.33;
+    ell(antenna, ink, 0, 0.056, 0, 0.092, 0.068, 0.09);
+    stick(antenna, p.trim, 0, 0.068, 0, 0, 0.224, 0, 0.033);
+    ell(antenna, ink, 0, 0.258, 0, 0.091, 0.08, 0.091);
+    ell(antenna, lamp, 0, 0.28, 0.01, 0.089, 0.082, 0.093);
+  }
+  return { eyes, smiles, ears, lip, surprise };
+}
 function buildFace(head, p) {
-  const human = p.species === 'human',
+  if (p.species === 'robot') return robotFace(head, p);
+  const girl = p.species === 'girl';
+  const human = isPerson(p.species),
     cat = p.species === 'cat',
     rabbit = p.species === 'rabbit',
-    fox = p.species === 'fox',
     dog = p.species === 'dog';
   const skin = human ? p.skin : p.fur,
     pale = tint(skin, cream, 0.72),
@@ -100,7 +157,7 @@ function buildFace(head, p) {
           0.026,
         );
       }
-    if (cat || fox) {
+    if (cat) {
       for (const s of [-1, 1]) {
         ell(head, pale, 0.207 * s, -0.204, 0.369, 0.247, 0.132, 0.079, s * 0.27, 0.22, s * 0.4);
         if (cat)
@@ -156,7 +213,7 @@ function buildFace(head, p) {
     const socket = joint(head, x, -0.021, 0.476);
     socket.rotation.y = s * 0.315;
     eyes.push(socket);
-    ell(socket, dark, 0, 0, 0, 0.052, 0.084, 0.031);
+    ell(socket, dark, 0, 0, 0, girl ? 0.058 : 0.052, girl ? 0.091 : 0.084, 0.031);
     dot(socket, '#814731', 0, -0.037, 0.021, 0.034, 0.033, 0.008);
     dot(socket, '#fffaf5', -0.013, 0.031, 0.031, 0.017, 0.02, 0.008);
     dot(socket, cream, 0.016, -0.044, 0.03, 0.007, 0.008, 0.004);
@@ -164,6 +221,7 @@ function buildFace(head, p) {
     happy.rotation.y = s * 0.31;
     for (const side of [-1, 1]) stick(happy, dark, side * 0.05, -0.018, 0, 0, 0.013, 0.004, 0.015);
     smiles.push(happy);
+    if (girl) stick(socket, dark, s * 0.033, 0.043, 0.012, s * 0.074, 0.077, 0.014, 0.011);
     if (human)
       dot(head, deep(hair), s * 0.218, 0.117, 0.461, 0.064, 0.015, 0.017, s * 0.1, -0.3, s * 0.32);
     ell(
@@ -195,9 +253,19 @@ function buildFace(head, p) {
   if (human) {
     const bob = p.hairStyle === 'bob',
       curls = p.hairStyle === 'curl',
-      braid = p.hairStyle === 'braid';
+      braid = p.hairStyle === 'braid',
+      pony = girl && p.hairStyle === 'tuft';
+    const covered = ['santa', 'beanie', 'beret'].includes(p.hat);
     ell(head, hair, 0, bob ? -0.025 : 0.039, -0.124, 0.6, bob ? 0.59 : 0.517, 0.466);
-    ell(head, hair, 0, 0.196, -0.029, 0.591, 0.403, 0.53);
+    ell(head, hair, 0, 0.196, -0.029, 0.591, covered ? 0.342 : 0.403, 0.53);
+    if (pony) {
+      ell(head, hair, 0, 0.123, -0.516, 0.173, 0.185, 0.181);
+      ell(head, hair, 0, -0.121, -0.648, 0.222, 0.343, 0.174, 0.13, -0.162);
+      ell(head, hair, -0.057, -0.392, -0.635, 0.161, 0.178, 0.102, 0.3);
+      bow(head, 0, 0.158, -0.698, p.trim, 1.28);
+    }
+    if (girl && curls) ell(head, hair, 0, -0.136, -0.279, 0.554, 0.58, 0.295);
+    if (girl && !covered) bow(head, -0.422, 0.226, 0.336, p.trim, 0.59);
     for (const s of [-1, 1]) {
       ell(
         head,
@@ -212,6 +280,19 @@ function buildFace(head, p) {
         0.06,
         s * 0.14,
       );
+      if (girl && curls)
+        for (let i = 0; i < 4; i++)
+          ell(
+            head,
+            hair,
+            s * (0.498 + 0.031 * Math.cos(i * 3.1)),
+            -0.095 - i * 0.152,
+            -0.022,
+            0.123,
+            0.181,
+            0.195,
+            s * 0.26,
+          );
       if (braid) {
         for (let i = 0; i < 4; i++)
           ell(
@@ -219,13 +300,13 @@ function buildFace(head, p) {
             hair,
             s * (0.506 + i * 0.026),
             -0.169 - 0.138 * i,
-            -0.099,
+            girl ? 0.001 : -0.099,
             0.122 - i * 0.012,
             0.127,
             0.109,
             s * (i % 2 ? 0.31 : -0.31),
           );
-        bow(head, s * 0.59, -0.536, 0.006, p.trim, 0.65);
+        bow(head, s * 0.59, -0.555, girl ? 0.12 : 0.008, p.trim, girl ? 0.77 : 0.62);
       }
     }
     for (let i = -2; i <= 2; i++) {
@@ -234,12 +315,12 @@ function buildFace(head, p) {
         head,
         i === -1 ? tint(hair, '#805643', 0.09) : hair,
         x,
-        0.323 - 0.022 * Math.abs(i),
+        (girl ? 0.295 : 0.323) - 0.021 * Math.abs(i),
         0.388 - 0.031 * i * i,
         curls ? 0.152 : 0.126,
         curls ? 0.171 : 0.167,
         0.089,
-        curls ? 0 : i < 2 ? -0.6 : 0.61,
+        curls ? 0 : girl ? (i < 0 ? -0.45 : 0.413) : i < 2 ? -0.6 : 0.61,
         -0.53,
         i * 0.29,
       );
@@ -248,7 +329,8 @@ function buildFace(head, p) {
       for (const s of [-1, 1])
         for (let i = 0; i < 4; i++)
           ell(head, hair, s * (0.49 - 0.094 * i), 0.179 + i * 0.112, 0.301, 0.126, 0.121, 0.129);
-    if (p.hairStyle === 'tuft') ell(head, hair, 0.053, 0.519, 0.191, 0.099, 0.2, 0.092, -0.91);
+    if (p.hairStyle === 'tuft' && !pony && !covered)
+      ell(head, hair, 0.053, 0.519, 0.191, 0.099, 0.2, 0.092, -0.91);
   } else {
     for (const s of [-1, 1]) {
       const ear = joint(
@@ -264,12 +346,9 @@ function buildFace(head, p) {
       } else if (dog) {
         ell(ear, deep(skin, 0.52), s * 0.074, -0.17, 0.062, 0.143, 0.343, 0.172);
         ell(ear, deep(skin, 0.44), s * 0.073, -0.358, 0.061, 0.153, 0.168, 0.169);
-      } else if (fox || cat) {
-        piece(ear, 'ear', fox ? deep(skin, 0.53) : skin, 0, 0.118, 0, 0.223, 0.532, 0.183);
-        piece(ear, 'ear', fox ? cream : '#ec9c99', 0, 0.119, 0.077, 0.142, 0.369, 0.115);
-      } else {
-        ell(ear, skin, 0, 0.112, 0, 0.206, 0.205, 0.136);
-        ell(ear, deep(skin, 0.43), 0, 0.118, 0.098, 0.129, 0.131, 0.066);
+      } else if (cat) {
+        piece(ear, 'ear', skin, 0, 0.118, 0, 0.223, 0.532, 0.183);
+        piece(ear, 'ear', '#ec9c99', 0, 0.119, 0.077, 0.142, 0.369, 0.115);
       }
     }
   }
@@ -277,10 +356,13 @@ function buildFace(head, p) {
 }
 
 function buildHat(h, p) {
-  const human = p.species === 'human',
+  const human = isPerson(p.species),
     rabbit = p.species === 'rabbit';
-  const hat = joint(h, 0, human ? 0.309 : 0.278, 0);
-  const w = human ? 0.625 : 0.565;
+  const robot = p.species === 'robot';
+  const hat = joint(h, 0, human ? 0.309 : robot ? 0.372 : 0.278, 0);
+  const w = human ? 0.625 : robot ? 0.614 : 0.565;
+  if (rabbit && p.hat === 'santa') hat.scale.x = 0.89;
+  if (robot) hat.scale.z = 1.055;
   const red = '#cd293d';
   if (p.hat === 'santa' || p.hat === 'beanie') {
     const santa = p.hat === 'santa',
@@ -359,7 +441,8 @@ function buildHat(h, p) {
       0.513,
       0.297,
     );
-    if (p.hat === 'headband') bow(h, rabbit ? 0 : 0.278, 0.475, 0.309, p.trim, 1.42);
+    if (p.hat === 'headband')
+      bow(h, rabbit || p.species === 'cat' ? 0 : 0.278, 0.455, 0.328, p.trim, 1.42);
     else
       for (const s of [-1, 1]) {
         const k = joint(h, 0.29 * s, 0.407, 0.096);
@@ -379,7 +462,60 @@ function buildOutfit(body, p) {
   ell(body, c, 0, 0.924, 0, 0.292, 0.178, 0.244);
   ell(body, edge, 0, 0.45, 0, 0.34, 0.053, 0.272);
   ell(body, r, 0, 0.488, 0, 0.349, 0.052, 0.282);
-  if (coat === 'cape' || coat === 'parka') {
+  if (coat === 'dress' || coat === 'pinafore') {
+    const pin = coat === 'pinafore';
+    piece(body, 'cape', c, 0, 0.523, 0, 0.441, 0.365, 0.36);
+    ell(body, deep(c), 0, 0.362, 0, 0.437, 0.048, 0.35);
+    band(body, r, 0.39, 0.405, 0.326, 0.182);
+    for (let i = 0; i < 16; i++) {
+      const a = (tau * i) / 16;
+      const pleat = joint(body, 0, 0, 0);
+      pleat.rotation.y = a;
+      ell(pleat, r, 0, 0.34, 0.331, 0.101, 0.038, 0.04);
+      if (!pin && i % 2 === 0)
+        for (let k = 0; k < 3; k++)
+          dot(pleat, cream, 0, 0.475, 0.304, 0.009, 0.048, 0.018, (pi * k) / 3, -0.387);
+      if (pin) stick(pleat, deep(c, 0.22), 0, 0.374, 0.348, 0, 0.646, 0.234, 0.009);
+    }
+    band(body, r, 0.685, 0.315, 0.264, 0.282);
+    if (pin) {
+      box(body, r, 0, 0.839, 0.235, 0.257, 0.21, 0.024);
+      for (const s of [-1, 1]) {
+        stick(body, c, 0.18 * s, 1.045, 0.175, 0.125 * s, 0.747, 0.283, 0.037);
+        dot(body, gold, 0.124 * s, 0.797, 0.296, 0.026, 0.029, 0.02);
+      }
+    }
+    bow(body, pin ? 0.153 : 0, 0.682, 0.287, r, 0.71);
+    bow(body, 0, 0.688, -0.274, r, 0.95);
+  } else if (coat === 'tux' || coat === 'varsity') {
+    const formal = coat === 'tux';
+    if (formal) {
+      box(body, cream, 0, 0.872, 0.244, 0.193, 0.256, 0.036);
+      for (const s of [-1, 1]) {
+        ell(body, deep(c, 0.5), s * 0.111, 0.859, 0.266, 0.055, 0.162, 0.031, -s * 0.638);
+        ell(body, tint(c, cream, 0.16), s * 0.143, 0.944, 0.246, 0.09, 0.057, 0.034, -s * 0.433);
+      }
+    } else {
+      const badge = joint(body, -0.172, 0.823, 0.204);
+      badge.rotation.y = -0.491;
+      dot(badge, r, 0, 0, 0, 0.073, 0.079, 0.023);
+      for (let i = 0; i < 3; i++) dot(badge, c, 0, 0, 0.026, 0.009, 0.053, 0.009, (pi * i) / 3);
+      band(body, r, 0.558, 0.323, 0.256, 0.12);
+      for (const s of [-1, 1])
+        stick(body, r, 0.175 * s, 0.592, 0.232, 0.242 * s, 0.686, 0.173, 0.014);
+    }
+    for (let i = 0; i < (formal ? 2 : 4); i++)
+      dot(
+        body,
+        formal ? gold : cream,
+        0,
+        0.577 + 0.107 * i,
+        0.276 - i * 0.009,
+        0.022,
+        0.024,
+        0.021,
+      );
+  } else if (coat === 'cape' || coat === 'parka') {
     ell(body, coat === 'cape' ? r : cream, 0, 1, -0.117, 0.394, 0.202, 0.299);
     if (coat === 'cape') {
       piece(body, 'cape', c, 0, 0.779, -0.032, 0.466, 0.524, 0.353);
@@ -465,40 +601,59 @@ export function makeDoll(profile) {
   const root = joint(),
     body = joint(root),
     head = joint(body, 0, 1.543, 0.016);
+  const robot = p.species === 'robot';
+  const skirt = ['dress', 'pinafore'].includes(p.coat);
   buildOutfit(body, p);
   const face = buildFace(head, p);
   buildHat(head, p);
   const arms = [],
     legs = [],
     shins = [];
-  const gloves = tint(p.color, berry, 0.15);
+  const gloves = robot ? p.fur : skirt ? cream : tint(p.color, berry, 0.15);
   for (const s of [-1, 1]) {
     const arm = joint(body, s * 0.288, 0.931, 0);
     arms.push(arm);
-    ell(arm, p.color, 0, -0.156, 0, 0.114, 0.216, 0.131);
+    ell(
+      arm,
+      ['pinafore', 'varsity'].includes(p.coat) ? p.trim : p.color,
+      0,
+      -0.156,
+      0,
+      0.114,
+      0.216,
+      0.131,
+    );
+    if (robot) ell(arm, navy, 0, -0.317, 0, 0.09, 0.09, 0.087);
     dot(arm, cream, 0, -0.308, 0, 0.119, 0.054, 0.134);
     dot(arm, gloves, 0, -0.39, 0.014, 0.097, 0.116, 0.117);
     dot(arm, gloves, -s * 0.06, -0.378, 0.088, 0.061, 0.067, 0.058);
     const leg = joint(body, 0.148 * s, 0.485, 0);
     legs.push(leg);
-    ell(leg, navy, 0, -0.084, 0, 0.111, 0.163, 0.112);
+    ell(leg, skirt ? cream : robot ? deep(p.fur, 0.4) : navy, 0, -0.084, 0, 0.111, 0.163, 0.112);
     const shin = joint(leg, 0, -0.224, 0);
     shins.push(shin);
     ell(shin, sole, 0, -0.106, 0, 0.118, 0.153, 0.133);
     dot(shin, cream, 0, -0.024, 0, 0.124, 0.048, 0.138);
-    ell(shin, '#81432f', 0, -0.135, 0.063, 0.13, 0.105, 0.186);
+    ell(
+      shin,
+      robot ? p.fur : skirt ? deep(p.color, 0.39) : '#81432f',
+      0,
+      -0.135,
+      0.063,
+      0.13,
+      0.105,
+      0.186,
+    );
     ell(shin, sole, 0, -0.212, 0.058, 0.139, 0.048, 0.188);
-    dot(shin, '#b36b46', 0, -0.12, 0.178, 0.105, 0.061, 0.068);
+    dot(shin, robot ? p.trim : skirt ? p.color : '#b36b46', 0, -0.12, 0.178, 0.105, 0.061, 0.068);
   }
   const tail = joint(body, 0, 0.568, -0.24);
-  if (p.species === 'rabbit' || p.species === 'bear')
-    ell(tail, p.species === 'rabbit' ? cream : p.fur, 0, 0.01, -0.079, 0.147, 0.144, 0.145);
-  else if (p.species !== 'human') {
-    const fox = p.species === 'fox',
-      r = fox ? 0.14 : 0.081;
+  if (p.species === 'rabbit') ell(tail, cream, 0, 0.01, -0.079, 0.147, 0.144, 0.145);
+  else if (isAnimal(p.species)) {
+    const r = p.species === 'dog' ? 0.097 : 0.069;
     stick(tail, p.fur, 0, 0, 0, 0.17, 0.102, -0.199, r);
     stick(tail, p.fur, 0.147, 0.086, -0.182, 0.331, 0.309, -0.31, r);
-    stick(tail, fox ? cream : deep(p.fur, 0.23), 0.312, 0.28, -0.28, 0.341, 0.437, -0.33, r * 0.78);
+    stick(tail, deep(p.fur, 0.23), 0.312, 0.28, -0.28, 0.341, 0.437, -0.33, r * 0.78);
   }
   const icon = joint(body, 0.651, 2.21, 0.2);
   for (const s of [-1, 1]) ell(icon, '#ef416a', s * 0.058, 0, 0, 0.079, 0.132, 0.071, -s * 0.63);
@@ -546,7 +701,7 @@ export function animateDoll(doll, pose) {
   body.rotation.set(seated ? 0.033 : rise * 0.068, foot * 0.074, -foot * 0.041);
   head.position.y = 1.543 + breathe + rise * 0.028;
   head.rotation.set(
-    (seated && chapel ? 0.048 : -0.115) + 0.018 * Math.sin(t * 2) + rise * 0.029,
+    (seated && chapel ? 0.048 : -0.136) + 0.018 * Math.sin(t * 2) + rise * 0.029,
     foot * 0.105,
     foot * 0.043 + (mood === 'love' ? 0.18 : mood === 'hello' ? 0.083 : 0),
   );
@@ -562,10 +717,10 @@ export function animateDoll(doll, pose) {
         -s * (p.species === 'dog' ? -0.08 : p.species === 'rabbit' ? 0.31 : 0.377) +
         0.067 * foot +
         0.023 * Math.sin(3 * t);
-    legs[i].rotation.x = seated ? -pi / 2 : foot * s * 0.566;
+    legs[i].rotation.x = seated ? -pi / 2 : foot * s * 0.637;
     shins[i].rotation.x = seated ? pi / 2 : Math.max(0, Math.cos(step) * s) * rise * 0.354;
     const arm = arms[i];
-    arm.rotation.order = 'ZXY';
+    arm.rotation.set(0, 0, 0, 'ZXY');
     arm.rotation.x = seated ? -0.82 : -foot * s * 0.637;
     arm.rotation.z = s * (0.227 + 0.035 * rise);
     if (cheer || shock || (mood === 'hello' && i)) {
@@ -611,7 +766,23 @@ function geometry(kind, small) {
     cap.computeVertexNormals();
     return cap;
   }
-  if (kind === 'cube') return new T.BoxGeometry();
+  if (kind === 'shell') {
+    const k = small ? 4 : 8;
+    const g = new T.BoxGeometry(2, 2, 2, k, k, k);
+    const a = g.attributes.position,
+      norm = g.attributes.normal;
+    const v = new T.Vector3(),
+      center = new T.Vector3();
+    for (let i = 0; i < a.count; i++) {
+      v.fromBufferAttribute(a, i);
+      center.copy(v).clampScalar(-0.48, 0.48);
+      v.sub(center).normalize();
+      norm.setXYZ(i, v.x, v.y, v.z);
+      v.multiplyScalar(0.52).add(center);
+      a.setXYZ(i, v.x, v.y, v.z);
+    }
+    return g;
+  }
   if (kind === 'ring') return new T.TorusGeometry(1, 0.107, small ? 5 : 8, n + 4);
   if (kind === 'body' || kind === 'cape' || kind === 'ear')
     return new T.CylinderGeometry(kind === 'ear' ? 0.12 : kind === 'cape' ? 0.56 : 0.764, 1, 1, n);

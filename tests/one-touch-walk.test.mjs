@@ -31,7 +31,8 @@ test('landmarks, games, seats and notes all have distinct ids and accessible app
   }
   assert.equal(statusLabel(goals.plaza.get('church')), '행복한제자교회로 이동 중');
   assert.equal(statusLabel(goals.plaza.get('gifts')), '예물 뽑기로 이동 중');
-  assert.deepEqual(goals.plaza.get('tree').at, norm(1930, 1220));
+  assert.deepEqual(goals.plaza.get('tree').at, norm(1930, 1318));
+  assert.ok(!clear(1930, 1220)); // The old stop is inside the lowest branches.
   assert.deepEqual(goals.plaza.get('gifts').at, norm(2250, 1390));
   assert.deepEqual(goals.plaza.get('ranking').at, norm(2630, 1370));
   assert.ok(clear(2100, 1230));
@@ -285,7 +286,8 @@ test('repeat taps preserve the route, a new goal supersedes it, empty snow cance
   f.ticks(100);
   assert.deepEqual(f.actions, []);
   f.controller.go('tree');
-  f.ticks(20);
+  f.ticks(10); // Retarget while still walking to the nearer approach point.
+  assert.deepEqual(f.actions, []);
   f.controller.go('gifts');
   f.ticks(140);
   assert.deepEqual(

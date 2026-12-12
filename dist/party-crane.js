@@ -1,4 +1,4 @@
-import { createCraneModel, GIFT_NAMES, CHUTE } from './party-crane-model.js';
+import { createCraneModel, GIFT_NAMES, GIFT_SCALE, CHUTE } from './party-crane-model.js';
 import {
   clamp,
   shade,
@@ -130,7 +130,9 @@ function makeGuide(ui,m) {
     const pad = document.createElement('canvas');
     pad.width = pad.height = 160;
     const ctx = pad.getContext('2d');
-    ctx.setTransform(1.71,0,0,1.71,80-402*1.71,84-258*1.71);
+    // The reference panel stays large enough to read on a small phone.
+    const zoom = 1.71 / GIFT_SCALE;
+    ctx.setTransform(zoom,0,0,zoom,80-402*zoom,84-258*zoom);
     mesh(ctx,posed({x:0,y:0,z:0,w:1}),prizeMesh(item.spec));
     const cell = ui.ctx.element('span','crane-token');
     const img = ui.ctx.element('img');
@@ -296,8 +298,13 @@ function prizeMesh(spec) {
       cuboid(out, 0, 0.14, 0.222, 0.065, 0.05, 0.036, '#ead6ad');
     }
   }
-  cache.set(spec.kind, out);
-  return out;
+  // Each polygon can share vertices with neighbours. Make scaled copies
+  // once, including the lids and bands, without mutating the shared points.
+  const result = GIFT_NAMES[spec.kind]
+    ? out.map(([vertices, color]) => [vertices.map(p => p.map(v => v * GIFT_SCALE)), color])
+    : out;
+  cache.set(spec.kind, result);
+  return result;
 }
 function frameBack(g, t) {
   g.fillStyle = grad(g, 0, 0, 800, 420, ['#1d293d', '#3b415e', '#332d4d']);
@@ -601,7 +608,7 @@ function alignedGift(m) {
   if (m.phase !== 'aim') return;
   return m.objects.find((o) => {
     const p = o.body.position;
-    return !o.delivered && GIFT_NAMES[o.id] && Math.hypot(p.x - m.claw.x, p.z - m.claw.z) < 0.22;
+    return !o.delivered && GIFT_NAMES[o.id] && Math.hypot(p.x - m.claw.x, p.z - m.claw.z) < .12;
   });
 }
 // Keep the finger's offset inside each target instead of snapping a near miss
@@ -612,14 +619,14 @@ export function craneAim(m, point, touchRadius = 0) {
     if (obj.delivered || obj.body.position.y < 0) continue;
     const p = obj.body.position;
     const [x,y] = P(p.x, p.y, p.z);
-    const size = GIFT_NAMES[obj.id] ? 35 : obj.spec.radius ? 16 : 24;
+    const size = GIFT_NAMES[obj.id] ? 35 * GIFT_SCALE : obj.spec.radius ? 16 : 24;
     const dx = point.x - x, dy = point.y - y;
     const distance = Math.hypot(dx, dy * 1.1);
     if (distance > Math.max(size, touchRadius)) continue;
     const bias = Math.max(0, distance - size * .38) - (p.z - .26 * p.x + .64 * p.y) * 2;
     if (bias < best) {
       // A little assistance softens fingertip error on narrow screens.
-      const scale = touchRadius > 0 ? .76 : .91;
+      const scale = touchRadius > 0 ? .81 : .94;
       const dz = scale * dy / 55;
       nearest = {obj,x:p.x + (scale * dx - dz * 20) / 77,z:p.z + dz};
       best = bias;

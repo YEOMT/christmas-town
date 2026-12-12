@@ -1,3 +1,4 @@
+import { isPerson, modelDefaults, optionsFor, styleSets } from './character-styles.js';
 import { paintPreview } from './winter-doll.js';
 import { LOOK_OPTIONS, EMOTIONS, normalizeLook, drawAvatar } from './avatar.js';
 import { cleanText } from './room-core.js';
@@ -23,14 +24,7 @@ const fieldNames = {
   accessory: '소품',
 };
 const colors = new Set(['hair', 'skin', 'color', 'trim', 'fur']);
-const speciesColors = {
-  dog: '#cf9b70',
-  cat: '#a1a6b8',
-  rabbit: '#ead8b9',
-  fox: '#c98451',
-  bear: '#8f776c',
-};
-const presets = [
+const commonSets = [
   {
     id: 'carol',
     label: '성탄 합창단',
@@ -363,12 +357,11 @@ function backdrop(canvas, w, h, dpr) {
   }
 }
 function sample(canvas, p, key, v) {
+  const presets = styleSets(p.species, commonSets);
   const preview = { ...p, [key]: v };
   if (key === 'hairStyle') preview.hat = 'none';
   if (key === 'species') {
-    preview.fur = p.species === v ? p.fur : speciesColors[v] || p.fur;
-    preview.hat = 'none';
-    preview.accessory = 'scarf';
+    Object.assign(preview, modelDefaults[v], { hat: 'none' });
   }
   if (key === 'marking') preview.hat = 'none';
   if (key === 'presets') Object.assign(preview, presets.find((set) => set.id === v).look);
@@ -392,7 +385,7 @@ export function openWardrobe({ profile = {}, first = false, onSave, eventName = 
 function runWardrobe(profile, first, onSave, eventName) {
   return new Promise((resolve) => {
     const draft = { ...normalizeLook(profile), name: profile.name || '눈꽃별' };
-    const furMemory = new Map([[draft.species, draft.fur]]);
+    const fitting = new Map();
     const modal = node('dialog', 'wardrobe-dialog');
     modal.setAttribute('aria-labelledby', 'wardrobe-title');
     const previous = document.activeElement;
@@ -467,8 +460,13 @@ function runWardrobe(profile, first, onSave, eventName) {
       'wardrobe-model-action',
       '무작위 코디',
       () => {
-        for (const k of ['hat', 'coat', 'accessory', 'color', 'trim']) {
-          const opts = LOOK_OPTIONS[k];
+        const extras = isPerson(draft.species)
+          ? ['hairStyle', 'hair']
+          : draft.species === 'robot'
+            ? ['marking', 'hair', 'fur']
+            : ['marking', 'fur'];
+        for (const k of ['hat', 'coat', 'accessory', 'color', 'trim', ...extras]) {
+          const opts = optionsFor(draft.species, k, LOOK_OPTIONS[k]);
           draft[k] = opts[Math.floor(Math.random() * opts.length)][0];
         }
         renderFields();
@@ -570,14 +568,32 @@ function runWardrobe(profile, first, onSave, eventName) {
         b.tabIndex = i === tab ? 0 : -1;
       }
       fields.setAttribute('aria-labelledby', 'wardrobe-tab-' + tab);
+      const presets = styleSets(draft.species, commonSets);
+      const robot = draft.species === 'robot';
+      const labels = robot
+        ? {
+            ...fieldNames,
+            marking: '표정 화면',
+            fur: '로봇 외장',
+            hair: '불빛 색',
+            presets: '로봇 코디 세트',
+          }
+        : fieldNames;
       const sections =
-        tab === 1 && draft.species !== 'human' ? ['marking', 'fur'] : layouts[tab].fields;
+        tab === 1 && !isPerson(draft.species)
+          ? robot
+            ? ['marking', 'hair', 'fur']
+            : ['marking', 'fur']
+          : layouts[tab].fields;
+      tabs.children[1].textContent = robot ? '로봇 얼굴' : '얼굴';
       for (const key of sections) {
         const group = node('fieldset', 'wardrobe-group'),
-          legend = node('legend', '', fieldNames[key]),
+          legend = node('legend', '', labels[key]),
           valueLabel = node('small');
         const isPreset = key === 'presets';
-        const options = isPreset ? presets.map((set) => [set.id, set.label]) : LOOK_OPTIONS[key];
+        const options = isPreset
+          ? presets.map((set) => [set.id, set.label])
+          : optionsFor(draft.species, key, LOOK_OPTIONS[key]);
         const selected = isPreset
           ? presets.find((set) => Object.entries(set.look).every(([k, v]) => draft[k] === v))?.id
           : draft[key];
@@ -597,22 +613,33 @@ function runWardrobe(profile, first, onSave, eventName) {
           const isColor = colors.has(key);
           const b = button(isColor ? 'wardrobe-swatch' : 'wardrobe-tile', '', () => {
             if (isPreset) Object.assign(draft, presets.find((set) => set.id === value).look);
-            else if (key === 'species' && draft.species !== value) {
-              furMemory.set(draft.species, draft.fur);
-              draft.species = value;
-              draft.fur = furMemory.get(value) || speciesColors[value] || draft.fur;
+            else if (key === 'species') {
+              if (draft.species === value) return;
+              fitting.set(draft.species, normalizeLook(draft));
+              Object.assign(
+                draft,
+                fitting.get(value) || normalizeLook({ species: value, skin: draft.skin }),
+              );
+              stale = true;
+              const y = fields.scrollTop;
+              renderFields();
+              fields.scrollTop = y;
+              fields
+                .querySelector('.wardrobe-species [aria-pressed="true"]')
+                ?.focus({ preventScroll: true });
+              return;
             } else draft[key] = value;
             for (const child of holder.children)
               child.setAttribute('aria-pressed', String(child === b));
             valueLabel.textContent = label;
             stale = true;
-            if (isColor || key === 'species' || isPreset) {
+            if (isColor || isPreset) {
               fields
                 .querySelectorAll('canvas[data-key]')
                 .forEach((c) => sample(c, draft, c.dataset.key, c.dataset.value));
             }
           });
-          b.setAttribute('aria-label', fieldNames[key] + ' ' + label);
+          b.setAttribute('aria-label', labels[key] + ' ' + label);
           b.setAttribute('aria-pressed', String(value === selected));
           b.title = label;
           if (isColor) {

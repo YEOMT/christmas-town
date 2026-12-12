@@ -196,7 +196,8 @@ for (const box of blockers) {
 export function clear(x, y) {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
   if (x < 104 || x > 3496 || y < 346 || y > 2160) return false;
-  if ((x - 1980) ** 2 + (y - 1166) ** 2 < 51 ** 2) return false;
+  // Keep the full figure clear of the lowest boughs, including when walking past.
+  if ((x - 1980) ** 2 + (y - 1166) ** 2 < 130 ** 2) return false;
   if (y > 1598 && Math.abs(x - riverX(y)) < 105 && (y < 1797 || y > 1910)) return false;
   for (const [cx, cy, w, h] of buckets[Math.floor(y / tile) * across + Math.floor(x / tile)])
     if (Math.abs(cx - x) < w && Math.abs(cy - y) < h) return false;
@@ -295,7 +296,7 @@ export function route(a, b) {
 export const spots = [
   // key, label, centre of artwork, touch radii, approach
   ['church', CHURCH_NAME, 1380, 1000, 204, 168, 1400, 1218],
-  ['tree', '트리 꾸미기', 1980, 979, 114, 131, 1930, 1220],
+  ['tree', '트리 꾸미기', 1980, 979, 114, 131, 1930, 1318],
   ['gifts', '예물 뽑기', 2250, 1273, 84, 94, 2250, 1390],
   ['cafe', '코코아 카페', 2895, 1176, 164, 150, 2860, 1385],
   ['tower', '선물탑 쌓기', 748, 1290, 147, 138, 766, 1488],

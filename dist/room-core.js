@@ -1,6 +1,7 @@
+import { normalizeLook } from './character-styles.js';
 // Shared rules for the Node server and single-browser rehearsal.
 import { SANCTUARY_ENTRY, SANCTUARY_SEATS } from './sanctuary-layout.js';
-import { isTreeBranch } from './tree-layout.js';
+import { isTreeBranch, TREE_LABELS } from './tree-layout.js';
 import { RIBBON_LOCATIONS } from './ribbon-locations.js';
 import {
   ACTIVE_GAME_IDS,
@@ -61,24 +62,9 @@ export function freshState() {
   };
 }
 
-const appearanceOptions = {
-  species: ['human', 'dog', 'cat', 'rabbit', 'fox', 'bear'],
-  marking: ['plain', 'blaze', 'patch', 'speckles'],
-  hat: ['beanie', 'santa', 'earmuffs', 'none', 'beret', 'antlers', 'headband'],
-  hairStyle: ['short', 'bob', 'curl', 'braid', 'tuft'],
-  coat: ['parka', 'duffle', 'knit', 'cape', 'quilt', 'cardigan', 'overalls', 'pea'],
-  accessory: ['scarf', 'glasses', 'satchel', 'bow', 'none', 'brooch', 'camera'],
-};
 export function setAppearance(player, profile = {}) {
   player.name = cleanText(profile.name, 16) || player.name || '마을 친구';
-  player.color = color(profile.color, player.color || '#B95756');
-  player.skin = color(profile.skin, player.skin || '#F3C99E');
-  player.hair = color(profile.hair, player.hair || '#573B36');
-  player.trim = color(profile.trim, player.trim || '#f4da9d');
-  player.fur = color(profile.fur, player.fur || '#cf9b70');
-  for (const [field, values] of Object.entries(appearanceOptions)) {
-    player[field] = values.includes(profile[field]) ? profile[field] : player[field] || values[0];
-  }
+  Object.assign(player, normalizeLook(profile, player));
 }
 export function newPlayer(id, profile, now = Date.now()) {
   const { x, y } = PLAZA_ENTRY;
@@ -388,8 +374,7 @@ export function applyAction(state, playerId, type, payload = {}, now = Date.now(
     }
     case 'ornament': {
       const type = cleanText(payload.type, 16);
-      if (!['star', 'ball', 'heart', 'bell'].includes(type))
-        throw Error('트리 장식을 골라 주세요.');
+      if (!Object.hasOwn(TREE_LABELS, type)) throw Error('트리 장식을 골라 주세요.');
       const hasLocation = payload.x !== undefined || payload.y !== undefined;
       if (hasLocation && !isTreeBranch(payload.x, payload.y))
         throw Error('초록 가지 위에 장식을 달아 주세요.');

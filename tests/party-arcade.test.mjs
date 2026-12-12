@@ -42,7 +42,9 @@ test('all three dissimilarly shaped rigid prizes are lifted by actual contacts a
 test('an off-centre capture tilts, lifts and slips back onto the tray without a prize', () => {
   const m = createCraneModel(7),
     o = m.objects.find((p) => p.id === 'incense');
-  holdOver(m, o, 0.43);
+  // The reduced vessel's widest radius is now 0.369. A 0.43 miss is outside
+  // its silhouette, so test an off-centre grab *on* the vessel's shoulder.
+  holdOver(m, o, 0.25);
   let top = 0,
     tilt = 0;
   advance(m, 7, () => {

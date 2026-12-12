@@ -18,6 +18,11 @@ const STEP = 1 / 100,
   UP = v(0, 1, 0);
 export const CHUTE = Object.freeze({ x: -2.64, z: 1.24, maxX: -1.99, minZ: 0.46 });
 export const GIFT_NAMES = Object.freeze({ gold: '황금', incense: '유향', myrrh: '몰약' });
+// Scale both the lathed collision surfaces and the matching prize artwork.
+// The plush toys, packages, sweets and the width of the claw stay full size.
+export const GIFT_SCALE = .82;
+export const CLAW_STOP = .04;
+const LOWER_LIMIT = 1.18;
 // Ring dimensions describe the rigid silhouette from bottom to top, relative to the centre of mass.
 // The narrowed bases give the three small hooked soles a physical purchase beneath the shoulder.
 const definitions = {
@@ -232,7 +237,8 @@ function addStatic(world, half, at, material) {
   return b;
 }
 function bodyFromDefinition(spec, x, z, base, angle, world, mat) {
-  const y = spec.box ? spec.box[1] : spec.radius || -spec.rings[0][0];
+  const scale = GIFT_NAMES[spec.kind] ? GIFT_SCALE : 1;
+  const y = spec.box ? spec.box[1] : spec.radius || -spec.rings[0][0] * scale;
   const b = new Body({
     mass: spec.mass,
     material: mat,
@@ -249,7 +255,10 @@ function bodyFromDefinition(spec, x, z, base, angle, world, mat) {
     for (let i = 1; i < spec.rings.length; i++) {
       const [lo, lr] = spec.rings[i - 1],
         [hi, hr] = spec.rings[i];
-      b.addShape(new Cylinder(hr, lr, hi - lo, spec.segments), v(0, (hi + lo) / 2, 0));
+      b.addShape(
+        new Cylinder(hr * scale, lr * scale, (hi - lo) * scale, spec.segments),
+        v(0, (hi + lo) * scale / 2, 0),
+      );
     }
   b.quaternion.setFromAxisAngle(UP, angle);
   world.addBody(b);
@@ -323,7 +332,7 @@ export function createCraneModel(seed = 1) {
       materials.set(id, mat);
       world.addContactMaterial(
         new ContactMaterial(fingerMaterial, mat, {
-          friction: spec.friction * 1.25,
+          friction: spec.friction * (GIFT_NAMES[id] ? 1.05 : 1.25),
           restitution: 0.015,
           contactEquationStiffness: 4e6,
           frictionEquationStiffness: 2e6,
@@ -387,7 +396,7 @@ export function createCraneModel(seed = 1) {
       const p = obj.body.position;
       offset = Math.min(offset, Math.hypot(p.x - m.claw.x, p.z - m.claw.z));
     }
-    m.pressureLoss = .51 * clamp((offset - .045) / .235, 0, 1);
+    m.pressureLoss = .59 * clamp((offset - .033) / .197, 0, 1);
     m.goal = null;
     m.tries++;
     phase('lower');
@@ -400,15 +409,18 @@ export function createCraneModel(seed = 1) {
   }
   function articulate(instant = false) {
     const c = m.claw;
+    // A mechanical stop keeps a real gap between the hooked soles even at a
+    // fully closed servo command. Rendered tips use these same joint vectors.
+    const gap = CLAW_STOP + (1 - CLAW_STOP) * c.opening;
     m.geometry = [];
     for (let i = 0; i < 3; i++) {
       const angle = (i * Math.PI * 2) / 3 - 0.23,
         ux = Math.cos(angle),
         uz = Math.sin(angle);
       // Three rigid links with servo angles; the last segment is a rubber-coated inward-facing foot.
-      const a1 = 0.48 + c.opening * 0.46,
-        a2 = -0.24 + c.opening * 0.24,
-        a3 = -1.14 + c.opening * 0.43;
+      const a1 = 0.48 + gap * 0.46,
+        a2 = -0.24 + gap * 0.24,
+        a3 = -1.14 + gap * 0.43;
       let radius = 0.245,
         height = c.y;
       const points = [v(c.x + ux * radius, height, c.z + uz * radius)];
@@ -469,8 +481,8 @@ export function createCraneModel(seed = 1) {
         break;
       }
       case 'lower':
-        c.y = toward(c.y, 1.21, 1.92 * d);
-        if (c.y <= 1.21) phase('close');
+        c.y = toward(c.y, LOWER_LIMIT, 1.92 * d);
+        if (c.y <= LOWER_LIMIT) phase('close');
         break;
       case 'close':
         c.opening = toward(c.opening, 0, 1.55 * d);
@@ -481,11 +493,11 @@ export function createCraneModel(seed = 1) {
         if (c.y >= 2.78) phase('carry');
         break;
       case 'carry': {
-        c.opening = toward(c.opening, m.pressureLoss, d * .64);
+        c.opening = toward(c.opening, m.pressureLoss, d * .79);
         const dx = CHUTE.x - c.x,
           dz = CHUTE.z - c.z,
           dist = Math.hypot(dx, dz);
-        const speed = 2.35 * Math.min(1, 0.35 + m.phaseTime * 2, 0.34 + dist * 1.6),
+        const speed = 2.55 * Math.min(1, .075 + m.phaseTime * 2.55, .18 + dist * 1.8),
           f = Math.min(1, (d * speed) / (dist || 1));
         c.x += dx * f;
         c.z += dz * f;

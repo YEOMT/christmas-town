@@ -832,3 +832,303 @@ body:has(#toast.show) .town-walk-tip {
     font-size: 12px;
   }
 }
+
+/* The host starts on the same map as everyone else. Keep the launcher
+   separate from the public toolbar and clear of the four camera buttons. */
+.town-host-button {
+  position: absolute;
+  z-index: 4;
+  right: max(14px, env(safe-area-inset-right));
+  top: max(72px, calc(env(safe-area-inset-top) + 58px));
+  min-height: 48px;
+  background: linear-gradient(160deg, #ffe9b8, #ebb976);
+  border-color: #fff0c5;
+  color: #3c2633;
+  font-size: 15px;
+  font-weight: 800;
+  box-shadow: 0 4px 15px #20122644, inset 0 -2px 0 #ad663e45;
+  touch-action: manipulation;
+}
+.town-host-button[aria-expanded="true"] {
+  color: #ffdd9e;
+  background: #201c35f7;
+  border-color: #f7d798;
+}
+.town-host-button:focus-visible {
+  outline-color: #603f37;
+}
+.photo-mode .town-host-button {
+  display: none;
+}
+@media (min-width: 621px) and (min-height: 491px) {
+  #stage .town-host-button:not([hidden]) + .camera-tool {
+    top: max(133px, calc(env(safe-area-inset-top) + 119px));
+  }
+}
+@media (max-width: 620px) {
+  #stage .town-host-button {
+    right: max(9px, env(safe-area-inset-right));
+    top: max(78px, calc(env(safe-area-inset-top) + 70px));
+    font-size: 13px;
+    min-height: 44px;
+    border-radius: 16px;
+  }
+  #stage:has(.town-host-button:not([hidden])) #walk-status {
+    left: 10px;
+    transform: none;
+    max-width: calc(100% - 133px);
+    overflow: hidden;
+    white-space: normal;
+    text-align: left;
+  }
+  #stage:has(.town-host-button:not([hidden])) .town-connection-note {
+    top: max(130px, calc(env(safe-area-inset-top) + 124px));
+    pointer-events: none;
+  }
+}
+@media (max-width: 620px) and (min-height: 491px) {
+  #stage .town-host-button:not([hidden]) + .camera-tool {
+    left: max(9px, env(safe-area-inset-left));
+    transform: none;
+    gap: 4px;
+  }
+}
+@media (max-width: 350px) {
+  #stage .town-host-button {
+    padding-inline: 7px;
+    gap: 4px;
+  }
+  #stage .town-host-button svg {
+    display: none;
+  }
+}
+:root {
+  --host-drawer-width: clamp(390px, 32vw, 445px);
+}
+body:has(#town-dialog.host-docked[open]) #plaza {
+  width: calc(100% - var(--host-drawer-width));
+}
+#town-dialog.host-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 8;
+  margin: 0;
+  width: var(--host-drawer-width);
+  max-width: calc(100vw - 14px);
+  height: 100dvh;
+  max-height: 100dvh;
+  border: none;
+  border-left: 1px solid #e9bd7366;
+  border-radius: 20px 0 0 20px;
+  background: linear-gradient(173deg, #24263f, #171d30 60%);
+  overscroll-behavior: contain;
+  box-shadow: -9px 0 33px #0b0d264d;
+  scrollbar-width: thin;
+  scrollbar-color: #61677c transparent;
+}
+#town-dialog.host-drawer::backdrop {
+  background: #0d11255e;
+  backdrop-filter: blur(2px);
+}
+#town-dialog.host-docked {
+  border-radius: 0;
+}
+.host-drawer .dialog-wrap {
+  padding: 0 max(14px, env(safe-area-inset-right)) max(26px, env(safe-area-inset-bottom)) 14px;
+}
+.host-drawer .dialog-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: max(10px, env(safe-area-inset-top)) 0 11px;
+  margin: 0;
+  background: #24263ff7;
+}
+.host-drawer .dialog-head h2 {
+  color: #fff4db;
+  font-size: 20px;
+}
+.host-drawer .dialog-x {
+  border: 1px solid #ffe8b947;
+  color: #fff3e0;
+  border-radius: 15px;
+}
+.host-drawer .event-qr-card {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    "qr name"
+    "qr code"
+    "qr enlarge"
+    "qr copy"
+    "addresses addresses"
+    "url url"
+    "note note";
+  align-items: center;
+  justify-items: stretch;
+  gap: 6px 12px;
+  padding: 14px;
+  margin-bottom: 10px;
+  background: linear-gradient(145deg, #17483f, #192f35);
+  border: 1px solid #88b99b66;
+  border-radius: 17px;
+}
+.host-drawer .event-qr-heading {
+  grid-area: name;
+  gap: 3px;
+  min-width: 0;
+}
+.host-drawer .event-qr-heading .event-kicker {
+  letter-spacing: 0;
+  font-size: 13px;
+}
+.host-drawer .event-qr-heading strong {
+  font-size: 17px;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.host-drawer .event-qr-image {
+  grid-area: qr;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.host-drawer .event-qr-image canvas {
+  display: block;
+  width: 100%;
+}
+.host-drawer .event-code {
+  grid-area: code;
+  font-size: 0;
+}
+.host-drawer .event-code b {
+  font-size: 16px;
+  letter-spacing: 0;
+}
+.host-drawer [data-expand] {
+  grid-area: enlarge;
+}
+.host-drawer .event-copy {
+  grid-area: copy;
+  color: #fff1ce;
+  background: #ffffff0d;
+  border-color: #d1dfb76b;
+}
+.host-drawer .event-addresses {
+  grid-area: addresses;
+  min-width: 0;
+}
+.host-drawer .event-invite-field {
+  grid-area: url;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  gap: 9px;
+  color: #d9e9df;
+  font-size: 13px;
+}
+.host-drawer .event-url {
+  min-width: 0;
+  margin-top: 0;
+  background: #10282d;
+  border-color: #416665;
+  text-overflow: ellipsis;
+}
+.host-drawer .event-qr-note {
+  grid-area: note;
+  color: #cbddd4;
+  font-size: 13px;
+  padding-top: 4px;
+}
+.host-drawer [data-invite-warning] {
+  grid-area: qr;
+  color: #ffe5af;
+}
+#town-dialog.host-drawer .btn {
+  padding-inline: 9px;
+  font-size: 15px;
+  font-weight: 740;
+  line-height: 1.35;
+  word-break: keep-all;
+  border-radius: 12px;
+}
+.host-drawer .modal-note {
+  font-size: 13px;
+  color: #c6cadb;
+  margin: 8px 0 0;
+  word-break: keep-all;
+}
+.host-drawer #area-counts {
+  text-align: center;
+  font-weight: 650;
+  line-height: 1.5;
+}
+.host-drawer .town-host-controls {
+  grid-template-columns: minmax(0, 1fr);
+}
+.host-drawer .town-host-controls section {
+  background: #ffffff08;
+  border-color: #ffffff1f;
+  border-radius: 17px;
+}
+.host-drawer .town-host-controls h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #fff1d5;
+}
+.host-drawer .town-host-controls h3 svg,
+.host-drawer .host-admin .subtle svg {
+  color: #f3ca8c;
+}
+.host-game-setup {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) minmax(96px, 30%);
+}
+.town-host-controls > section:only-child {
+  grid-column: 1 / -1;
+}
+.host-game-setup label {
+  color: #d8dbeb;
+  font-size: 14px;
+}
+.host-game-setup .form-select {
+  margin-top: 6px;
+  font-size: 16px;
+}
+#town-dialog .host-admin .btn {
+  justify-content: center;
+}
+.host-admin #award {
+  grid-column: 1 / -1;
+}
+#host-round-clock {
+  font-size: 20px;
+  color: #ffd884;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+@container (max-width: 285px) {
+  #town-dialog.host-drawer .event-qr-card .btn {
+    font-size: 13px;
+    padding-inline: 4px;
+  }
+  .host-drawer .event-code b {
+    font-size: 14px;
+  }
+  .host-drawer .event-qr-heading strong {
+    font-size: 15px;
+  }
+}
+@media (max-width: 360px) {
+  .host-drawer .event-qr-card {
+    gap: 5px 8px;
+    padding: 9px;
+  }
+  .host-game-setup {
+    grid-template-columns: 1fr;
+  }
+}

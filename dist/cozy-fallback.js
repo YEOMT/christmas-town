@@ -9,8 +9,9 @@ import { interior, chapelLight } from './sanctuary-architecture.js';
 import { goals } from './scene-navigation.js';
 import { foldedNote } from './scene-ribbons.js';
 import { RIBBON_LOCATIONS } from './ribbon-locations.js';
-import { drawTreeOrnament } from './tree-decorations.js';
-import { treeOrnamentPoint } from './tree-layout.js';
+import { drawTreeOrnament } from './tree-art.js';
+import { flatEvergreen } from './tree-winter.js';
+import { treeAnchor, TREE_VIEW } from './tree-layout.js';
 
 const tau = Math.PI * 2;
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -61,9 +62,13 @@ function pine(c, x, y, k, tree) {
   oval(c, 0, 0, 87, 16, '#3d43664a');
   block(c, -16, -42, 32, 45, 5, '#79472c');
   if (tree) {
-    oval(c, 0, -2, 68, 14, '#70412f');
-    oval(c, 0, -7, 68, 14, '#bb7843');
-    pool(c, 0, -138, 188, '#fff4a784');
+    flatEvergreen(c, 0, 0, 43);
+    tree.ornaments.forEach((o,i) => {
+      const p = treeAnchor(o,i);
+      drawTreeOrnament(c, o, p.x * 43, -p.y * 43, TREE_VIEW.radius * 43);
+    });
+    c.restore();
+    return;
   }
   for (let i = 0; i < 4; i++) {
     const a = 110 - i * 17,
@@ -98,20 +103,6 @@ function pine(c, x, y, k, tree) {
       ],
       '#f1f6ff',
     );
-    if (tree)
-      for (let j = 0; j < 7; j++) {
-        const x = (j - 3) * a * 0.27,
-          y = b - 16 + Math.cos((j - 3) * 0.75) * 10;
-        pool(c, x, y, 14, '#ffc346bd');
-        oval(c, x, y, 3.4, 3.4, '#fff8cc');
-      }
-  }
-  if (tree) {
-    star(c, 0, -349, 28);
-    tree.ornaments.forEach((o, i) => {
-      const p = treeOrnamentPoint(o, i);
-      drawTreeOrnament(c, o, (p.x - 0.668) * 913, -318 + (p.y - 0.145) * 666, 9, tree.time / 1000);
-    });
   }
   c.restore();
 }

@@ -1,3 +1,5 @@
+import { isPerson, isAnimal, normalizeLook } from './character-styles.js';
+export { DEFAULT_LOOK, LOOK_OPTIONS, normalizeLook } from './character-styles.js';
 // Shared outfit data and compact canvas portraits for menus and non-WebGL maps.
 export const EMOTIONS = [
   { id: 'hello', label: '인사', text: '반가워요!', icon: 'hand' },
@@ -6,142 +8,9 @@ export const EMOTIONS = [
   { id: 'clap', label: '박수', text: '짝짝짝!', icon: 'hand-heart' },
   { id: 'surprise', label: '깜짝', text: '깜짝이야!', icon: 'circle-alert' },
 ];
-export const DEFAULT_LOOK = {
-  species: 'human',
-  fur: '#cf9b70',
-  marking: 'plain',
-  skin: '#f2c5a5',
-  hair: '#4c3441',
-  color: '#ce5d56',
-  trim: '#e1b76e',
-  hat: 'santa',
-  hairStyle: 'short',
-  coat: 'duffle',
-  accessory: 'scarf',
-};
-export const LOOK_OPTIONS = {
-  species: [
-    ['human', '사람'],
-    ['dog', '강아지'],
-    ['cat', '고양이'],
-    ['rabbit', '토끼'],
-    ['fox', '여우'],
-    ['bear', '곰'],
-  ],
-  fur: [
-    ['#cf9b70', '비스킷'],
-    ['#ead8b9', '바닐라'],
-    ['#8f776c', '코코아'],
-    ['#a1a6b8', '은회색'],
-    ['#6b6475', '먹빛'],
-    ['#c98451', '귤빛'],
-    ['#bc959c', '딸기 우유'],
-    ['#b6a995', '밀크티'],
-  ],
-  marking: [
-    ['plain', '단색'],
-    ['blaze', '가운데 줄'],
-    ['patch', '눈가 얼룩'],
-    ['speckles', '점박이'],
-  ],
-  hairStyle: [
-    ['short', '단정한 앞머리'],
-    ['bob', '둥근 단발'],
-    ['curl', '보송한 곱슬'],
-    ['braid', '양갈래 땋기'],
-    ['tuft', '삐죽 웨이브'],
-  ],
-  hat: [
-    ['santa', '산타 모자'],
-    ['beanie', '방울 니트'],
-    ['beret', '베레모'],
-    ['earmuffs', '털 귀마개'],
-    ['antlers', '사슴 뿔'],
-    ['headband', '리본 머리띠'],
-    ['none', '모자 벗기'],
-  ],
-  coat: [
-    ['duffle', '더플코트'],
-    ['knit', '눈꽃 니트'],
-    ['cape', '겨울 망토'],
-    ['quilt', '누빔 패딩'],
-    ['parka', '후드 파카'],
-    ['cardigan', '아가일 가디건'],
-    ['overalls', '코듀로이 멜빵'],
-    ['pea', '금장 피코트'],
-  ],
-  accessory: [
-    ['scarf', '줄무늬 목도리'],
-    ['glasses', '동그란 안경'],
-    ['satchel', '메신저 가방'],
-    ['bow', '나비넥타이'],
-    ['brooch', '호랑가시 브로치'],
-    ['camera', '필름 카메라'],
-    ['none', '소품 빼기'],
-  ],
-  skin: [
-    ['#ffe0c7', '아이보리'],
-    ['#f2c5a5', '복숭아'],
-    ['#e5ae88', '살구'],
-    ['#d49674', '꿀빛'],
-    ['#bc855f', '구리빛'],
-    ['#a66c53', '캐러멜'],
-    ['#885941', '밤빛'],
-    ['#694636', '진한 밤빛'],
-  ],
-  hair: [
-    ['#4c3441', '흑갈색'],
-    ['#413e49', '먹빛'],
-    ['#72504c', '밀크초콜릿'],
-    ['#ac6b49', '적갈색'],
-    ['#bf9564', '헤이즐넛'],
-    ['#ddc292', '금발'],
-    ['#d9d0c3', '은빛'],
-    ['#997792', '자두빛'],
-    ['#597782', '푸른 잿빛'],
-  ],
-  color: [
-    ['#ce5d56', '홀리 레드'],
-    ['#9d405a', '크랜베리'],
-    ['#db91a0', '겨울 장미'],
-    ['#be8a55', '캐러멜'],
-    ['#e5bd6d', '꿀빛'],
-    ['#a6b688', '세이지'],
-    ['#648d79', '전나무'],
-    ['#599498', '민트'],
-    ['#6e9db8', '눈꽃 파랑'],
-    ['#566581', '밤하늘'],
-    ['#a285ad', '라일락'],
-    ['#ddd3ba', '바닐라'],
-  ],
-  trim: [
-    ['#e1b76e', '샴페인'],
-    ['#f4e9cc', '크림'],
-    ['#e98c88', '산호'],
-    ['#8cc5ad', '민트'],
-    ['#98bdd7', '서리'],
-    ['#ad97c8', '라벤더'],
-    ['#8c4e53', '포도주'],
-    ['#45576c', '남색'],
-  ],
-};
 const TAU = 2 * Math.PI;
 const cache = new Map();
 const toneCache = new Map();
-const values = Object.fromEntries(
-  ['species', 'marking', 'hat', 'hairStyle', 'coat', 'accessory'].map((k) => [
-    k,
-    new Set(LOOK_OPTIONS[k].map((o) => o[0])),
-  ]),
-);
-export function normalizeLook(p = {}) {
-  const result = {};
-  for (const key of ['skin', 'hair', 'color', 'trim', 'fur'])
-    result[key] = /^#[\da-f]{6}$/i.test(p[key]) ? p[key] : DEFAULT_LOOK[key];
-  for (const key of Object.keys(values))
-    result[key] = values[key].has(p[key]) ? p[key] : DEFAULT_LOOK[key];
-  return result;
-}
 function tone(hex, level) {
   const id = hex + level;
   if (toneCache.has(id)) return toneCache.get(id);
@@ -273,7 +142,7 @@ function sleeve(c, p, x, y, rotation, far = false) {
   const color = far ? tone(p.color, -0.23) : p.color;
   poly(c, color, -3.5, -1, 1.3, -2.2, 4.2, 0.1, 3.6, 8.4, 2.9, 11, -3.2, 11, -4.2, 8);
   poly(c, tone(p.trim, 0.16), -3.5, 8, 3.6, 8.5, 3.3, 11, -3, 11);
-  const paw = p.species === 'human' ? p.skin : p.fur;
+  const paw = isPerson(p.species) ? p.skin : p.fur;
   oval(c, 0.1, 12, 2.85, 3.25, far ? tone(paw, -0.18) : paw);
   c.restore();
 }
@@ -329,7 +198,27 @@ function outerwear(c, p, side, back) {
     w * 0.65,
     -19,
   );
-  if (p.coat === 'parka') {
+  if(p.coat==='dress'||p.coat==='pinafore'){
+   const dress=p.coat==='dress';
+   poly(c,ink,-8,-21,8,-21,14,-10,10,-8,-10,-8,-14,-10);
+   for(let i=-2;i<=2;i++) {
+     oval(c,5*i,-9.4,3,1.7,p.trim);
+     if(dress)spark(c,i*4.4,-13.6,1.4,p.trim);
+   }
+   stroke(c,p.trim,1.8,-9,-20,9,-20);
+   if(!back){
+     for(const s of [-1,1])stroke(c,p.trim,1.4,5*s,-30,4*s,-20);
+     poly(c,p.trim,-4,-22,0,-20,4,-22,4,-18,0,-20,-4,-18);
+   }
+  } else if(p.coat==='tux'||p.coat==='varsity'){
+   if(!back){
+    const formal=p.coat==='tux';
+    if(formal)poly(c,'#fff6e4',-5,-30,5,-30,0,-19);
+    else spark(c,-5.8,-22,2.45,p.trim);
+    for(const y of [-19,-15])oval(c,0,y,1,1,'#ffda82');
+   }
+   stroke(c,p.trim,1.3,-w*.86,-11,w*.86,-11);
+  } else if (p.coat === 'parka') {
     if (back) poly(c, tone(ink, -0.2), -7, -32, 7, -32, 9, -28, 5, -23, 0, -21, -6, -24, -9, -28);
     else {
       stroke(c, dark, 0.85, side ? 3 : 0, -29, side ? 4 : 0, -12);
@@ -556,12 +445,12 @@ function antlerBranch(c, x, y, sign, scale, far) {
   c.restore();
 }
 function headband(c, p, side, back, farBow) {
-  const fit = hatFits[p.species], a = p.trim;
+  const fit = (hatFits[p.species]||hatFits.human), a = p.trim;
   const isMuff = p.hat === 'earmuffs', isAntlers = p.hat === 'antlers';
   const ink = isMuff ? tone(a, -.28) : isAntlers ? '#a76258' : a;
   const width = isMuff ? fit.padX : 16.5;
   const temple = isMuff ? fit.padY : -49.8;
-  const crown = p.species === 'human' ? -63 : side ? -60.8 : -61.8;
+  const crown = !isAnimal(p.species) ? -63 : side ? -60.8 : -61.8;
   c.save();
   if (back) c.scale(-1, 1);
   c.lineCap = 'round';
@@ -581,7 +470,7 @@ function headband(c, p, side, back, farBow) {
   c.stroke();
   if (isMuff) {
     const centers = side ? [fit.profilePadX] : [-fit.padX, fit.padX];
-    const animalCup = p.species !== 'human' && p.species !== 'dog';
+    const animalCup = isAnimal(p.species) && p.species !== 'dog';
     for (const x of centers) {
       c.save();
       c.translate(x, fit.padY);
@@ -774,13 +663,13 @@ function hat(c, p, side, back, farBow = false) {
     headband(c, p, side, back, farBow);
     return;
   }
-  const fit = hatFits[p.species];
+  const fit = (hatFits[p.species]||hatFits.human);
   c.save();
   // Scale around the forehead seam, never around the character's feet.
   c.translate(side ? -1.2 : 0, fit.brimY);
   const width = side ? fit.profileWidth : fit.width;
   const mirrored = back || (side && p.hat === 'santa');
-  c.scale(mirrored ? -width : width, p.species === 'human' ? 1 : .91);
+  c.scale(mirrored ? -width : width, !isAnimal(p.species) ? 1 : .91);
   c.translate(0, 50);
   capFabric(c, p);
   c.restore();
@@ -983,6 +872,46 @@ function features(c, p, side, emotion, blink) {
     }
   }
 }
+function robotHead(c,p,side,back,emotion,blink,farBow){
+ const shell=p.fur, lamp=p.hair;
+ const pad = (x,y,w,h,r,color)=>{
+   c.beginPath(); c.roundRect(x,y,w,h,r); c.fillStyle=color; c.fill();
+ };
+ if(!closedCaps.has(p.hat)){
+  const a=side?-6:9;
+  stroke(c,'#364564',1.5,a,-54,a+2,-65);
+  oval(c,a+2,-65,3,3,'#405468'); oval(c,a+2,-65,2,2,lamp);
+ }
+ const width=side?29:36;
+ pad(-width/2,-58,width,27,9,soft(c,-12,-55,7,-28,tone(shell,.28),tone(shell,-.28)));
+ pad(-width/2+1,-56,width-2,21,7,shell);
+ if(back){
+  pad(-12,-52,24,15,4,tone(shell,-.24));
+  for(let i=0;i<3;i++)pad(-6,-49+i*3,12,1.4,.7,'#40546a');
+ }else{
+  pad(side?5:-15.7,-54,side?10.8:31.4,19,6,'#14273c');
+  for(const x of side?[11]:[-7,7]){
+   if(blink||p.marking==='blaze'||emotion==='joy')stroke(c,lamp,1.65,x-2.45,-43,x,-45.4,x+2.45,-43);
+   else if(p.marking==='patch')heart(c,x,-45,.82,lamp);
+   else if(p.marking==='speckles')spark(c,x,-45,3.7,lamp);
+   else pad(x-1.76,-48.8,3.52,7.1,1.74,lamp);
+  }
+  if(!side){
+   stroke(c,lamp,1.1,-2,-41,0,-39.3,2,-41);
+   for(const s of [-1,1])oval(c,s*11,-40.2,1.9,.83,'#ff8580');
+  }
+ }
+ for(const x of side?[-6]:[-18.1,18.1]){
+  pad(x-3.1,-49.3,6.2,10,3,'#364461');pad(x-2.3,-47.8,4.6,7,2.3,p.trim);
+  oval(c,x,-44.5,1.4,1.9,lamp);
+ }
+ if(!back&&p.accessory==='glasses'){
+  for(const x of side?[11]:[-7,7]){
+   c.beginPath(); c.arc(x,-45,5.5,0,TAU); c.strokeStyle=p.trim; c.lineWidth=1; c.stroke();
+  }
+ }
+ hat(c,p,side,back,farBow);
+}
 function head(c, p, side, back, emotion, blink, farBow) {
   c.save();
   if (closedCaps.has(p.hat)) {
@@ -990,6 +919,7 @@ function head(c, p, side, back, emotion, blink, farBow) {
     c.rect(-36, -61, 72, 42);
     c.clip();
   }
+  if(p.species==='girl' && p.hairStyle==='tuft') { oval(c,side?-16:0,-40,7,14,p.hair);c.save();oval(c,side?-16:0,-51,5,3,p.trim);c.restore();}
   hairBack(c, p, side, back);
   if (!back) {
     const face = soft(c, -10, -55, 15, -32, tone(p.skin, 0.23), tone(p.skin, -0.08));
@@ -1036,6 +966,7 @@ function head(c, p, side, back, emotion, blink, farBow) {
     }
     fringe(c, p, side, false);
     features(c, p, side, emotion, blink);
+    if(p.species==='girl'&&!side){spark(c,-13,-48,2.3,p.trim);for(const x of [-11,11])oval(c,x,-39,2.8,1.1,'#ef9890');}
   } else fringe(c, p, false, true);
   c.restore();
   hat(c, p, side, back, farBow);
@@ -1621,7 +1552,7 @@ function animalFace(c, p, side, back, emotion, blink, swing, farBow) {
   capEarOpenings(c, p, side, back, swing);
 }
 function animalTail(c, p, side, back, swing) {
-  if (p.species === 'human') return;
+  if (!isAnimal(p.species)) return;
   c.save();
   c.translate(back ? 2 : side ? -8 : 8, -13);
   if (side) c.scale(-1, 1);
@@ -1788,7 +1719,8 @@ function body(c, p, dir, gait, emotion, beat, blink, seated) {
   c.save();
   c.translate(0, -(emotion === 'surprise' ? 1.1 : 0));
   c.rotate(gait ? Math.sin(angle) * 0.017 : 0);
-  if (p.species === 'human') head(c, p, side, back, emotion, blink, dir === 'left');
+  if (p.species === 'robot') robotHead(c,p,side,back,emotion,blink,dir==='left');
+  else if (isPerson(p.species)) head(c, p, side, back, emotion, blink, dir === 'left');
   else animalFace(c, p, side, back, emotion, blink, swing, dir === 'left');
   c.restore();
   if (emotion === 'love') {
