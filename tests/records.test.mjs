@@ -115,13 +115,25 @@ test('gift tower scoring and its records remain unchanged', () => {
   assert.equal(s.scores[0].games.tower.rawScore, 5500);
   assert.equal(s.scores[0].previousGames, undefined);
 });
+function official(s, id, gameId, score) {
+  applyAction(s, s.hostId, 'start', { gameId }, 10000);
+  const roundId = s.round.id;
+  applyAction(
+    s,
+    id,
+    'finish',
+    { gameId, roundId, score, rawScore: (ARCADE_SCORE_TARGETS[gameId] * score) / 100, seconds: 3 },
+    13000,
+  );
+  applyAction(s, s.hostId, 'end', { confirmRound: roundId }, 14000);
+}
 test('the three active games count toward 300 with a frozen ceremony snapshot', () => {
   const s = room(),
     id = s.players[1].id;
   assert.deepEqual([...gameIds].sort(), ['gifts', 'starlight', 'tower']);
   assert.deepEqual(Object.keys(ARCADE_SCORE_TARGETS).sort(), [...gameIds].sort());
   assert.equal(new Set(LEGACY_GAME_IDS).size, 1);
-  for (const g of gameIds) complete(s, id, g, 90);
+  for (const g of gameIds) official(s, id, g, 90);
   applyAction(s, s.hostId, 'publishResults', {}, 20000);
   complete(s, id, 'gifts', 100);
   assert.equal(s.scores[0].total, 280);
@@ -298,6 +310,8 @@ test('retired-only results stay in storage without creating a zero-point podium 
   assert.deepEqual(visibleState(s).scores, []);
   assert.throws(() => applyAction(s, s.hostId, 'publishResults', {}));
   complete(s, s.hostId, 'gifts', 80);
+  assert.throws(() => applyAction(s, s.hostId, 'publishResults', {}), /공식/);
+  official(s, s.hostId, 'gifts', 40);
   applyAction(s, s.hostId, 'publishResults', {});
   assert.deepEqual(
     visibleState(s).finalResults.scores.map(({ id }) => id),

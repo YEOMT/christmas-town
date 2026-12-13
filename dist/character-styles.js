@@ -173,6 +173,8 @@ export function optionsFor(id, key, options) {
       ['curl', '물결 웨이브'],
       ['tuft', '포니테일'],
       ['short', '옆 가르마'],
+      ['sweep', '빗어 넘긴 머리'],
+      ['crop', '짧은 커트'],
     ];
   if (key === 'coat') {
     const first =
@@ -201,6 +203,8 @@ export const DEFAULT_LOOK = {
   hairStyle: 'short',
   coat: 'duffle',
   accessory: 'scarf',
+  eyes: 'spark',
+  frames: 'none',
 };
 export const LOOK_OPTIONS = {
   species: MODELS,
@@ -226,6 +230,8 @@ export const LOOK_OPTIONS = {
     ['curl', '보송한 곱슬'],
     ['braid', '양갈래 땋기'],
     ['tuft', '삐죽 웨이브'],
+    ['sweep', '빗어 넘긴 머리'],
+    ['crop', '짧은 커트'],
   ],
   hat: [
     ['santa', '산타 모자'],
@@ -237,6 +243,18 @@ export const LOOK_OPTIONS = {
     ['none', '모자 벗기'],
   ],
   coat: COATS,
+  eyes: [
+    ['spark', '초롱초롱'],
+    ['round', '동그란 눈'],
+    ['gentle', '차분한 눈'],
+    ['happy', '웃는 눈'],
+  ],
+  frames: [
+    ['none', '안경 없음'],
+    ['round', '둥근 테'],
+    ['square', '사각 테'],
+    ['wire', '금빛 금속 테'],
+  ],
   accessory: [
     ['scarf', '줄무늬 목도리'],
     ['glasses', '동그란 안경'],
@@ -255,6 +273,10 @@ export const LOOK_OPTIONS = {
     ['#a66c53', '캐러멜'],
     ['#885941', '밤빛'],
     ['#694636', '진한 밤빛'],
+    ['#f9d5bd', '크림빛'],
+    ['#dc967e', '장밋빛'],
+    ['#92654c', '시나몬'],
+    ['#503731', '에스프레소'],
   ],
   hair: [
     ['#4c3441', '흑갈색'],
@@ -266,6 +288,12 @@ export const LOOK_OPTIONS = {
     ['#d9d0c3', '은빛'],
     ['#997792', '자두빛'],
     ['#597782', '푸른 잿빛'],
+    ['#271e21', '짙은 흑갈색'],
+    ['#d7a272', '밝은 갈색'],
+    ['#77777c', '회색'],
+    ['#adb9c7', '은회색'],
+    ['#fff9ed', '백발'],
+    ['#753c58', '포도빛'],
   ],
   color: [
     ['#ce5d56', '홀리 레드'],
@@ -293,7 +321,7 @@ export const LOOK_OPTIONS = {
   ],
 };
 const values = Object.fromEntries(
-  ['species', 'marking', 'hat', 'hairStyle', 'coat', 'accessory'].map((k) => [
+  ['species', 'marking', 'hat', 'hairStyle', 'coat', 'accessory', 'eyes', 'frames'].map((k) => [
     k,
     new Set(LOOK_OPTIONS[k].map((o) => o[0])),
   ]),
@@ -325,6 +353,10 @@ export function normalizeLook(p = {}, prior = {}) {
       : allowed.has(prior[name])
         ? prior[name]
         : (defaults[name] ?? DEFAULT_LOOK[name]);
+  }
+  if (result.accessory === 'glasses') {
+    result.frames = 'round';
+    result.accessory = 'none';
   }
   return result;
 }

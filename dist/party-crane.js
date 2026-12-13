@@ -1,4 +1,10 @@
-import { createCraneModel, GIFT_NAMES, GIFT_SCALE, CHUTE } from './party-crane-model.js';
+import {
+  createCraneModel,
+  giftModels,
+  GIFT_NAMES,
+  GIFT_SCALE,
+  CHUTE,
+} from './party-crane-model.js';
 import {
   clamp,
   shade,
@@ -47,12 +53,12 @@ function mesh(g, body, polys) {
       ny = u[2] * v[0] - u[0] * v[2],
       nz = u[0] * v[1] - u[1] * v[0],
       size = Math.hypot(nx, ny, nz) || 1;
-    if (-.26 * nx + .64 * ny + nz <= 0) continue;
+    if (-0.26 * nx + 0.64 * ny + nz <= 0) continue;
     const lighting = clamp(0.94 + ((-0.38 * nx + 0.62 * ny + 0.24 * nz) / size) * 0.36, 0.68, 1.26);
     faces.push({
       pts,
       col: shade(color, lighting),
-      d: pts.reduce((s, p) => s - .26 * p[0] + .64 * p[1] + p[2], 0) / pts.length,
+      d: pts.reduce((s, p) => s - 0.26 * p[0] + 0.64 * p[1] + p[2], 0) / pts.length,
     });
   }
   for (const f of faces.sort((a, b) => a.d - b.d)) face(g, f.pts, f.col);
@@ -95,12 +101,12 @@ function cuboid(out, x, y, z, wx, hy, dz, col) {
 }
 const cache = new Map();
 const resting = new WeakMap();
-const posed = (q) => ({position: {x:0,y:0,z:0}, quaternion:q});
+const posed = (q) => ({ position: { x: 0, y: 0, z: 0 }, quaternion: q });
 function paintPrize(g, o) {
   const b = o.body;
   if (b.sleepState !== 2 || typeof document === 'undefined') {
     resting.delete(b);
-    mesh(g,b,prizeMesh(o.spec));
+    mesh(g, b, prizeMesh(o.spec));
     return;
   }
   // Most of a full tray sleeps. Reuse each settled pose until a collision
@@ -109,91 +115,272 @@ function paintPrize(g, o) {
     const pad = document.createElement('canvas');
     pad.width = pad.height = 192;
     const c = pad.getContext('2d');
-    c.setTransform(1.5,0,0,1.5,96-402*1.5,96-258*1.5);
-    mesh(c,posed(b.quaternion),prizeMesh(o.spec));
-    resting.set(b,pad);
+    c.setTransform(1.5, 0, 0, 1.5, 96 - 402 * 1.5, 96 - 258 * 1.5);
+    mesh(c, posed(b.quaternion), prizeMesh(o.spec));
+    resting.set(b, pad);
   }
-  const [x,y] = P(b.position.x,b.position.y,b.position.z);
-  g.drawImage(resting.get(b),x-64,y-64,128,128);
+  const [x, y] = P(b.position.x, b.position.y, b.position.z);
+  g.drawImage(resting.get(b), x - 64, y - 64, 128, 128);
 }
 
 // Draw the guide from the actual geometry and colours. The check appears only
 // after a body falls through the chute, never when the claw starts lifting.
-function makeGuide(ui,m) {
-  const guide = ui.ctx.element('div','crane-guide');
-  const row = ui.ctx.element('div','crane-reference');
-  row.setAttribute('role','group');
-  row.setAttribute('aria-label','찾을 예물 그림');
+function makeGuide(ui, m) {
+  const guide = ui.ctx.element('div', 'crane-guide');
+  const row = ui.ctx.element('div', 'crane-reference');
+  row.setAttribute('role', 'group');
+  row.setAttribute('aria-label', '찾을 예물 그림');
   const cells = [];
-  for (const [id,name] of Object.entries(GIFT_NAMES)) {
-    const item = m.objects.find(o => o.id === id);
-    const pad = document.createElement('canvas');
-    pad.width = pad.height = 160;
-    const ctx = pad.getContext('2d');
-    // The reference panel stays large enough to read on a small phone.
-    const zoom = 1.71 / GIFT_SCALE;
-    ctx.setTransform(zoom,0,0,zoom,80-402*zoom,84-258*zoom);
-    mesh(ctx,posed({x:0,y:0,z:0,w:1}),prizeMesh(item.spec));
-    const cell = ui.ctx.element('span','crane-token');
+  for (const [id, name] of Object.entries(GIFT_NAMES)) {
+    const cell = ui.ctx.element('span', 'crane-token');
     const img = ui.ctx.element('img');
-    img.alt = {gold:'십자가가 새겨진 금빛 함',incense:'금빛 뚜껑이 있는 초록 항아리',myrrh:'목이 긴 보라색 병'}[id];
-    img.src = pad.toDataURL();
+    img.alt = descriptions[id];
+    img.src = referenceImage(id);
     const status = ui.ctx.element('b');
-    cell.append(img, ui.ctx.element('span','',name),status);
+    cell.append(img, ui.ctx.element('span', '', name), status);
     row.append(cell);
-    cells.push({cell,id,status});
+    cells.push({ cell, id, status });
   }
-  const count = ui.ctx.element('strong','crane-count');
-  count.setAttribute('role','status');
-  guide.append(row,count);
+  const count = ui.ctx.element('strong', 'crane-count');
+  count.setAttribute('role', 'status');
+  guide.append(row, count);
   ui.ctx.field.prepend(guide);
   return () => {
-    for (const {cell,id,status} of cells) {
+    for (const { cell, id, status } of cells) {
       const got = m.items.has(id);
       cell.dataset.collected = String(got);
       status.textContent = got ? '✓' : '';
-      status.setAttribute('aria-label',got?'모았어요':'찾는 중');
+      status.setAttribute('aria-label', got ? '모았어요' : '찾는 중');
     }
     count.textContent = m.items.size + ' / 3';
   };
 }
 function roundPart(out, x, y, z, rx, ry, rz, color, band) {
   const parts = [];
-  rings(parts, [[-1, .07],[-.72,.71],[0,1],[.72,.71],[1,.07]], 8, color, band);
+  rings(
+    parts,
+    [
+      [-1, 0.07],
+      [-0.72, 0.71],
+      [0, 1],
+      [0.72, 0.71],
+      [1, 0.07],
+    ],
+    8,
+    color,
+    band,
+  );
   for (const [pts, fill] of parts)
-    out.push([pts.map(([a,b,c]) => [x + a * rx, y + b * ry, z + c * rz]),fill]);
+    out.push([pts.map(([a, b, c]) => [x + a * rx, y + b * ry, z + c * rz]), fill]);
 }
 function softToy(out, spec) {
-  const {body, trim, kind} = spec;
-  const penguin = kind === 'penguin', rabbit = kind === 'rabbit';
-  const ivory = '#fff2d9', ink = '#2e2337';
-  roundPart(out, 0, -.126, 0, .271, .227, .225, body);
-  roundPart(out, 0, -.14, .135, .165, .154, .096, ivory);
-  roundPart(out, 0, .152, 0, .297, .26, .25, body);
-  roundPart(out, 0, .109, .158, penguin ? .21 : .153, .125, .117, ivory);
-  for (const s of [-1,1]) {
-    if (!penguin) {
-      roundPart(out, s * .154, .369, -.052, .104, rabbit ? .196 : .094, .072, body);
-      roundPart(out, s * .154, .384, .004, .051, rabbit ? .12 : .05, .036, '#ffab9b');
+  const { body, trim, kind } = spec;
+  const penguin = kind === 'penguin',
+    rabbit = kind === 'rabbit';
+  const ivory = '#fff2d9',
+    ink = '#2e2337';
+  roundPart(out, 0, -0.126, 0, 0.271, 0.227, 0.225, body);
+  roundPart(out, 0, -0.14, 0.135, 0.165, 0.154, 0.096, ivory);
+  roundPart(out, 0, 0.152, 0, 0.297, 0.26, 0.25, body);
+  roundPart(out, 0, 0.109, 0.158, penguin ? 0.21 : 0.153, 0.125, 0.117, ivory);
+  for (const s of [-1, 1]) {
+    if (kind === 'cat') {
+      const x = 0.174 * s;
+      out.push([
+        [
+          [x - 0.09, 0.3, 0.08],
+          [x + 0.09, 0.3, 0.08],
+          [x * 1.24, 0.538, 0],
+        ],
+        body,
+      ]);
+      out.push([
+        [
+          [x - 0.058, 0.36, 0.085],
+          [x + 0.058, 0.36, 0.085],
+          [x * 1.19, 0.497, 0.03],
+        ],
+        '#f3988e',
+      ]);
+    } else if (kind === 'sheep') {
+      for (let j = 0; j < 3; j++)
+        roundPart(out, s * (0.05 + j * 0.088), 0.386 - j * 0.043, 0.064, 0.09, 0.093, 0.077, body);
+    } else if (kind === 'snowman') {
+      cuboid(out, 0, 0.36, 0, 0.222, 0.03, 0.15, trim);
+      cuboid(out, 0, 0.44, 0, 0.156, 0.078, 0.134, trim);
+    } else if (kind === 'deer') {
+      cuboid(out, 0.17 * s, 0.403, 0, 0.031, 0.129, 0.033, '#673929');
+      cuboid(out, 0.225 * s, 0.454, 0, 0.085, 0.025, 0.029, '#673929');
+      roundPart(out, 0, 0.136, 0.3, 0.056, 0.06, 0.055, trim);
+    } else if (!penguin) {
+      roundPart(out, s * 0.154, 0.369, -0.052, 0.104, rabbit ? 0.196 : 0.094, 0.072, body);
+      roundPart(out, s * 0.154, 0.384, 0.004, 0.051, rabbit ? 0.12 : 0.05, 0.036, '#ffab9b');
     }
-    roundPart(out, s * .256, -.077, .071, .082, .134, .104, body);
-    roundPart(out, s * .132, -.267, .108, .105, .094, .134, penguin ? '#ffad4e' : body);
-    cuboid(out, s * .1, .177, .236, .028, .033, .025, ink);
-    cuboid(out, s * .102, .194, .263, .011, .011, .008, ivory);
+    roundPart(out, s * 0.256, -0.077, 0.071, 0.082, 0.134, 0.104, body);
+    roundPart(out, s * 0.132, -0.267, 0.108, 0.105, 0.094, 0.134, penguin ? '#ffad4e' : body);
+    cuboid(out, s * 0.1, 0.177, 0.236, 0.028, 0.033, 0.025, ink);
+    cuboid(out, s * 0.102, 0.194, 0.263, 0.011, 0.011, 0.008, ivory);
   }
-  cuboid(out, 0, .119, .287, penguin ? .054 : .035, .024, .029, penguin ? '#ffad4e' : ink);
-  cuboid(out, 0, -.052, .199, .248, .045, .038, trim);
-  cuboid(out, .104, -.139, .213, .051, .091, .023, trim);
+  cuboid(out, 0, 0.119, 0.287, penguin ? 0.054 : 0.035, 0.024, 0.029, penguin ? '#ffad4e' : ink);
+  cuboid(out, 0, -0.052, 0.199, 0.248, 0.045, 0.038, trim);
+  cuboid(out, 0.104, -0.139, 0.213, 0.051, 0.091, 0.023, trim);
 }
 function sweet(out, spec) {
-  const {body, trim, radius} = spec;
-  roundPart(out, 0, 0, 0, radius, radius, radius, body, (n,i) => (i + n) % 4 ? body : trim);
-  for (const s of [-1,1]) {
-    const a = radius * s * .8, b = radius * s * 1.58;
-    for (const t of [-1,1]) {
-      const u = [a,.04*t,0],v = [b,.132*t,.026],w = [b,0,.085];
-      out.push([[u,v,w],trim],[[w,v,u],trim],[[u,[a,0,.052],w],body],[[w,[a,0,.052],u],body]);
+  const { body, trim, radius } = spec;
+  roundPart(out, 0, 0, 0, radius, radius, radius, body, (n, i) => ((i + n) % 4 ? body : trim));
+  for (const s of [-1, 1]) {
+    const a = radius * s * 0.8,
+      b = radius * s * 1.58;
+    for (const t of [-1, 1]) {
+      const u = [a, 0.04 * t, 0],
+        v = [b, 0.132 * t, 0.026],
+        w = [b, 0, 0.085];
+      out.push(
+        [[u, v, w], trim],
+        [[w, v, u], trim],
+        [[u, [a, 0, 0.052], w], body],
+        [[w, [a, 0, 0.052], u], body],
+      );
     }
+  }
+}
+function referenceImage(id) {
+  const pad = document.createElement('canvas');
+  pad.width = pad.height = 160;
+  const ctx = pad.getContext('2d'),
+    zoom = 1.82 / GIFT_SCALE;
+  ctx.setTransform(zoom, 0, 0, zoom, 80 - 402 * zoom, 84 - 258 * zoom);
+  mesh(ctx, posed({ x: 0, y: 0, z: 0, w: 1 }), prizeMesh(giftModels[id]));
+  return pad.toDataURL();
+}
+const descriptions = {
+  gold: '나무 그릇 속 귀한 금속',
+  incense: '토기에 담긴 밝고 향기로운 수지',
+  myrrh: '주머니 속 향기로운 적갈색 수지',
+};
+export function giftPreview() {
+  const box = document.createElement('div');
+  box.className = 'gift-preview';
+  for (const [id, name] of Object.entries(GIFT_NAMES)) {
+    const tile = document.createElement('div'),
+      pic = document.createElement('img'),
+      title = document.createElement('strong');
+    pic.alt = '';
+    pic.src = referenceImage(id);
+    title.textContent = name;
+    tile.append(pic, title, descriptions[id]);
+    box.append(tile);
+  }
+  return box;
+}
+function offering(out, spec) {
+  const { kind, body, trim, segments: n, edge } = spec;
+  const gold = kind === 'gold',
+    resin = kind === 'incense';
+  const row = gold
+    ? [
+        [-0.33, 0.25],
+        [-0.22, 0.46],
+        [0.105, 0.48],
+      ]
+    : resin
+      ? [
+          [-0.34, 0.24],
+          [-0.225, 0.45],
+          [0.02, 0.47],
+          [0.13, 0.4],
+          [0.17, 0.435],
+        ]
+      : [
+          [-0.345, 0.25],
+          [-0.225, 0.455],
+          [0.04, 0.465],
+          [0.175, 0.32],
+          [0.23, 0.27],
+          [0.29, 0.32],
+        ];
+  rings(out, row, n, body, (layer, i) =>
+    layer === row.length ? edge : shade(body, i % 2 ? 0.92 : 1.07),
+  );
+  if (gold) {
+    rings(
+      out,
+      [
+        [-0.225, 0.467],
+        [-0.17, 0.471],
+      ],
+      n,
+      trim,
+    );
+    rings(
+      out,
+      [
+        [0.05, 0.486],
+        [0.11, 0.487],
+      ],
+      n,
+      trim,
+    );
+    for (const s of [-1, 1]) cuboid(out, 0, -0.025, s * 0.45, 0.065, 0.081, 0.025, '#ffcb55');
+  } else if (resin) {
+    rings(
+      out,
+      [
+        [-0.127, 0.464],
+        [-0.04, 0.472],
+      ],
+      n,
+      '#388a87',
+    );
+    rings(
+      out,
+      [
+        [0.12, 0.423],
+        [0.18, 0.442],
+      ],
+      n,
+      '#f2c697',
+    );
+  } else {
+    rings(
+      out,
+      [
+        [0.132, 0.375],
+        [0.182, 0.335],
+        [0.22, 0.31],
+      ],
+      n,
+      trim,
+    );
+    for (const s of [-1, 1]) roundPart(out, 0.1 * s, 0.184, 0.31, 0.114, 0.047, 0.044, trim);
+    roundPart(out, 0, 0.155, 0.336, 0.067, 0.076, 0.07, '#ffe1a1');
+  }
+  const palette = gold
+    ? ['#ffd12b', '#ffb718', '#ffde53']
+    : resin
+      ? ['#efcc92', '#fff3d7', '#fff9ee']
+      : ['#95401e', '#bd6128', '#762917'];
+  const count = gold ? 7 : resin ? 13 : 8;
+  for (let i = 0; i < count; i++) {
+    const a = i * 2.4,
+      rad = Math.sqrt(i / count) * (gold ? 0.33 : resin ? 0.34 : 0.243),
+      x = Math.cos(a) * rad,
+      z = Math.sin(a) * rad;
+    const r = (gold ? 0.137 : resin ? 0.089 : 0.096) * (1 + 0.2 * Math.cos(i * 4));
+    const y = (gold ? 0.244 : resin ? 0.31 : 0.369) - rad * (gold ? 0.27 : 0.3);
+    if (gold) cuboid(out, x, y, z, r * 0.79, r * 0.72, r * 0.65, palette[i % 3]);
+    else roundPart(out, x, y, z, r, r * 0.92, r * 0.82, palette[i % 3]);
+    if (i % 3 !== 1)
+      cuboid(
+        out,
+        x - r * 0.34,
+        y + 0.68 * r,
+        z + 0.22 * r,
+        0.023,
+        0.014,
+        0.02,
+        gold ? '#fff2ac' : resin ? '#fffdf1' : '#de8954',
+      );
   }
 }
 function prizeMesh(spec) {
@@ -202,7 +389,9 @@ function prizeMesh(spec) {
     col = spec.body,
     t = spec.trim;
   if (spec.radius) sweet(out, spec);
-  else if (['bear','rabbit','penguin'].includes(spec.kind)) softToy(out, spec);
+  else if (GIFT_NAMES[spec.kind]) offering(out, spec);
+  else if (['cat', 'deer', 'sheep', 'snowman', 'bear', 'rabbit', 'penguin'].includes(spec.kind))
+    softToy(out, spec);
   else if (spec.box) {
     const [a, b, c] = spec.box;
     cuboid(out, 0, 0, 0, a, b, c, col);
@@ -225,24 +414,6 @@ function prizeMesh(spec) {
           : col,
     );
     const bands = {
-      gold: [
-        [-0.13, 0.486],
-        [-0.048, 0.488],
-        [.152,.458],
-        [.202,.427],
-      ],
-      incense: [
-        [-0.06, 0.456],
-        [0.029, 0.444],
-        [0.23, 0.345],
-        [0.27, 0.35],
-      ],
-      myrrh: [
-        [-0.132, 0.448],
-        [-0.037, 0.445],
-        [0.297, 0.195],
-        [0.375, 0.217],
-      ],
       bell: [
         [-0.27, 0.372],
         [-0.24, 0.375],
@@ -262,34 +433,7 @@ function prizeMesh(spec) {
     };
     const br = bands[spec.kind] || [];
     for (let i = 0; i < br.length; i += 2) rings(out, br.slice(i, i + 2), spec.segments, t);
-    if (spec.kind === 'gold') {
-      cuboid(out, 0, 0.314, 0, 0.075, 0.026, 0.16, t);
-      cuboid(out, 0, 0.324, 0, 0.14, 0.027, 0.045, t);
-      for (const s of [-1,1]) cuboid(out, 0, -.035, s * .47, .085,.106,.025,'#ffe989');
-    }
-    if (spec.kind === 'incense') {
-      for (const s of [-1,1]) roundPart(out, s * .41, .079, 0, .116, .105, .074, t);
-      rings(
-        out,
-        [
-          [0.338, 0.192],
-          [0.443, 0.107],
-          [0.512, 0.052],
-        ],
-        10,
-        t,
-      );
-    }
-    if (spec.kind === 'myrrh')
-      rings(
-        out,
-        [
-          [0.4, 0.14],
-          [0.5, 0.13],
-        ],
-        10,
-        '#ffdc82',
-      );
+
     if (spec.kind === 'toy') {
       for (const k of [-1, 1]) {
         cuboid(out, k * 0.17, 0.32, 0, 0.07, 0.07, 0.07, col);
@@ -301,7 +445,7 @@ function prizeMesh(spec) {
   // Each polygon can share vertices with neighbours. Make scaled copies
   // once, including the lids and bands, without mutating the shared points.
   const result = GIFT_NAMES[spec.kind]
-    ? out.map(([vertices, color]) => [vertices.map(p => p.map(v => v * GIFT_SCALE)), color])
+    ? out.map(([vertices, color]) => [vertices.map((p) => p.map((v) => v * GIFT_SCALE)), color])
     : out;
   cache.set(spec.kind, result);
   return result;
@@ -571,17 +715,8 @@ function topView(g, m) {
   rect(g, x + 7, y + 24, w - 14, h - 31, 2, '#416764', '#8ea399');
   rect(g, px(-3.45), pz(0.46), px(-1.99) - px(-3.45), pz(2.03) - pz(0.46), 0, '#23363a');
   for (const obj of m.objects.filter((o) => !o.delivered)) {
-    const p = obj.body.position,
-      goal = Boolean(GIFT_NAMES[obj.id]);
-    ellipse(
-      g,
-      px(p.x),
-      pz(p.z),
-      goal ? 3.9 : 2.3,
-      goal ? 3.9 : 2.3,
-      goal ? obj.spec.trim : '#92ada1',
-    );
-    if (goal) ellipse(g, px(p.x), pz(p.z), 2.8, 2.8, obj.spec.body);
+    const p = obj.body.position;
+    ellipse(g, px(p.x), pz(p.z), 2.9, 2.9, '#b5c8ba');
   }
   const cx = px(m.claw.x),
     cz = pz(m.claw.z);
@@ -604,38 +739,7 @@ function topView(g, m) {
     1.4,
   );
 }
-function alignedGift(m) {
-  if (m.phase !== 'aim') return;
-  return m.objects.find((o) => {
-    const p = o.body.position;
-    return !o.delivered && GIFT_NAMES[o.id] && Math.hypot(p.x - m.claw.x, p.z - m.claw.z) < .12;
-  });
-}
-// Keep the finger's offset inside each target instead of snapping a near miss
-// to the centre. The same projection and depth order are used for rendering.
-export function craneAim(m, point, touchRadius = 0) {
-  let nearest, best = Infinity;
-  for (const obj of m.objects) {
-    if (obj.delivered || obj.body.position.y < 0) continue;
-    const p = obj.body.position;
-    const [x,y] = P(p.x, p.y, p.z);
-    const size = GIFT_NAMES[obj.id] ? 35 * GIFT_SCALE : obj.spec.radius ? 16 : 24;
-    const dx = point.x - x, dy = point.y - y;
-    const distance = Math.hypot(dx, dy * 1.1);
-    if (distance > Math.max(size, touchRadius)) continue;
-    const bias = Math.max(0, distance - size * .38) - (p.z - .26 * p.x + .64 * p.y) * 2;
-    if (bias < best) {
-      // A little assistance softens fingertip error on narrow screens.
-      const scale = touchRadius > 0 ? .81 : .94;
-      const dz = scale * dy / 55;
-      nearest = {obj,x:p.x + (scale * dx - dz * 20) / 77,z:p.z + dz};
-      best = bias;
-    }
-  }
-  return nearest;
-}
-export function drawCrane(g, m, target = null) {
-  const aligned = alignedGift(m);
+export function drawCrane(g, m) {
   const c = m.claw,
     t = m.elapsed;
   frameBack(g, t);
@@ -648,7 +752,7 @@ export function drawCrane(g, m, target = null) {
   const shadow = P(c.x, 0.012, c.z);
   ellipse(g, ...shadow, 39, 12, '#d3dfa62a');
   g.save();
-  g.strokeStyle = aligned ? '#8cffe4' : '#fee69c';
+  g.strokeStyle = '#fee69c';
   g.lineWidth = 1.8;
   g.setLineDash([5, 4]);
   g.beginPath();
@@ -677,19 +781,22 @@ export function drawCrane(g, m, target = null) {
   if (m.phase === 'aim') {
     g.save();
     g.setLineDash([6, 6]);
-    line(g, [P(c.x, c.y, c.z), shadow], aligned ? '#fff3ae' : '#bafff2a8', 2.5);
+    line(g, [P(c.x, c.y, c.z), shadow], '#bafff2a8', 2.5);
     g.restore();
   }
   // Render by camera depth, including individual articulated fingers, so a prize can pass behind a tine.
   const draw = [];
   for (const o of m.objects.filter((o) => !o.delivered)) {
     const b = o.body;
-    draw.push({ d: b.position.z - .26*b.position.x + .64*b.position.y, paint: () => paintPrize(g,o) });
+    draw.push({
+      d: b.position.z - 0.26 * b.position.x + 0.64 * b.position.y,
+      paint: () => paintPrize(g, o),
+    });
   }
   for (const pts of m.geometry) {
     const mid = pts[2];
     draw.push({
-      d: mid.z - .26*mid.x + .64*mid.y,
+      d: mid.z - 0.26 * mid.x + 0.64 * mid.y,
       paint: () => {
         const screen = pts.map((p) => P(p.x, p.y, p.z));
         line(g, screen, '#354450', 9);
@@ -755,19 +862,10 @@ export function drawCrane(g, m, target = null) {
   );
   ellipse(g, hub[0], hub[1] - 8, 14, 4.1, '#f2dba5');
   drawFront(g, m);
-  if (m.phase === 'aim' && (target || aligned)) {
-    const obj = target?.obj ?? aligned;
-    const [x,y] = P(target?.x ?? c.x, obj.body.position.y, target?.z ?? c.z);
-    g.save();
-    for (const [width,color] of [[6,'#172c48'],[3,'#ffe387']]) {
-      g.lineWidth = width;
-      g.strokeStyle = color;
-      g.beginPath();
-      g.arc(x,y,19,0,Math.PI * 2);
-      g.stroke();
-    }
-    ellipse(g,x,y,4,4,'#fff9bb');
-    g.restore();
+  if (m.phase === 'aim') {
+    const [x, y] = shadow;
+    ellipse(g, x, y, 8, 5, '#142840c4');
+    ellipse(g, x, y, 4, 2.8, '#fff1a3');
   }
   topView(g, m);
   // Front control deck has the same axes and coordinates as the glass floor.
@@ -790,15 +888,14 @@ export function drawCrane(g, m, target = null) {
   text(
     g,
     m.phase === 'aim'
-      ? aligned
-        ? GIFT_NAMES[aligned.id] + ' 근처 · 가운데를 노려요'
-        : '그림과 같은 물건을 찾아요'
+      ? '십자키로 이동 · 집게 내리기'
       : {
           lower: '집게 내려가는 중',
           close: '세 발이 닫혀요',
           lift: '들어 올리는 중',
           carry: '배출구로 이동 중',
           open: '집게를 열어요',
+          return: '제자리로 돌아와요',
         }[m.phase] || '',
     415,
     385,
@@ -808,145 +905,126 @@ export function drawCrane(g, m, target = null) {
 }
 export function craneStation(ui) {
   const m = createCraneModel(ui.ctx.seed),
-    held = new Set(),
     pad = ui.ctx.element('div', 'party-crane-pad'),
     primary = ui.button('집게 내리기', trigger, 'party-primary');
-  let target = null;
-  const updateGuide = makeGuide(ui,m);
-  const guide = '그림과 같은 예물의 한가운데를 눌러요.';
-  ui.canvas.setAttribute('aria-label', '예물 뽑기. ' + guide + ' 방향키로 조정한 뒤 스페이스로 내려도 돼요.');
-  const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  const held = new Map(),
+    dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  const guide = '방향키로 이동 → 집게 내리기 · PC는 스페이스';
+  const updateGuide = makeGuide(ui, m);
+  const glyph = ui.ctx.element('span', 'claw-icon');
+  glyph.setAttribute('aria-hidden', 'true');
+  const label = ui.ctx.element('span', '', '집게 내리기');
+  primary.replaceChildren(glyph, label);
+  ui.canvas.setAttribute('aria-label', '예물 뽑기. ' + guide);
+  let done = false,
+    toast = '',
+    toastAt = -10,
+    count = -1,
+    delivered = 0;
+  const ready = () =>
+    !document.hidden &&
+    !done &&
+    !m.finished &&
+    m.phase === 'aim' &&
+    m.elapsed < m.total &&
+    (ui.ctx.canInput?.() ?? true);
   function clear() {
-    target = null;
     held.clear();
     m.move(0, 0);
+    for (const b of pad.children) b.setAttribute('aria-pressed', 'false');
   }
   function axes() {
-    target = null;
     let x = 0,
       z = 0;
-    for (const k of held) {
-      const d = dirs[k];
-      if (d) {
-        x += d[0];
-        z += d[1];
-      }
+    const active = new Set([...held.values()].map((v) => v.code));
+    for (const code of active) {
+      x += dirs[code][0];
+      z += dirs[code][1];
     }
+    for (const b of pad.children) b.setAttribute('aria-pressed', String(active.has(b.dataset.dir)));
     m.move(x, z);
   }
+  function press(owner, code) {
+    if (!ready() || held.has(owner)) return;
+    held.set(owner, { code, time: m.elapsed });
+    axes();
+  }
+  function release(owner, tapped) {
+    const heldKey = held.get(owner);
+    if (!heldKey) return;
+    held.delete(owner);
+    if (tapped && ready() && m.elapsed - heldKey.time < 0.04)
+      m.nudge(...dirs[heldKey.code], 0.04 - (m.elapsed - heldKey.time));
+    axes();
+  }
   function trigger() {
-    if (document.hidden || target) return;
-    if (m.drop()) {
+    if (ready() && m.drop()) {
       clear();
+      delivered = m.deliveries.length;
       ui.tone(59, 0.12);
+      buttons();
     }
   }
-  for (const [key, txt] of [
-    ['ArrowLeft', '← 왼쪽'],
-    ['ArrowUp', '↑ 뒤'],
-    ['ArrowDown', '↓ 앞'],
-    ['ArrowRight', '오른쪽 →'],
+  for (const [d, dir, title] of [
+    ['↑', 'ArrowUp', '위'],
+    ['←', 'ArrowLeft', '왼쪽'],
+    ['→', 'ArrowRight', '오른쪽'],
+    ['↓', 'ArrowDown', '아래'],
   ]) {
-    const b = ui.button(
-      txt,
-      (e) => {
-        if (e.detail === 0) {
-          clear();
-          const d = dirs[key];
-          m.aim(m.claw.x + d[0] * 0.16, m.claw.z + d[1] * 0.16);
-        }
-      },
-      'party-key',
-    );
-    pad.append(b);
-    ui.listen(b, 'pointerdown', (e) => {
-      if (e.button > 0 || e.isPrimary === false) return;
-      e.preventDefault();
-      b.setPointerCapture?.(e.pointerId);
-      held.add(key);
-      axes();
+    const b = ui.button(d, (e) => {
+      if (e.detail === 0 && ready()) m.nudge(...dirs[dir], 0.04);
     });
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
-      ui.listen(b, type, () => {
-        held.delete(key);
-        axes();
-      });
+    b.setAttribute('aria-label', title);
+    b.dataset.dir = dir;
+    ui.listen(b, 'pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      b.setPointerCapture(e.pointerId);
+      press(e.pointerId, dir);
+    });
+    for (const type of ['pointerup', 'lostpointercapture', 'pointercancel'])
+      ui.listen(b, type, (e) => release(e.pointerId, type === 'pointerup'));
+    pad.append(b);
   }
   ui.footer.append(pad, primary);
   ui.listen(
     window,
     'keydown',
     (e) => {
-      if (e.target?.closest?.('input,textarea,select')) return;
-      if (dirs[e.code]) {
-        e.preventDefault();
-        held.add(e.code);
-        axes();
-      } else if (['Space', 'Enter'].includes(e.code) && !e.target?.closest?.('button')) {
-        e.preventDefault();
-        if (!e.repeat) trigger();
-      }
+      if (e.altKey || e.metaKey || e.ctrlKey || !(dirs[e.code] || e.code === 'Space')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.repeat) return;
+      if (e.code === 'Space') trigger();
+      else press(e.code, e.code);
     },
     true,
   );
-  ui.listen(
-    window,
-    'keyup',
-    (e) => {
-      if (dirs[e.code]) {
-        held.delete(e.code);
-        axes();
-      }
-    },
-    true,
-  );
+  ui.listen(window, 'keyup', (e) => release(e.code, true), true);
   ui.listen(window, 'blur', clear);
+  ui.listen(window, 'orientationchange', clear);
   ui.listen(document, 'visibilitychange', clear);
-  ui.listen(ui.canvas, 'pointerdown', (e) => {
-    if (e.button > 0 || e.isPrimary === false || m.phase !== 'aim' || m.finished) return;
-    const p = ui.point(e);
-    if (
-      p.x >= plan.x + 7 &&
-      p.x <= plan.x + plan.w - 7 &&
-      p.y >= plan.y + 24 &&
-      p.y <= plan.y + plan.h - 7
-    ) {
-      clear();
-      m.aim(
-        ((p.x - plan.x - 8) / (plan.w - 16)) * 6.96 - 3.48,
-        ((p.y - plan.y - 25) / (plan.h - 33)) * 4.16 - 2.08,
-      );
-      return;
+  function buttons() {
+    const busy = !ready();
+    if (primary.disabled !== busy) {
+      primary.disabled = busy;
+      for (const b of pad.children) b.disabled = busy;
     }
-    const hitRadius = e.pointerType === 'touch'
-      ? Math.min(53, 22 * 800 / ui.canvas.getBoundingClientRect().width) : 0;
-    const prize = craneAim(m, p, hitRadius);
-    if (prize) {
-      clear();
-      target = prize;
-      m.aim(prize.x,prize.z);
-      ui.hint('누른 곳으로 이동한 뒤 집게가 내려가요.');
-      ui.tone(71, .1);
-      return;
-    }
-    const z = (p.y - 258) / 34,
-      x = (p.x - 402 - z * 20) / 77;
-    if (z >= -2.16 && z <= 2.16) {
-      clear();
-      m.aim(x, z);
-    }
-  });
-  let toast = '',
-    toastAt = -10;
-  let count = -1,
-    done = false;
+    const stage =
+      {
+        lower: '하강 중',
+        close: '집는 중',
+        lift: '상승 중',
+        carry: '이송 중',
+        open: '놓는 중',
+        return: '복귀 중',
+      }[m.phase] || '집게 내리기';
+    if (label.textContent !== stage) label.textContent = stage;
+  }
   function draw(dt) {
     if (done) return;
     m.step(dt);
-    if (target && !m.goal && m.phase === 'aim') {
-      target = null;
-      trigger();
-    }
+
     for (const event of m.events.splice(0)) {
       if (event.kind === 'prize') {
         toast = GIFT_NAMES[event.id]
@@ -955,22 +1033,24 @@ export function craneStation(ui) {
         toastAt = m.elapsed;
         ui.hint(toast);
         ui.tone(GIFT_NAMES[event.id] ? 83 : 72, 0.28);
-      } else if (event.kind === 'aim' && m.elapsed - toastAt > 1.8) {
+      } else if (event.kind === 'aim' && delivered === m.deliveries.length) {
         ui.hint('미끄러졌어요. 이번에는 예물의 가운데를 노려 보세요.');
       } else if (event.kind === 'lower') {
         ui.hint('집게가 내려가요. 배출구에 떨어지면 성공이에요.');
       } else if (event.kind === 'lift') ui.tone(66, 0.12);
+      else if (event.kind === 'close') ui.tone(52, 0.08);
+      else if (event.kind === 'carry') ui.tone(62, 0.13);
       else if (event.kind === 'open') ui.tone(70, 0.13);
     }
-    primary.disabled = m.phase !== 'aim' || !!target;
+    buttons();
     if (m.items.size !== count) {
       count = m.items.size;
       updateGuide();
-      const names = [...m.items].map(id => GIFT_NAMES[id]).join(' · ');
+      const names = [...m.items].map((id) => GIFT_NAMES[id]).join(' · ');
       ui.hud(names || '황금 · 유향 · 몰약을 모아요', count, 3);
     }
     ui.badge(Math.ceil(Math.max(0, m.total - m.elapsed)) + '초');
-    drawCrane(ui.g, m, target);
+    drawCrane(ui.g, m);
     const age = m.elapsed - toastAt;
     if (age < 1.6) {
       const g = ui.g;
@@ -980,11 +1060,6 @@ export function craneStation(ui) {
       text(g, toast, 400, 107, 20, '#ffe3a4');
       g.restore();
     }
-    const aligned = alignedGift(m);
-    const label = target ? '집게가 가고 있어요' :
-      m.phase === 'aim' ? aligned ? GIFT_NAMES[aligned.id] + ' 잡기' : '집게 내리기' :
-      { lower: '내려가는 중', close: '집는 중', lift: '들어 올리는 중', carry: '옮기는 중', open: '내려놓는 중' }[m.phase];
-    if (primary.textContent !== label) primary.textContent = label;
 
     if (m.finished) {
       done = true;
@@ -995,6 +1070,13 @@ export function craneStation(ui) {
         success ? '세 예물을 아기 예수님께 드렸어요' : '예물 공방을 마쳤어요',
         [
           ['모은 예물', count + ' / 3'],
+          [
+            '예물',
+            Object.keys(GIFT_NAMES)
+              .map((id) => (m.items.has(id) ? '✓ ' : '○ ') + GIFT_NAMES[id])
+              .join(' · '),
+          ],
+          ['도전 시간', m.elapsed.toFixed(1) + '초'],
           ['예물 점수', (count * 2700).toLocaleString('ko-KR') + '점'],
           ...(success
             ? [
@@ -1012,6 +1094,16 @@ export function craneStation(ui) {
       );
     }
   }
+  draw.settle = () => {
+    clear();
+    if (done) return true;
+    // Finish only the cycle which was already under way at the official deadline.
+    if (m.phase !== 'aim')
+      for (let i = 0; i < 32 && !m.finished && m.phase !== 'aim'; i++) m.step(0.25);
+    m.finished = true;
+    draw(0);
+    return true;
+  };
   ui.hint(guide);
   draw(0);
   return draw;

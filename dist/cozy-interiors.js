@@ -346,7 +346,6 @@ function chapel(k) {
   }
   instruments(k, stage);
   nativity(k, stage);
-  candles(k, stage);
 }
 
 // Static polished wood figures, part of the display. None of these are actors.
@@ -372,43 +371,6 @@ function nativity(k, stage) {
   ball(crib, 0.218, 0.914, 0.403, 0.132, 0.146, 0.13, '#eeae6c');
   glow(crib, 0, 0.91, 0.57, 2.27, '#ffc969', 0.55);
   star(crib, 0, 2.47, 0.68, 0.536);
-}
-
-function candles(k, stage) {
-  const { visit, X, box, cyl, glow, animate, free, ribbon } = k;
-  const altar = visit('candle', X(0.877), -4.41, stage);
-  altar.rotation.y = -0.21;
-  box(altar, 0, 0.328, 0, 2.51, 0.66, 1.18, oak);
-  box(altar, 0, 0.363, 0.613, 1.5, 0.624, 0.05, red);
-  ribbon(altar, 0, 0.362, 0.71, 0.97);
-  const flames = free(
-    new T.InstancedMesh(
-      new T.SphereGeometry(1, 6, 4),
-      new T.MeshBasicMaterial({ color: '#fff496' }),
-      30,
-    ),
-  );
-  const m = new T.Matrix4();
-  for (let row = 0; row < 3; row++) {
-    const z = 0.438 - row * 0.465;
-    const y = 0.653 + row * 0.291;
-    box(altar, 0, y, z, 2.76, 0.162, 0.47, brass);
-    for (let i = 0; i < 10; i++) {
-      const x = (i - 4.5) * 0.25;
-      cyl(altar, x, y + 0.224, z, 0.078, 0.08, 0.288, linen, 8);
-      m.makeScale(0.063, 0.124, 0.063).setPosition(x, y + 0.478, z);
-      flames.setMatrixAt(row * 10 + i, m);
-    }
-  }
-  flames.computeBoundingSphere();
-  flames.count = 0;
-  altar.add(flames);
-  const bloom = free(glow(altar, 0, 1.39, 0.62, 3.67, '#ff9a27', 0.49));
-  animate((t, frame) => {
-    flames.count = Math.min(30, frame.candles || 0);
-    bloom.visible = flames.count > 0;
-    bloom.scale.setScalar((2.54 + flames.count / 26) * (1 + 0.016 * Math.sin(t * 7.85)));
-  });
 }
 
 function instruments(k, stage) {

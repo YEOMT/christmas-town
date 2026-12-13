@@ -47,7 +47,7 @@ export function plaza(kit) {
       last = v;
     }
   }
-  const star = (...args) => treeStar(kit,...args);
+  const star = (...args) => treeStar(kit, ...args);
   function bow(p, x, y, z, r) {
     const g = group(null, x, y, z, p);
     for (const s of [-1, 1]) {
@@ -146,6 +146,14 @@ export function plaza(kit) {
         wall,
       );
     roof(block, w, d, h, rise, trim, special);
+    const rear = group(null, 0, 0, -d, g);
+    rear.rotation.y = Math.PI;
+    for (const side of [-1, 1]) {
+      windowPane(rear, side * w * 0.245, h * 0.5, 0.02, w * 0.19, h * 0.43);
+      box(rear, side * (w / 2 - 0.08), h / 2, 0, 0.2, h, 0.22, trim);
+    }
+    if (special) wreath(rear, 0, h + 0.15, 0.09, 0.44);
+
     for (const side of [-1, 1]) {
       box(g, side * (w / 2 - 0.08), h / 2, 0, 0.22, h, 0.23, trim);
       const sidewall = group(null, (w / 2) * side, 0, -d / 2, g);
@@ -330,7 +338,7 @@ export function plaza(kit) {
       }
     }
   }
-  const rank = plot('ranking', 2630, 1280);
+  const rank = plot('ranking', 2630, 1280, 1.24, 0.24);
   box(rank, 0, 1.56, 0, 2.98, 1.95, 0.23, wood);
   box(rank, 0, 1.56, 0.12, 2.78, 1.76, 0.06, '#284a4e');
   for (const s of [-1, 1]) box(rank, s * 1.16, 0.42, 0, 0.16, 0.86, 0.16, wood);
@@ -441,7 +449,7 @@ export function plaza(kit) {
       const { x, y, z } = treeAnchor(d, i);
       const map = board(128, 128, (c) => drawTreeOrnament(c, d, 64, 64, 36));
       const o = new T.Sprite(new T.SpriteMaterial({ map, depthWrite: false }));
-      o.scale.setScalar(TREE_VIEW.radius * 128 / 36);
+      o.scale.setScalar((TREE_VIEW.radius * 128) / 36);
       o.position.set(x, y, z);
       decor.add(o);
       pieces.set(d.id, o);

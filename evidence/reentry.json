@@ -1,0 +1,42 @@
+[
+  {
+    "cycle": 1,
+    "documents": 2,
+    "nodes": 395,
+    "jsEventListeners": 89,
+    "usedSize": 20575968,
+    "canvases": 2
+  },
+  {
+    "cycle": 2,
+    "documents": 2,
+    "nodes": 397,
+    "jsEventListeners": 89,
+    "usedSize": 21009060,
+    "canvases": 2
+  },
+  {
+    "cycle": 3,
+    "documents": 2,
+    "nodes": 391,
+    "jsEventListeners": 89,
+    "usedSize": 21723796,
+    "canvases": 2
+  },
+  {
+    "cycle": 4,
+    "documents": 2,
+    "nodes": 394,
+    "jsEventListeners": 89,
+    "usedSize": 21899012,
+    "canvases": 2
+  },
+  {
+    "cycle": 5,
+    "documents": 2,
+    "nodes": 396,
+    "jsEventListeners": 89,
+    "usedSize": 22016016,
+    "canvases": 2
+  }
+]

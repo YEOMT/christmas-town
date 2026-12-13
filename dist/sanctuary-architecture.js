@@ -386,8 +386,6 @@ function narthex(c, pictures, art) {
   }
 }
 
-const candleDeskX = 0.876 * W,
-  candleDeskY = 0.369 * H;
 export function interior(image, pictures, art) {
   const scale = 1.3;
   const layer = document.createElement('canvas');
@@ -399,14 +397,11 @@ export function interior(image, pictures, art) {
   c.lineCap = 'round';
   floor(c, image, art);
   narthex(c, pictures, art);
-  desk(c, candleDeskX, candleDeskY, 168);
-  fill(c, candleDeskX - 66, candleDeskY - 68, 132, 21, '#723618');
-  fillet(c, candleDeskX - 70, candleDeskY - 63, 140, 5);
-  fillet(c, candleDeskX - 70, candleDeskY - 51, 140, 5);
+
   return layer;
 }
 
-export function chapelLight(c, local, count, time, still, art) {
+export function chapelLight(c, local, time, still, art) {
   const t = still ? 0 : time;
   const atCrib = Math.max(0, 1 - Math.hypot((local.x - 0.137) * W, (local.y - 0.4) * H) / 204);
   const sx = 0.13 * W,
@@ -414,51 +409,7 @@ export function chapelLight(c, local, count, time, still, art) {
   softLight(c, sx, sy, 35 + atCrib * 28, 35 + atCrib * 28, '#fad06e89');
   softLight(c, sx + 1, sy + 87, 50, 39, atCrib > 0.2 ? '#fff0a773' : '#f3a9412a');
   art.bethlehemStar(c, sx, sy, 11 + atCrib * 4 + Math.sin(t * 2) * 0.55);
-  // Candlelight accumulates once per room member. A separate lamp remains on
-  // before the first visitor lights a votive.
-  const x = candleDeskX,
-    y = candleDeskY;
-  const strength = Math.min(1, count / 30);
-  if (count > 0) {
-    softLight(c, x, y - 60, 138 + 74 * strength, 145 + 50 * strength, '#ffb32b64');
-    c.save();
-    c.globalAlpha = 0.15 + strength * 0.45;
-    softLight(c, x - 139, y + 153, 537, 488, '#ffca594f');
-    softLight(c, W / 2, 633, W * 0.56, H * 0.56, '#ffd98133');
-    c.restore();
-  }
-  for (let i = 0; i < 30; i++) {
-    const row = Math.floor(i / 10),
-      col = i % 10;
-    const a = x + 12.75 * (col - 4.5),
-      b = y - 68 + row * 12,
-      h = 11 + ((i * 7) % 6);
-    spot(c, a, b + 1, 5.5, 2, '#56220f77');
-    fill(
-      c,
-      a - 4.1,
-      b - h,
-      8.2,
-      h,
-      wash(c, a - 4, b, a + 4, b, ['#c37e48', '#ffefc2', '#eaa362']),
-      1.4,
-    );
-    spot(c, a, b - h, 4.1, 1.3, '#fff2c8');
-    stroke(
-      c,
-      [
-        [a, b - h],
-        [a, b - h - 2.8],
-      ],
-      '#532414',
-      1,
-    );
-    if (i < count) {
-      const age = t * 6 + col * 2.5 + row;
-      softLight(c, a, b - h - 3, 13, 15, '#ffab18e6');
-      spot(c, a + 0.4 * Math.cos(age), b - h - 3.9, 2.1, 4.1 + 0.65 * Math.sin(age), '#fff8c7');
-    }
-  }
+
   // Subtle coloured reflections drift over anyone walking through a beam.
   for (let side of [0, 1])
     for (const row of GLASS_ROWS) {

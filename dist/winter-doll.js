@@ -64,6 +64,25 @@ function berries(j, x, y, z, sz = 1) {
   }
   dot(b, '#e14941', 0, -0.045, 0.042, 0.04, 0.04, 0.034);
 }
+function drawRim(pivot, rim, p) {
+  if (p.frames === 'square') {
+    for (const j of [-1, 1]) {
+      box(pivot, rim, 0, 0.107 * j, 0, 0.29, 0.027, 0.028);
+      box(pivot, rim, 0.14 * j, 0, 0, 0.028, 0.22, 0.028);
+    }
+  } else
+    piece(
+      pivot,
+      'ring',
+      rim,
+      0,
+      0,
+      0,
+      0.142,
+      p.frames === 'wire' ? 0.11 : 0.133,
+      p.frames === 'wire' ? 0.08 : 0.115,
+    );
+}
 // Rounded enamel shell with selectable illuminated face plates.
 function robotFace(head, p) {
   const eyes = [],
@@ -73,6 +92,7 @@ function robotFace(head, p) {
     lamp = p.hair;
   const panel = (j, c, x, y, z, w, h, d) => piece(j, 'shell', c, x, y, z, w, h, d);
   const ink = '#24314b';
+  const rim = p.frames === 'wire' ? gold : '#bc7961';
   panel(head, shell, 0, 0, 0, 0.569, 0.443, 0.429);
   panel(head, deep(shell, 0.42), 0, -0.018, 0.196, 0.527, 0.356, 0.267);
   panel(head, ink, 0, -0.019, 0.234, 0.493, 0.329, 0.253);
@@ -85,6 +105,8 @@ function robotFace(head, p) {
     ell(head, lamp, s * 0.682, 0.002, -0.025, 0.033, 0.069, 0.067);
     dot(head, rose, 0.298 * s, -0.121, 0.498, 0.062, 0.016, 0.011);
     const socket = joint(head, s * 0.195, 0.016, 0.495);
+    if (p.eyes === 'round') socket.scale.set(1.28, 0.91, 1);
+    if (p.eyes === 'gentle') socket.scale.set(0.95, 0.72, 0.96);
     eyes.push(socket);
     if (p.marking === 'patch') {
       for (const side of [-1, 1])
@@ -98,12 +120,12 @@ function robotFace(head, p) {
     const happy = joint(head, s * 0.195, 0.017, 0.496);
     for (const side of [-1, 1]) stick(happy, lamp, side * 0.061, -0.032, 0, 0, 0.03, 0, 0.017);
     smiles.push(happy);
-    if (p.accessory === 'glasses') {
-      piece(head, 'ring', gold, 0.195 * s, 0.002, 0.528, 0.141, 0.135, 0.119);
-      stick(head, gold, 0.337 * s, 0.004, 0.511, 0.564 * s, 0.019, 0, 0.014);
+    if (p.frames !== 'none') {
+      drawRim(joint(head, 0.195 * s, 0.002, 0.528), rim, p);
+      stick(head, rim, 0.337 * s, 0.004, 0.511, 0.564 * s, 0.019, 0, 0.014);
     }
   }
-  if (p.accessory === 'glasses') stick(head, gold, -0.06, 0, 0.531, 0.06, 0, 0.531, 0.014);
+  if (p.frames !== 'none') stick(head, rim, -0.06, 0, 0.531, 0.06, 0, 0.531, 0.014);
   const lip = joint(head, 0, -0.109, 0.5);
   for (const s of [-1, 1]) stick(lip, lamp, 0, -0.037, 0, 0.061 * s, 0.003, 0, 0.011);
   const surprise = joint(head, 0, -0.118, 0.498);
@@ -133,9 +155,28 @@ function buildFace(head, p) {
     ears = [];
   const size = human ? 0.563 : 0.58;
   // Chubby cheeks and a short chin. Eye highlights are separate inlaid beads.
-  piece(head, 'head', skin, 0, 0, 0, size, 0.499, 0.5);
-  const muzzle = human ? 0 : rabbit || cat ? 0.043 : 0.084;
-  if (!human) {
+  const skull = piece(head, 'head', skin, 0, 0, 0, size, 0.499, 0.5);
+  const muzzle = human ? 0 : cat ? -0.006 : rabbit ? 0.043 : 0.084;
+  if (cat) {
+    skull.userData.coatPattern = { plain: 1, blaze: 2, patch: 3, speckles: 4 }[p.marking] || 1;
+    piece(head, 'ear', '#ce747e', 0, -0.096, 0.497, 0.046, 0.047, 0.024, pi);
+    dot(head, '#ffd2be', -0.01, -0.082, 0.519, 0.011, 0.006, 0.003);
+    for (const s of [-1, 1])
+      for (let i = 0; i < 3; i++) {
+        const u = i - 1;
+        stick(
+          head,
+          deep(skin, 0.73),
+          s * 0.26,
+          -0.154 - 0.028 * u,
+          0.431,
+          s * 0.585,
+          -0.134 - 0.094 * u,
+          0.302,
+          0.007,
+        );
+      }
+  } else if (!human) {
     const a = p.marking;
     if (a === 'blaze') ell(head, pale, 0, 0.106, 0.467, 0.105, 0.275, 0.046);
     if (a === 'patch')
@@ -157,38 +198,7 @@ function buildFace(head, p) {
           0.026,
         );
       }
-    if (cat) {
-      for (const s of [-1, 1]) {
-        ell(head, pale, 0.207 * s, -0.204, 0.369, 0.247, 0.132, 0.079, s * 0.27, 0.22, s * 0.4);
-        if (cat)
-          for (let k = 0; k < 2; k++)
-            stick(
-              head,
-              deep(skin, 0.63),
-              0.36 * s,
-              -0.116 - k * 0.04,
-              0.337,
-              0.52 * s,
-              -0.099 - k * 0.085,
-              0.333,
-              0.011,
-            );
-      }
-      if (cat && a === 'plain')
-        for (const s of [-1, 0, 1])
-          dot(
-            head,
-            deep(skin, 0.36),
-            s * 0.097,
-            0.247,
-            0.435 - Math.abs(s) * 0.007,
-            0.023,
-            0.08,
-            0.023,
-            s * 0.16,
-            -0.5,
-          );
-    }
+
     for (const s of [-1, 1])
       ell(head, pale, s * 0.074, -0.153, 0.465, 0.122, 0.107, muzzle + 0.018);
     dot(
@@ -197,7 +207,7 @@ function buildFace(head, p) {
       0,
       -0.099,
       0.49 + muzzle,
-      rabbit || cat ? 0.048 : 0.062,
+      rabbit ? 0.048 : 0.062,
       0.04,
       0.036,
     );
@@ -212,6 +222,11 @@ function buildFace(head, p) {
     const x = 0.212 * s;
     const socket = joint(head, x, -0.021, 0.476);
     socket.rotation.y = s * 0.315;
+    if (p.eyes === 'round') socket.scale.set(1.33, 0.9, 1);
+    if (p.eyes === 'gentle') {
+      socket.scale.set(0.97, 0.73, 0.96);
+      socket.rotation.z = s * 0.18;
+    }
     eyes.push(socket);
     ell(socket, dark, 0, 0, 0, girl ? 0.058 : 0.052, girl ? 0.091 : 0.084, 0.031);
     dot(socket, '#814731', 0, -0.037, 0.021, 0.034, 0.033, 0.008);
@@ -222,33 +237,53 @@ function buildFace(head, p) {
     for (const side of [-1, 1]) stick(happy, dark, side * 0.05, -0.018, 0, 0, 0.013, 0.004, 0.015);
     smiles.push(happy);
     if (girl) stick(socket, dark, s * 0.033, 0.043, 0.012, s * 0.074, 0.077, 0.014, 0.011);
-    if (human)
+    if (human && p.eyes !== 'gentle')
       dot(head, deep(hair), s * 0.218, 0.117, 0.461, 0.064, 0.015, 0.017, s * 0.1, -0.3, s * 0.32);
-    ell(
-      head,
-      tint(skin, rose, 0.66),
-      s * 0.329,
-      -0.121,
-      0.402,
-      0.079,
-      0.037,
-      0.018,
-      s * 0.1,
-      0.18,
-      s * 0.55,
-    );
+    if (!cat)
+      ell(
+        head,
+        tint(skin, rose, 0.66),
+        s * 0.329,
+        -0.121,
+        0.402,
+        0.079,
+        0.037,
+        0.018,
+        s * 0.1,
+        0.18,
+        s * 0.55,
+      );
   }
   const lip = joint(head, 0, -0.153, 0.489 + muzzle);
-  for (const s of [-1, 1]) stick(lip, cocoa, 0, -0.024, 0, s * 0.054, 0, 0, 0.012);
+  if (cat) {
+    stick(lip, cocoa, 0, 0.037, 0.021, 0, 0.006, 0.003, 0.008);
+    for (const s of [-1, 1]) {
+      let x = 0,
+        y = 0.007,
+        z = 0.003;
+      for (let i = 1; i <= 5; i++) {
+        const dx = 0.016 * i,
+          dy = 0.007 - 0.023 * Math.sin((Math.PI * i) / 5),
+          dz = 0.003 - (i < 5 ? 0.006 : 0);
+        stick(lip, cocoa, x * s, y, z, dx * s, dy, dz, 0.009);
+        x = dx;
+        y = dy;
+        z = dz;
+      }
+    }
+  } else for (const s of [-1, 1]) stick(lip, cocoa, 0, -0.024, 0, s * 0.054, 0, 0, 0.012);
   const surprise = joint(head, 0, -0.185, 0.49 + muzzle);
   dot(surprise, cocoa, 0, 0, 0, 0.047, 0.06, 0.021);
   dot(surprise, rose, 0, -0.029, 0.017, 0.032, 0.02, 0.006);
-  if (p.accessory === 'glasses') {
+  if (p.frames !== 'none') {
+    const rim = p.frames === 'wire' ? '#b78743' : cocoa;
     for (const s of [-1, 1]) {
-      piece(head, 'ring', cocoa, 0.207 * s, -0.016, 0.523, 0.142, 0.133, 0.115, 0, 0, s * 0.235);
-      stick(head, cocoa, s * 0.345, 0, 0.491, s * 0.565, 0.015, 0.013, 0.013);
+      const pivot = joint(head, 0.207 * s, -0.012, 0.526);
+      pivot.rotation.y = s * 0.235;
+      drawRim(pivot, rim, p);
+      stick(head, rim, s * 0.345, 0, 0.491, s * 0.565, 0.015, 0.013, 0.013);
     }
-    stick(head, cocoa, -0.067, -0.004, 0.55, 0.067, -0.004, 0.55, 0.014);
+    stick(head, rim, -0.074, -0.004, 0.56, 0.074, -0.004, 0.56, 0.013);
   }
   if (human) {
     const bob = p.hairStyle === 'bob',
@@ -309,22 +344,54 @@ function buildFace(head, p) {
         bow(head, s * 0.59, -0.555, girl ? 0.12 : 0.008, p.trim, girl ? 0.77 : 0.62);
       }
     }
-    for (let i = -2; i <= 2; i++) {
-      const x = i * 0.188;
-      ell(
-        head,
-        i === -1 ? tint(hair, '#805643', 0.09) : hair,
-        x,
-        (girl ? 0.295 : 0.323) - 0.021 * Math.abs(i),
-        0.388 - 0.031 * i * i,
-        curls ? 0.152 : 0.126,
-        curls ? 0.171 : 0.167,
-        0.089,
-        curls ? 0 : girl ? (i < 0 ? -0.45 : 0.413) : i < 2 ? -0.6 : 0.61,
-        -0.53,
-        i * 0.29,
-      );
-    }
+    if (p.hairStyle === 'sweep') {
+      for (let i = -2; i <= 2; i++) {
+        ell(
+          head,
+          hair,
+          i * 0.155,
+          0.344 + 0.047 * i,
+          0.355 - 0.024 * i * i,
+          0.175,
+          0.126,
+          0.131,
+          0.64,
+          -0.2,
+          i * 0.18,
+        );
+      }
+    } else if (p.hairStyle === 'crop') {
+      for (let j = -3; j <= 3; j++)
+        ell(
+          head,
+          hair,
+          j * 0.136,
+          0.34 - 0.006 * j * j,
+          0.328 - 0.021 * j * j,
+          0.128,
+          0.123,
+          0.104,
+          -0.23,
+          -0.23,
+          j * 0.18,
+        );
+    } else
+      for (let i = -2; i <= 2; i++) {
+        const x = i * 0.188;
+        ell(
+          head,
+          i === -1 ? tint(hair, '#805643', 0.09) : hair,
+          x,
+          (girl ? 0.295 : 0.323) - 0.021 * Math.abs(i),
+          0.388 - 0.031 * i * i,
+          curls ? 0.152 : 0.126,
+          curls ? 0.171 : 0.167,
+          0.089,
+          curls ? 0 : girl ? (i < 0 ? -0.45 : 0.413) : i < 2 ? -0.6 : 0.61,
+          -0.53,
+          i * 0.29,
+        );
+      }
     if (curls)
       for (const s of [-1, 1])
         for (let i = 0; i < 4; i++)
@@ -347,8 +414,8 @@ function buildFace(head, p) {
         ell(ear, deep(skin, 0.52), s * 0.074, -0.17, 0.062, 0.143, 0.343, 0.172);
         ell(ear, deep(skin, 0.44), s * 0.073, -0.358, 0.061, 0.153, 0.168, 0.169);
       } else if (cat) {
-        piece(ear, 'ear', skin, 0, 0.118, 0, 0.223, 0.532, 0.183);
-        piece(ear, 'ear', '#ec9c99', 0, 0.119, 0.077, 0.142, 0.369, 0.115);
+        piece(ear, 'ear', skin, 0, 0.102, 0, 0.203, 0.482, 0.151);
+        piece(ear, 'ear', '#ed9b9b', 0, 0.115, 0.058, 0.124, 0.329, 0.092);
       }
     }
   }
@@ -675,7 +742,7 @@ export function animateDoll(doll, pose) {
     snap = false,
   } = pose;
   const mood = EMOTIONS.find((e) => e.id === emotion || e.text === emotion)?.id;
-  const angle = seated && chapel ? pi : yaw[direction] || 0;
+  const angle = seated && chapel ? pi : (pose.angle ?? yaw[direction] ?? 0);
   const turn = angle - root.rotation.y;
   root.rotation.y +=
     Math.atan2(Math.sin(turn), Math.cos(turn)) *
@@ -705,7 +772,7 @@ export function animateDoll(doll, pose) {
     foot * 0.105,
     foot * 0.043 + (mood === 'love' ? 0.18 : mood === 'hello' ? 0.083 : 0),
   );
-  const blink = (t % 5.4 > 5.18 && t % 5.4 < 5.34) || cheer || clap;
+  const blink = (t % 5.4 > 5.18 && t % 5.4 < 5.34) || cheer || clap || p.eyes === 'happy';
   face.lip.visible = !shock;
   face.surprise.visible = shock;
   for (let i = 0; i < 2; i++) {
@@ -804,6 +871,39 @@ export function dollStage(scene, { studio = false } = {}) {
   const models = new Map(),
     buffers = new Map();
   const cloth = new T.MeshStandardMaterial({ roughness: 0.91, metalness: 0 });
+  // Paint markings in local head space, without floating geometry or a texture per cat.
+  const furMaterial = cloth.clone();
+  furMaterial.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'attribute float coatPattern; varying float patternCode; varying vec3 facePos;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n patternCode=coatPattern;facePos=position;',
+      );
+    shader.fragmentShader =
+      'varying float patternCode; varying vec3 facePos;\n' +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+ if(patternCode>0.5 && facePos.z>0.01){
+ vec2 uv=facePos.xy;
+ float bib=1.-smoothstep(.92,1.,length((uv-vec2(0.,-.32))/vec2(.36,.203)));
+ float spot=0.;
+ if(patternCode>3.5){
+ float d=min(min(distance(uv,vec2(-.22,.44)),distance(uv,vec2(.1,.54))),distance(uv,vec2(.26,.4)));
+ spot=1.-smoothstep(.069,.087,d);
+ } else if(patternCode>2.5){
+ spot=1.-smoothstep(.93,1.,length((uv-vec2(-.39,.045))/vec2(.27,.34)));
+ }else if(patternCode>1.5){
+ bib=max(bib,1.-smoothstep(.83,1.,length((uv-vec2(0.,.15))/vec2(.127,.58))));
+ }
+ diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.54*spot),vec3(1.,.865,.74),bib*.76);
+ float blush=1.-smoothstep(.45,1.,length((vec2(abs(uv.x),uv.y)-vec2(.56,-.21))/vec2(.14,.08)));
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.25,.23),blush*.63);
+ }`,
+      );
+  };
+
   const queue = new Map();
   function stageParts(node) {
     if (!node.visible) return;
@@ -847,7 +947,16 @@ export function dollStage(scene, { studio = false } = {}) {
           mesh.geometry.dispose();
         }
         const cap = 2 ** Math.ceil(Math.log2(Math.max(4, parts.length)));
-        mesh = new T.InstancedMesh(geometry(kind, small), cloth, cap);
+        mesh = new T.InstancedMesh(
+          geometry(kind, small),
+          kind === 'head' ? furMaterial : cloth,
+          cap,
+        );
+        if (kind === 'head')
+          mesh.geometry.setAttribute(
+            'coatPattern',
+            new T.InstancedBufferAttribute(new Float32Array(cap), 1),
+          );
         mesh.userData.small = small;
         mesh.frustumCulled = false;
         mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -860,9 +969,12 @@ export function dollStage(scene, { studio = false } = {}) {
         const part = parts[i];
         mesh.setMatrixAt(i, part.matrixWorld);
         mesh.setColorAt(i, part.userData.color);
+        if (kind === 'head')
+          mesh.geometry.attributes.coatPattern.setX(i, part.userData.coatPattern || 0);
       }
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor.needsUpdate = true;
+      if (kind === 'head') mesh.geometry.attributes.coatPattern.needsUpdate = true;
       parts.length = 0;
     }
   }
@@ -873,6 +985,7 @@ export function dollStage(scene, { studio = false } = {}) {
       mesh.geometry.dispose();
     }
     cloth.dispose();
+    furMaterial.dispose();
     buffers.clear();
     models.clear();
     queue.clear();

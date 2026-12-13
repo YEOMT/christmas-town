@@ -1,3 +1,5 @@
+import { ROUND_RESULT_GRACE_MS } from './round-policy.js';
+import { giftPreview } from './party-crane.js';
 import { asset } from './local-assets.js';
 import { arcadeStations, ARCADE_GAMES } from './arcade-games.js';
 import { gameRulesVersion, formatRecord } from './score-rules.js';
@@ -50,7 +52,12 @@ export function openGame(options) {
     ranked = official || mode === 'challenge',
     previousFocus = document.activeElement;
   const roundId = round?.id,
-    roundSeed = courseSeed(id, mode, roundId, options.seed);
+    roundSeed = timedSeed();
+  function timedSeed() {
+    return official && id === 'gifts' && Number.isInteger(round?.layoutSeed)
+      ? round.layoutSeed
+      : courseSeed(id, mode, roundId, options.seed);
+  }
   const timed = official && Number.isFinite(round?.startsAt) && Number.isFinite(round?.endsAt);
   const now = options.now || Date.now;
   let closed = false,
@@ -81,7 +88,16 @@ export function openGame(options) {
     modeTag = element('span', 'ctg-tag', official ? '본경기' : ranked ? '기록 도전' : '연습');
   heading.append(modeTag, element('h2', '', game.title));
   header.append(heading);
-  const closeButton = button('닫기', () => close(), 'ctg-close');
+  function leave() {
+    if (
+      official &&
+      !hasFinished &&
+      !window.confirm('공식 경기에서 나갈까요? 제출하지 않은 이번 기록은 남지 않아요.')
+    )
+      return;
+    close();
+  }
+  const closeButton = button('닫기', leave, 'ctg-close');
   closeButton.setAttribute('aria-label', '게임 닫기');
   const audioButton = button(
     '',
@@ -114,7 +130,7 @@ export function openGame(options) {
   let eventTimer;
   modal.addEventListener('cancel', (e) => {
     e.preventDefault();
-    close();
+    leave();
   });
   modal.showModal();
 
@@ -179,12 +195,24 @@ export function openGame(options) {
 
   function showIntro() {
     const box = element('div', 'ctg-intro');
+    if (id === 'gifts') box.append(giftPreview());
     box.append(
       element('p', 'ctg-source', game.ref),
       element('p', 'ctg-story', game.story),
       element('p', 'ctg-how', game.description),
     );
     content.replaceChildren(box);
+  }
+  const canInput = () =>
+    !closed && !hasFinished && stage === 'playing' && (!timed || now() < round.endsAt);
+  function settle() {
+    if (hasFinished || closed) return;
+    if (stage === 'intro' || now() > round.endsAt + ROUND_RESULT_GRACE_MS) return timeOut();
+    if (stage === 'playing') {
+      stage = 'settle';
+      eventClock.textContent = '조작 마감 · 마지막 기록 확정 중';
+      if (!updateStation?.settle?.()) timeOut();
+    }
   }
   function timeOut() {
     if (closed || hasFinished) return;
@@ -209,14 +237,14 @@ export function openGame(options) {
   function updateEventClock() {
     if (closed || hasFinished) return;
     const stamp = now();
-    if (stamp >= round.endsAt) return timeOut();
+    if (stamp >= round.endsAt) return settle();
     if (stage === 'intro' && stamp < round.startsAt) {
       eventClock.textContent = '곧 시작 · ' + Math.ceil((round.startsAt - stamp) / 1000) + '초';
     } else {
       if (stage === 'intro') start();
       const seconds = Math.ceil((round.endsAt - Math.max(stamp, round.startsAt)) / 1000);
       eventClock.textContent =
-        '남은 시간 ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+        '공식 마감까지 ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
     }
   }
 
@@ -225,18 +253,21 @@ export function openGame(options) {
   }
   function showResult(award, summary, recap, rankSecondsOverride, metrics = {}) {
     if (closed || hasFinished) return;
-    if (timed && now() >= round.endsAt) return timeOut();
+    if (timed && now() > round.endsAt + ROUND_RESULT_GRACE_MS) return timeOut();
     clearInterval(eventTimer);
     if (eventClock) eventClock.textContent = '경기 완료';
     hasFinished = true;
     stage = 'finished';
 
     cue('win');
-    const seconds = Math.max(
-        0.1,
-        Math.round(
-          (Number.isFinite(rankSecondsOverride) ? rankSecondsOverride : rankedTime()) * 10,
-        ) / 10,
+    const seconds = Math.min(
+        timed ? (round.endsAt - round.startsAt) / 1000 : Infinity,
+        Math.max(
+          0.1,
+          Math.round(
+            (Number.isFinite(rankSecondsOverride) ? rankSecondsOverride : rankedTime()) * 10,
+          ) / 10,
+        ),
       ),
       score = clamp(Math.round(award), 0, 100);
     const rawScore = Number.isFinite(metrics.rawScore) ? Math.round(metrics.rawScore) : undefined;
@@ -372,6 +403,7 @@ export function openGame(options) {
       profile,
       mode,
       official,
+      canInput,
       onCleanup: (fn) => cleanups.push(fn),
       effectsEnabled: () => effectsOn,
       autoStart: true,
@@ -397,7 +429,10 @@ export function openGame(options) {
   }
   function tick(t) {
     if (closed || hasFinished) return;
-    if (timed && now() >= round.endsAt) return timeOut();
+    if (timed && now() >= round.endsAt) {
+      settle();
+      if (closed || hasFinished) return;
+    }
     const delta = lastTime && !document.hidden ? clamp((t - lastTime) / 1000, 0, 0.25) : 0;
     lastTime = t;
     elapsed += delta;

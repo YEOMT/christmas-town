@@ -56,16 +56,17 @@ test('twelve notes contribute once per location even across ties, retries and di
   assert.deepEqual(visibleState(s).scores, []);
 });
 
-test('each church visitor lights one shared candle and retired activities are unavailable', () => {
+test('retired activities are unavailable even with legacy candle data', () => {
   const s = room();
+  s.candles = { alice: true };
   assert.throws(() => applyAction(s, 'alice', 'candle', {}));
   for (const id of ['alice', 'bob']) {
     applyAction(s, id, 'enterArea', { area: 'church' });
-    applyAction(s, id, 'candle', {});
-    applyAction(s, id, 'candle', {});
+    assert.throws(() => applyAction(s, id, 'candle', {}));
     applyAction(s, id, 'enterArea', { area: 'plaza' });
   }
-  assert.deepEqual(visibleState(s).candles, { alice: true, bob: true });
+  assert.equal(visibleState(s).candles, undefined);
+  assert.deepEqual(s.candles, { alice: true });
   for (const type of ['questStart', 'partyStart', 'raffle', 'partyAction'])
     assert.throws(() => applyAction(s, 'alice', type, {}));
 });
@@ -93,7 +94,7 @@ test('tower floors track the tallest run independently of the high score', () =>
   assert.equal(latest.floors, 9);
 });
 
-test('solo notes and candles survive leaving and rejoining', async (t) => {
+test('solo notes survive leaving and rejoining', async (t) => {
   const memory = new Map();
   const storage = { getItem: (k) => memory.get(k) || null, setItem: (k, v) => memory.set(k, v) };
   for (const [key, value] of Object.entries({
@@ -124,7 +125,6 @@ test('solo notes and candles survive leaving and rejoining', async (t) => {
       true,
     );
     assert.equal((await first.send('enterArea', { area: 'church' })).ok, true);
-    assert.equal((await first.send('candle', {})).ok, true);
   } finally {
     first.close();
   }
@@ -133,14 +133,14 @@ test('solo notes and candles survive leaving and rejoining', async (t) => {
     assert.equal(first.id, second.id);
     assert.equal((await second.send('move', PLAZA_ENTRY)).ok, true);
     assert.equal(sharedRibbons(state.ribbons)[id].ownerId, second.id);
-    assert.equal(state.candles[second.id], true);
+    assert.equal(state.candles, undefined);
   } finally {
     second.close();
   }
 });
 
 test(
-  'Node room shares notes between visitors and reloads both candles and notes after restart',
+  'Node room shares notes between visitors and reloads notes after restart',
   { timeout: 12000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'town-room-test-'));
@@ -186,10 +186,10 @@ test(
     await act('move', at);
     await act('ribbonCollect', { ribbonId: id });
     await act('enterArea', { area: 'church' });
-    await act('candle');
+
     const bob = await post('join', { profile: { name: '두 번째 방문자' } });
     assert.equal(sharedRibbons(bob.state.ribbons)[id].ownerId, alice.id);
-    assert.deepEqual(bob.state.candles, { [alice.id]: true });
+    assert.equal(bob.state.candles, undefined);
     await stop();
     await start();
     const restored = await post('join', visitor, alice.token);

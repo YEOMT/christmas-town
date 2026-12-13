@@ -4,14 +4,18 @@ import { LOOK_OPTIONS, EMOTIONS, normalizeLook, drawAvatar } from './avatar.js';
 import { cleanText } from './room-core.js';
 
 const layouts = [
-  { tab: '캐릭터', fields: ['species', 'presets'] },
-  { tab: '얼굴', fields: ['hairStyle', 'hair', 'skin'] },
+  { tab: '캐릭터', fields: ['species'] },
+  { tab: '머리·피부', fields: ['hairStyle', 'hair', 'skin'] },
+  { tab: '얼굴', fields: ['eyes', 'frames'] },
   { tab: '의상', fields: ['coat', 'color', 'trim'] },
   { tab: '모자·소품', fields: ['hat', 'accessory'] },
+  { tab: '내 코디', fields: ['presets'] },
 ];
 const fieldNames = {
   species: '캐릭터 선택',
   marking: '얼굴 무늬',
+  eyes: '눈 모양',
+  frames: '안경',
   fur: '털 색깔',
   presets: '겨울 코디 세트',
   hairStyle: '헤어스타일',
@@ -365,7 +369,7 @@ function sample(canvas, p, key, v) {
   }
   if (key === 'marking') preview.hat = 'none';
   if (key === 'presets') Object.assign(preview, presets.find((set) => set.id === v).look);
-  const isHead = ['hairStyle', 'hat', 'species', 'marking'].includes(key);
+  const isHead = ['eyes', 'frames', 'hairStyle', 'hat', 'species', 'marking'].includes(key);
   canvas.width = 98;
   canvas.height = 72;
   const c = canvas.getContext('2d');
@@ -427,12 +431,42 @@ function runWardrobe(profile, first, onSave, eventName) {
     const rotate = node('div', 'wardrobe-turn'),
       dirLabel = node('span', '', directions[0][1]);
     dirLabel.setAttribute('aria-live', 'polite');
-    let direction = 0;
-    const rotateBy = (n) => {
-      direction = (direction + n + 4) % 4;
+    let direction = 0,
+      angle = 0,
+      turn = null;
+    function spin(v) {
+      angle = v;
+      direction = ((Math.round(angle / (Math.PI / 2)) % 4) + 4) % 4;
       dirLabel.textContent = directions[direction][1];
       stale = true;
+    }
+    dirLabel.title = '앞모습으로 되돌리기';
+    dirLabel.setAttribute('role', 'button');
+    dirLabel.tabIndex = 0;
+    dirLabel.onclick = () => spin(0);
+    dirLabel.onkeydown = (e) => {
+      if ([' ', 'Enter'].includes(e.key)) {
+        e.preventDefault();
+        spin(0);
+      }
     };
+    canvas.onpointerdown = (e) => {
+      if (turn || e.button !== 0) return;
+      canvas.setPointerCapture(e.pointerId);
+      turn = { id: e.pointerId, start: e.clientX, angle };
+    };
+    canvas.onpointermove = (e) => {
+      if (turn?.id === e.pointerId)
+        spin(turn.angle + ((e.clientX - turn.start) / canvas.clientWidth) * 2 * Math.PI);
+    };
+    canvas.onpointerup =
+      canvas.onpointercancel =
+      canvas.onlostpointercapture =
+        (e) => {
+          if (turn?.id === e.pointerId) turn = null;
+        };
+    const rotateBy = (n) => spin(((direction + n) * Math.PI) / 2);
+
     rotate.append(
       namedIcon('왼쪽으로 돌려 보기', 'left', () => rotateBy(-1)),
       dirLabel,
@@ -465,7 +499,16 @@ function runWardrobe(profile, first, onSave, eventName) {
           : draft.species === 'robot'
             ? ['marking', 'hair', 'fur']
             : ['marking', 'fur'];
-        for (const k of ['hat', 'coat', 'accessory', 'color', 'trim', ...extras]) {
+        for (const k of [
+          'hat',
+          'coat',
+          'accessory',
+          'color',
+          'trim',
+          'eyes',
+          'frames',
+          ...extras,
+        ]) {
           const opts = optionsFor(draft.species, k, LOOK_OPTIONS[k]);
           draft[k] = opts[Math.floor(Math.random() * opts.length)][0];
         }
@@ -524,6 +567,7 @@ function runWardrobe(profile, first, onSave, eventName) {
     let tab = 0;
     function selectTab(i, focus = false) {
       tab = i;
+      stale = true;
       renderFields();
       right.scrollTop = 0;
       fields.scrollTop = 0;
@@ -555,11 +599,17 @@ function runWardrobe(profile, first, onSave, eventName) {
     summary.setAttribute('role', 'status');
     const submit = node('button', 'wardrobe-submit');
     submit.type = 'submit';
-    submit.append(
-      icon('check'),
-      document.createTextNode(first ? '이 모습으로 입장' : '내 모습 저장'),
-    );
-    footer.append(summary, submit);
+    submit.append(icon('check'), document.createTextNode(first ? '바로 입장' : '내 모습 저장'));
+    footer.append(summary);
+    if (first)
+      footer.append(
+        button('wardrobe-edit', '캐릭터 꾸미기', () => {
+          selectTab(0, true);
+          fields.querySelector('button')?.focus();
+        }),
+      );
+    else footer.append(button('wardrobe-edit', '취소', () => finish(null)));
+    footer.append(submit);
     form.append(footer);
     function renderFields() {
       fields.replaceChildren();
@@ -582,10 +632,74 @@ function runWardrobe(profile, first, onSave, eventName) {
       const sections =
         tab === 1 && !isPerson(draft.species)
           ? robot
-            ? ['marking', 'hair', 'fur']
+            ? ['hair', 'fur']
             : ['marking', 'fur']
-          : layouts[tab].fields;
-      tabs.children[1].textContent = robot ? '로봇 얼굴' : '얼굴';
+          : tab === 2 && robot
+            ? ['marking', 'frames']
+            : layouts[tab].fields;
+      tabs.children[1].textContent = robot
+        ? '외장·빛'
+        : isPerson(draft.species)
+          ? '머리·피부'
+          : '털·무늬';
+      if (tab === 1 && draft.hat !== 'none')
+        fields.append(node('p', 'fitting-note', '지금만 모자를 숨겼어요.'));
+      if (tab === 5) {
+        const slots = node('div', 'outfit-slots');
+        const note = node('p', 'fitting-note', '이 기기에만 저장돼요.');
+        for (let i = 1; i <= 3; i++) {
+          const key = 'town-outfit-' + i;
+          let stored;
+          try {
+            stored = JSON.parse(localStorage.getItem(key));
+          } catch {}
+          const row = node('div'),
+            caption = node('b');
+          function label() {
+            caption.textContent =
+              i +
+              ' · ' +
+              (stored
+                ? LOOK_OPTIONS.species.find(([s]) => s === normalizeLook(stored).species)[1]
+                : '빈칸');
+          }
+          label();
+          const load = button('wardrobe-suggest', '불러오기', () => {
+            if (stored) {
+              Object.assign(draft, normalizeLook(stored));
+              stale = true;
+              renderFields();
+            }
+          });
+          load.disabled = !stored;
+          const store = button('wardrobe-suggest', '저장', () => {
+            try {
+              const look = normalizeLook(draft);
+              localStorage.setItem(key, JSON.stringify(look));
+              stored = look;
+              load.disabled = false;
+              label();
+              note.textContent = i + '번에 저장했어요.';
+            } catch {
+              note.textContent = '이 브라우저에 저장할 수 없어요.';
+            }
+          });
+          for (const b of [load, store])
+            b.setAttribute('aria-label', i + '번 코디 ' + b.textContent);
+          row.append(caption, store, load);
+          slots.append(row);
+        }
+        fields.append(
+          slots,
+          note,
+          button('wardrobe-suggest', '처음 모습으로 되돌리기', () => {
+            Object.assign(draft, normalizeLook(profile));
+            stale = true;
+            renderFields();
+          }),
+        );
+      }
+
       for (const key of sections) {
         const group = node('fieldset', 'wardrobe-group'),
           legend = node('legend', '', labels[key]),
@@ -593,7 +707,9 @@ function runWardrobe(profile, first, onSave, eventName) {
         const isPreset = key === 'presets';
         const options = isPreset
           ? presets.map((set) => [set.id, set.label])
-          : optionsFor(draft.species, key, LOOK_OPTIONS[key]);
+          : optionsFor(draft.species, key, LOOK_OPTIONS[key]).filter(
+              ([v]) => key !== 'accessory' || v !== 'glasses',
+            );
         const selected = isPreset
           ? presets.find((set) => Object.entries(set.look).every(([k, v]) => draft[k] === v))?.id
           : draft[key];
@@ -667,7 +783,9 @@ function runWardrobe(profile, first, onSave, eventName) {
       bg = null,
       bgKey = '',
       lastBlink = false;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduced =
+      document.documentElement.classList.contains('still') ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches;
     const viewport = window.visualViewport;
     function fitKeyboard() {
       if (!viewport || closed) return;
@@ -712,18 +830,20 @@ function runWardrobe(profile, first, onSave, eventName) {
           c.drawImage(bg, 0, 0);
           c.setTransform(dpr, 0, 0, dpr, 0, 0);
           const preview = {
+            angle,
             direction: directions[direction][0],
             time: reduced ? 0 : stamp / 1000,
             step: walking ? (stamp / 1000) * 9 : 0,
             walking,
             emotion,
           };
-          const real = paintPreview(c, draft, w, h, dpr, preview);
+          const display = tab === 1 ? { ...draft, hat: 'none' } : draft;
+          const real = paintPreview(c, display, w, h, dpr, preview);
           canvas.dataset.render = real ? '3d' : 'map';
           if (!real)
             drawAvatar(
               c,
-              draft,
+              display,
               w * 0.5,
               h * 0.806,
               Math.min(h * (draft.species === 'rabbit' ? 0.00793 : 0.00865), w * 0.015),

@@ -1,3 +1,4 @@
+import { drawMap } from './town-map.js';
 import { asset } from './local-assets.js';
 // Canvas route for browsers without WebGL. Draw and pick the same silhouettes;
 // positions, walking, keyboard control and all room actions use the main model.
@@ -8,7 +9,7 @@ import { SANCTUARY_SEATS } from './sanctuary-layout.js';
 import { interior, chapelLight } from './sanctuary-architecture.js';
 import { goals } from './scene-navigation.js';
 import { foldedNote } from './scene-ribbons.js';
-import { RIBBON_LOCATIONS } from './ribbon-locations.js';
+import { firstHint, RIBBON_LOCATIONS } from './ribbon-locations.js';
 import { drawTreeOrnament } from './tree-art.js';
 import { flatEvergreen } from './tree-winter.js';
 import { treeAnchor, TREE_VIEW } from './tree-layout.js';
@@ -63,8 +64,8 @@ function pine(c, x, y, k, tree) {
   block(c, -16, -42, 32, 45, 5, '#79472c');
   if (tree) {
     flatEvergreen(c, 0, 0, 43);
-    tree.ornaments.forEach((o,i) => {
-      const p = treeAnchor(o,i);
+    tree.ornaments.forEach((o, i) => {
+      const p = treeAnchor(o, i);
       drawTreeOrnament(c, o, p.x * 43, -p.y * 43, TREE_VIEW.radius * 43);
     });
     c.restore();
@@ -248,7 +249,7 @@ export function createFallback(canvas, area) {
     church = area === 'church';
   const art = plate(area),
     notes = RIBBON_LOCATIONS.filter((n) => n.area === area);
-  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let still = false;
   let W,
     H,
     dpr,
@@ -570,7 +571,7 @@ export function createFallback(canvas, area) {
       ctx.translate(baseX, baseY);
       ctx.scale(roomW / 1380, roomH / 1100);
       if (backdrop) ctx.drawImage(backdrop, 0, 0, 1380, 1100);
-      chapelLight(ctx, scene.local, scene.candles, scene.time / 1000, still, chapelArt);
+      chapelLight(ctx, scene.local, scene.time / 1000, still, chapelArt);
       block(ctx, 130, 362, 95, 25, 4, '#834929');
       oval(ctx, 178, 355, 40, 11, '#ffe7ae');
       for (const {
@@ -619,7 +620,7 @@ export function createFallback(canvas, area) {
       }
     }
     pt(0.5, 0.961, 0.134, 0.072, 'exit');
-    const targets = church ? ['manger', 'pulpit', 'candle'] : ['hearth', 'drink', 'games', 'book'];
+    const targets = church ? ['manger', 'pulpit'] : ['hearth', 'drink', 'games', 'book'];
     for (const [i, id] of targets.entries()) {
       const [x, y] = projection(
         (church ? [0.132, 0.5, 0.872] : [0.155, 0.5, 0.885, 0.765])[i],
@@ -693,6 +694,7 @@ export function createFallback(canvas, area) {
         oval(ctx, x, y, 1 + (i % 2), 1 + (i % 2), '#ffffffa0');
       }
     if (scene.photo) return;
+    const hint = firstHint(notes, scene);
     for (const n of notes) {
       if (scene.collected.has(n.id)) continue;
       const [x, y, k] = projection(n.x, n.y);
@@ -702,7 +704,12 @@ export function createFallback(canvas, area) {
         id = 'note:' + n.id;
       ctx.save();
       ctx.translate(x, y);
-      foldedNote(ctx, scale, -0.17, 0.7 + 0.3 * Math.sin(t * 3));
+      foldedNote(
+        ctx,
+        scale,
+        -0.17,
+        hint === n ? (still ? 0.85 : 0.66 + 0.34 * Math.sin(t * 3)) : 0.06,
+      );
       ctx.restore();
       box(id, x, y, 44, 44);
     }
@@ -710,27 +717,22 @@ export function createFallback(canvas, area) {
       const [gx] = projection(2250 / WIDTH, 1329 / HEIGHT);
       if (gx > W && Math.abs(cx - 2250) < 760)
         tag('gifts', '예물 뽑기  ›', W - 46, H * 0.759, '#81501c');
-      if (scene.mini && H > 420) {
-        const size = W < 600 ? 89 : 128,
-          h = (size * HEIGHT) / WIDTH,
-          x = W - size - 14,
-          y = H - h - 14;
-        block(ctx, x, y, size, h, 9, '#1d3251c9');
-        for (const id of ['church', 'tree', 'cafe', 'tower', 'starlight', 'gifts']) {
-          const p = goals.plaza.get(id).at;
-          oval(ctx, x + p.x * size, y + p.y * h, 2, 2, '#efd597');
-        }
-        oval(ctx, x + scene.local.x * size, y + scene.local.y * h, 4, 4, '#f4775f');
-        hits.push([
-          (a, b) => ({ x: (a - x) / size, y: (b - y) / h }),
-          (a, b) => a >= x && a <= x + size && b >= y && b <= y + h,
-        ]);
+      if (scene.mini && H > 275) {
+        const size = W < 600 ? 112 : 156,
+          h = W < 600 ? 84 : 106,
+          x = W - size - 10,
+          y = H - h - 12;
+        drawMap(ctx, x, y, size, h, scene.local, scene.players, 0, scene.collected);
+        hits.push(['map', (a, b) => a >= x && a <= x + size && b >= y && b <= y + h]);
       }
     } else if (!document.getElementById('outdoors')) sign('exit', W / 2, H - 40);
   }
   function draw(frame) {
     if (!frame) return;
     scene = frame;
+    still =
+      matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      document.documentElement.classList.contains('still');
     const rect = canvas.getBoundingClientRect();
     W = rect.width;
     H = rect.height;

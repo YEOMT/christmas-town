@@ -1,83 +1,156 @@
-// One input layer for all renderers. Resolve a tap before the camera can
-// move, and only commit the stored target when the same finger is released.
-export function bindInput(canvas, { blocked, pick, pressed, commit, pan, steer, near, cancel }) {
-  let primary = null;
-  const contacts = new Set(),
+import { stickVector } from './orbit.js';
+// Each pointer owns one surface for its entire lifetime, including capture loss.
+export function bindInput(
+  canvas,
+  { blocked, pick, pressed, commit, pan, steer, near, cancel, zoom, manual, interact },
+) {
+  const contacts = new Map(),
     keys = new Set(),
     off = [];
-  const listen = (element, name, handler) => {
-    element.addEventListener(name, handler);
-    off.push(() => element.removeEventListener(name, handler));
+  const stick = document.getElementById?.('walk-stick');
+  const listen = (el, key, fn, opts) => {
+    el.addEventListener(key, fn, opts);
+    off.push(() => el.removeEventListener(key, fn, opts));
   };
   const { cursor, touchAction } = canvas.style;
   canvas.style.touchAction = 'none';
   canvas.style.cursor = 'pointer';
-  function clearPress() {
-    primary = null;
-    pressed(null);
+  let owner = null,
+    gap = 0;
+  function neutral() {
+    owner = null;
+    stick?.classList.remove('active');
+    if (stick) stick.firstElementChild.style.transform = '';
+    updateKeys();
   }
   function reset() {
-    clearPress();
-    for (const id of contacts) if (canvas.hasPointerCapture?.(id)) canvas.releasePointerCapture(id);
-    contacts.clear();
+    const list = [...contacts.keys()],
+      id = owner;
     keys.clear();
-    steer(0, 0);
+    contacts.clear();
+    gap = 0;
+    pressed(null);
+    neutral();
+    for (const n of list) if (canvas.hasPointerCapture?.(n)) canvas.releasePointerCapture(n);
+    if (id != null && stick?.hasPointerCapture?.(id)) stick.releasePointerCapture(id);
   }
-  function down(event) {
-    if (event.button !== 0 || blocked()) return;
-    const id = event.pointerId;
-    contacts.add(id);
+  function useStick(e) {
+    if (e.pointerId !== owner) return;
+    if (blocked() || !manual()) return reset();
+    const box = stick.getBoundingClientRect(),
+      radius = box.width * 0.32;
+    const x = (e.clientX - box.left - box.width / 2) / radius,
+      y = (e.clientY - box.top - box.height / 2) / radius;
+    const k = radius / Math.max(1, Math.hypot(x, y));
+    stick.firstElementChild.style.transform = 'translate(' + x * k + 'px,' + y * k + 'px)';
+    const v = stickVector(x, y);
+    steer(v.x, v.y);
+  }
+  if (stick) {
+    listen(
+      window,
+      'pointerdown',
+      (e) => {
+        if (e.pointerType === 'touch') stick.classList.add('touch');
+      },
+      { capture: true },
+    );
+    listen(stick, 'pointerdown', (e) => {
+      if (owner != null || e.button !== 0 || blocked() || !manual()) return;
+      e.preventDefault();
+      interact?.();
+      canvas.focus({ preventScroll: true });
+      owner = e.pointerId;
+      stick.setPointerCapture(owner);
+      stick.classList.add('active');
+      for (const p of contacts.values()) p.drag = true;
+      pressed(null);
+      useStick(e);
+    });
+    listen(stick, 'pointermove', useStick);
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      listen(stick, type, (e) => {
+        if (e.pointerId === owner) neutral();
+      });
+  }
+  const separation = () => {
+    const [a, b] = contacts.values();
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+  function down(e) {
+    if (e.button !== 0 || blocked()) return;
+    interact?.();
+    const id = e.pointerId,
+      box = canvas.getBoundingClientRect(),
+      x = e.clientX,
+      y = e.clientY;
     canvas.setPointerCapture?.(id);
-    if (contacts.size !== 1 || event.isPrimary === false) return clearPress();
-    const box = canvas.getBoundingClientRect();
-    const { clientX: x, clientY: y } = event;
-    const choice = pick(x - box.left, y - box.top);
-    primary = {
-      id,
+    const choice =
+      contacts.size || owner != null || keys.size ? null : pick(x - box.left, y - box.top);
+    contacts.set(id, {
       x,
       y,
-      lastX: x,
-      lastY: y,
+      sx: x,
+      sy: y,
+      threshold: e.pointerType === 'touch' ? 12 : 6,
       choice,
       drag: false,
-      threshold: event.pointerType === 'touch' ? 12 : 6,
-    };
+    });
     pressed(choice);
-  }
-  function move(event) {
-    if (!primary || primary.id !== event.pointerId) return;
-    if (blocked()) return clearPress();
-    const p = primary;
-    for (const sample of [...(event.getCoalescedEvents?.() || []), event]) {
-      const { clientX: x, clientY: y } = sample;
-      if (!p.drag && Math.hypot(x - p.x, y - p.y) > p.threshold) {
-        p.drag = true;
-        pressed(null);
-      }
-      if (p.drag) {
-        if (x !== p.lastX || y !== p.lastY) pan(x - p.lastX, y - p.lastY);
-        p.lastX = x;
-        p.lastY = y;
-      }
+    if (contacts.size > 1) {
+      for (const p of contacts.values()) p.drag = true;
+      gap = separation();
     }
   }
-  function release(event) {
-    move(event);
-    contacts.delete(event.pointerId);
-    if (!primary || primary.id !== event.pointerId) return;
-    const { choice, drag } = primary;
-    clearPress();
-    if (!drag && choice != null && !blocked()) {
+  function move(e) {
+    const p = contacts.get(e.pointerId);
+    if (!p) return;
+    if (blocked()) return reset();
+    const dx = e.clientX - p.x,
+      dy = e.clientY - p.y;
+    p.x = e.clientX;
+    p.y = e.clientY;
+    if (contacts.size > 1) {
+      const d = separation();
+      if (contacts.size === 2 && gap > 12 && d > 12) zoom(d / gap);
+      gap = d;
+      return;
+    }
+    if (!p.drag && Math.hypot(p.x - p.sx, p.y - p.sy) > p.threshold) {
+      p.drag = true;
+      pressed(null);
+    }
+    if (p.drag && (dx || dy)) pan(dx, dy);
+  }
+  function abort(e) {
+    if (!contacts.delete(e.pointerId)) return;
+    pressed(null);
+    gap = contacts.size >= 2 ? separation() : 0;
+  }
+  function release(e) {
+    move(e);
+    const p = contacts.get(e.pointerId);
+    abort(e);
+    if (p && !p.drag && p.choice != null && !blocked() && owner == null && !keys.size) {
       canvas.focus({ preventScroll: true });
-      keys.clear();
-      steer(0, 0);
-      commit(choice);
+      commit(p.choice);
     }
   }
-  function abort(event) {
-    contacts.delete(event.pointerId);
-    if (primary?.id === event.pointerId) clearPress();
-  }
+  listen(
+    canvas,
+    'wheel',
+    (e) => {
+      if (blocked() || e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+      zoom(Math.exp(-Math.sign(e.deltaY) * 0.12));
+    },
+    { passive: false },
+  );
+  listen(window, 'orientationchange', reset);
+  listen(window, 'resize', reset);
+  listen(document, 'focusin', (e) => {
+    if (e.target !== canvas && keys.size) reset();
+  });
   const directions = {
     w: [0, -1],
     arrowup: [0, -1],
@@ -95,7 +168,7 @@ export function bindInput(canvas, { blocked, pick, pressed, commit, pan, steer, 
       x += directions[k][0];
       y += directions[k][1];
     }
-    steer(Math.sign(x), Math.sign(y));
+    if (owner == null) steer(Math.sign(x), Math.sign(y));
   }
   function keydown(event) {
     if (
@@ -116,7 +189,8 @@ export function bindInput(canvas, { blocked, pick, pressed, commit, pan, steer, 
       if (!event.repeat) cancel();
     } else if (Object.hasOwn(directions, key)) {
       event.preventDefault();
-      if (keys.has(key)) return;
+      if (event.repeat || keys.has(key)) return;
+      interact?.();
       keys.add(key);
       if (document.activeElement !== canvas) canvas.focus({ preventScroll: true });
       updateKeys();

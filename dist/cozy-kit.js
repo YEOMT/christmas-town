@@ -164,16 +164,14 @@ export function createKit(scene, W, D) {
       if (!dyn && o.userData.batch) {
         const id = o.geometry.uuid + o.material.type;
         if (!batches.has(id)) batches.set(id, []);
-        batches
-          .get(id)
-          .push({
-            matrix: o.matrixWorld.clone(),
-            color: o.material.color,
-            geometry: o.geometry,
-            lit: !!o.material.isMeshLambertMaterial,
-            pick,
-            hide,
-          });
+        batches.get(id).push({
+          matrix: o.matrixWorld.clone(),
+          color: o.material.color,
+          geometry: o.geometry,
+          lit: !!o.material.isMeshLambertMaterial,
+          pick,
+          hide,
+        });
         drop.push(o);
       } else if (!dyn && o.isSprite && o.material.map === halo) {
         const id = 'glow';
@@ -181,13 +179,11 @@ export function createKit(scene, W, D) {
         const pos = o.getWorldPosition(new T.Vector3()),
           scale = o.getWorldScale(new T.Vector3());
         const matrix = new T.Matrix4().makeScale(scale.x, scale.y, 1).setPosition(pos);
-        batches
-          .get(id)
-          .push({
-            matrix,
-            color: o.material.color.clone().multiplyScalar(o.material.opacity),
-            hide,
-          });
+        batches.get(id).push({
+          matrix,
+          color: o.material.color.clone().multiplyScalar(o.material.opacity),
+          hide,
+        });
         drop.push(o);
       }
       for (const child of o.children) scan(child, pick, hide, dyn);
@@ -232,8 +228,36 @@ export function createKit(scene, W, D) {
       mesh.computeBoundingSphere();
       scene.add(mesh);
     }
+    const veils = new Map();
     let last = new Set();
     return (hidden) => {
+      if (last.size === hidden.size && [...hidden].every((k) => last.has(k))) return;
+      for (const veil of veils.values()) veil.count = 0;
+      for (const key of hidden) {
+        for (const { mesh, i, matrix } of curtains.get(key) || []) {
+          if (mesh.userData.pass) continue;
+          let veil = veils.get(mesh);
+          if (!veil) {
+            const mat = mesh.material.clone();
+            mat.transparent = true;
+            mat.opacity = 0.16;
+            mat.depthWrite = false;
+            veil = new T.InstancedMesh(mesh.geometry, mat, mesh.count);
+            veil.count = 0;
+            veil.frustumCulled = false;
+            veil.userData.pass = true;
+            veil.raycast = () => {};
+            veils.set(mesh, veil);
+            scene.add(veil);
+          }
+          const color = new T.Color();
+          mesh.getColorAt(i, color);
+          veil.setMatrixAt(veil.count, matrix);
+          veil.setColorAt(veil.count++, color);
+          veil.instanceMatrix.needsUpdate = true;
+          veil.instanceColor.needsUpdate = true;
+        }
+      }
       for (const [key, list] of curtains) {
         if (hidden.has(key) === last.has(key)) continue;
         if (roots.has(key)) roots.get(key).visible = !hidden.has(key);

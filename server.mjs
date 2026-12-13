@@ -64,7 +64,9 @@ async function loadRoom(name) {
         total: activeTotal(entry.games),
       }));
     if (Array.isArray(saved.ornaments)) state.ornaments = saved.ornaments;
+    if (saved.officialResults) state.officialResults = saved.officialResults;
     if (Array.isArray(saved.finalResults?.scores)) state.finalResults = saved.finalResults;
+    if (saved.archivedFinalResults) state.archivedFinalResults = saved.archivedFinalResults;
     if (saved.archivedFinalResults) state.archivedFinalResults = saved.archivedFinalResults;
     state.closed = saved.closed === true;
     state.chatPaused = saved.chatPaused === true;
@@ -108,8 +110,10 @@ function saveRoom(room) {
   const text = JSON.stringify({
     event: room.state.event,
     scores: room.state.scores,
+    officialResults: room.state.officialResults,
     ornaments: room.state.ornaments,
     finalResults: room.state.finalResults,
+    archivedFinalResults: room.state.archivedFinalResults,
     archivedFinalResults: room.state.archivedFinalResults,
     closed: room.state.closed,
     chatPaused: room.state.chatPaused,
@@ -342,7 +346,7 @@ async function handleApi(req, res, name, operation) {
     type === 'publishResults' ||
     type === 'start' ||
     type === 'ornament' ||
-    ['ribbonCollect', 'candle', 'pauseChat', 'closeEvent'].includes(type) ||
+    ['ribbonCollect', 'pauseChat', 'closeEvent'].includes(type) ||
     (type === 'profile' && room.state.scores.some((s) => s.id === id))
   )
     await saveRoom(room);

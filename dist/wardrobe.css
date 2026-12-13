@@ -740,3 +740,133 @@
     width: 100%;
   }
 }
+
+.wardrobe-model {
+  touch-action: none;
+  cursor: grab;
+  pointer-events: auto;
+}
+.wardrobe-turn span {
+  cursor: pointer;
+}
+.wardrobe-edit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  font: inherit;
+  color: #ffe8b6;
+  font-weight: 700;
+  border: 1px solid #cda76385;
+  border-radius: 11px;
+  padding: 6px 11px;
+  background: #59433766;
+}
+.wardrobe-shell .wardrobe-tabs button {
+  min-height: 42px;
+  padding-inline: 1px;
+  white-space: nowrap;
+}
+.wardrobe-shell .wardrobe-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 2px;
+}
+.wardrobe-dialog .wardrobe-swatch {
+  width: 44px;
+  height: 44px;
+}
+.wardrobe-dialog .wardrobe-fields {
+  min-height: 90px;
+  overscroll-behavior: contain;
+}
+.wardrobe-dialog .wardrobe-fields legend {
+  padding-top: 4px;
+}
+.wardrobe-suggest:disabled {
+  opacity: 0.45;
+}
+.fitting-note {
+  margin: 5px 0 8px;
+  color: #ffdd99;
+  font-size: 14px;
+}
+.outfit-slots > div {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  padding: 3px 0;
+}
+.outfit-slots b {
+  flex: 1;
+  font-size: 14px;
+}
+@media (max-width: 650px) {
+  .wardrobe-shell .wardrobe-tabs {
+    margin-block: 4px;
+  }
+  .wardrobe-shell .wardrobe-main {
+    overflow: hidden;
+    flex: 1 1 auto;
+  }
+  .wardrobe-shell .wardrobe-settings {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .wardrobe-shell .wardrobe-fields {
+    flex: 1 1 auto;
+    height: auto;
+  }
+  .wardrobe-shell .wardrobe-footer .wardrobe-hint:not(.is-error) {
+    display: none;
+  }
+  .wardrobe-shell .wardrobe-footer {
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .wardrobe-shell .wardrobe-footer button {
+    flex: auto;
+  }
+  .wardrobe-shell .wardrobe-turn .wardrobe-icon {
+    height: 30px;
+    width: 42px;
+  }
+  .wardrobe-shell .wardrobe-name {
+    flex: none;
+  }
+  .wardrobe-shell .wardrobe-tabs button {
+    min-height: 40px;
+  }
+  .wardrobe-shell .wardrobe-submit,
+  .wardrobe-edit {
+    font-size: 15px;
+  }
+}
+@media (max-height: 690px) and (max-width: 650px) {
+  .wardrobe-shell .wardrobe-stage {
+    height: 129px;
+  }
+  .wardrobe-dialog .wardrobe-main {
+    gap: 5px;
+  }
+}
+@media (max-height: 470px) {
+  .wardrobe-shell .wardrobe-tabs {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .wardrobe-shell .wardrobe-tabs button {
+    font-size: 11px;
+    white-space: normal;
+  }
+  .wardrobe-header {
+    max-height: 55px;
+  }
+}
+.wardrobe-dialog .wardrobe-swatch {
+  min-width: 44px;
+  min-height: 44px;
+}

@@ -52,22 +52,23 @@ try {
     await snap('model' + i);
     if (i === 4) await shot('girl');
   }
-  await tab(1);
+  await tab(2);
   await tap('표정 화면 하트 눈');
+  await tab(1);
   await tap('불빛 색 분홍');
   await shot('robot');
   await tab(0);
   await model('여자');
   await tab(1);
   await tap('헤어스타일 포니테일');
-  await tab(2);
+  await tab(3);
   await tap('겨울옷 리본 원피스');
   await tap('오른쪽으로 돌려 보기');
   await snap('ponytail');
   await tap('왼쪽으로 돌려 보기');
   await tab(0);
   await model('로봇');
-  await tab(1);
+  await tab(2);
   assert.equal(
     await p.getByRole('button', { name: '표정 화면 하트 눈' }).getAttribute('aria-pressed'),
     'true',

@@ -113,9 +113,11 @@ function station(id, title, factory) {
         if (badge.textContent !== v) badge.textContent = v;
       },
     });
-    return (dt) => {
+    const tick = (dt) => {
       if (!closed && !ended && !document.hidden && !ctx.isPaused?.()) update(dt);
     };
+    tick.settle = () => update.settle?.();
+    return tick;
   };
 }
 export const partyArcadeStations = Object.freeze({
