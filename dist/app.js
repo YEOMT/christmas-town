@@ -1,3 +1,4 @@
+import { giftPreview } from './party-crane.js';
 import { asset } from './local-assets.js';
 import { createWorld } from './walk-world.js';
 import { drawPortrait } from './avatar.js';
@@ -27,7 +28,18 @@ import {
   formatRecord,
 } from './score-rules.js';
 import { CHRISTMAS_VERSES as notes } from './christmas-verses.js';
-import { sharedRibbons } from './ribbon-locations.js';
+import { progress as noteProgress, reflection } from './verse-progress.js';
+// Successful actions can arrive before the next LAN / Peer room snapshot.
+const acknowledged = new Map();
+function journal() {
+  const uid = getId();
+  const own = { ...state.ribbons?.[uid] };
+  for (const [id, n] of acknowledged) {
+    if (n.ownerId !== uid || own[id]) acknowledged.delete(id);
+    else own[id] = n;
+  }
+  return noteProgress({ ...state.ribbons, [uid]: own }, uid, localOnly());
+}
 import { NATIVITY_LICENSE_NOTICE, NATIVITY_TEXTS } from './nativity-texts.js';
 
 const $ = (id) => document.getElementById(id);
@@ -120,7 +132,7 @@ function showEventDesk() {
     ['환영과 캐릭터 꾸미기', 5],
     ['마을 산책과 쪽지 찾기', 15],
     ['세 종목 성탄 경기', 20],
-    ['함께 말씀 읽기와 촛불', 15],
+    ['함께 말씀 읽기', 15],
     ['찬양과 단체 사진', 5],
   ];
   const key = 'christmas-town:event-flow:' + room;
@@ -206,14 +218,17 @@ function connectionUI() {
   $('town-name').textContent = state.event?.name || '크리스마스 타운';
   $('chat-input').disabled = $('chat-send').disabled =
     alone ||
-    !!state.chatPaused ||
+    (state.chatPaused && !host()) ||
     !!state.closed ||
     ['offline', 'reconnecting', 'ended'].includes(status);
-  $('chat-input').placeholder = state.chatPaused
-    ? '진행자가 채팅을 잠시 멈췄어요'
-    : alone
-      ? '함께 모인 방에서 대화할 수 있어요'
-      : '따뜻한 인사를 건네 보세요';
+  $('chat-input').placeholder =
+    state.chatPaused && host()
+      ? '진행자 공지를 입력하세요'
+      : state.chatPaused
+        ? '진행자가 채팅을 잠시 멈췄어요'
+        : alone
+          ? '함께 모인 방에서 대화할 수 있어요'
+          : '따뜻한 인사를 건네 보세요';
   const note = $('town-connection-note');
   note.textContent =
     status === 'signaling'
@@ -287,24 +302,88 @@ async function send(type, payload = {}, quiet = false) {
     return false;
   }
 }
+const prefs = ['large-text', 'simple-map', 'still'];
+for (const key of prefs) document.documentElement.classList.toggle(key, read('town-' + key, false));
 let photoMode = false,
   hasCocoa = false,
   miniMap = read('town-mini-map', true),
   chimes;
-const zoomLevels = [0.66, 0.81, 1, 1.2, 1.44, 1.7];
-const zoomByArea = { plaza: 2, church: 2, cafe: 2 };
-function updateZoom(delta = 0) {
-  const index = (zoomByArea[activeArea] = Math.max(
-    activeArea === 'cafe' ? 2 : 0,
-    Math.min(zoomLevels.length - 1, zoomByArea[activeArea] + delta),
-  ));
-  $('camera-plus').disabled = index === zoomLevels.length - 1;
-  $('camera-minus').disabled = index === (activeArea === 'cafe' ? 2 : 0);
-  return zoomLevels[index];
+function dismissHint() {
+  const tip = $('move-tip');
+  if (!tip.hidden) {
+    tip.hidden = true;
+    save('town-hint-35', true);
+  }
+}
+function learnWalk() {
+  const tip = $('move-tip');
+  if (read('town-hint-35', false) || gameSession || dialog.open) return;
+  tip.hidden = false;
+  tip.textContent = navigator.maxTouchPoints
+    ? '왼쪽 원으로 걷기 · 길을 톡 · 밀어 보기  ×'
+    : '클릭으로 걷기 · 화면을 밀어 둘러보기  ×';
+  tip.onclick = dismissHint;
+  setTimeout(dismissHint, 9000);
+}
+function settings() {
+  const items = prefs.map((k, i) => {
+    const on = document.documentElement.classList.contains(k);
+    return [
+      ['큰 글씨', '간편 지도', '움직임 줄이기'][i] + (on ? ' · 켜짐' : ' · 꺼짐'),
+      ['type', 'map', 'wind'][i],
+      () => {
+        document.documentElement.classList.toggle(k, !on);
+        save('town-' + k, !on);
+        if (k === 'simple-map') {
+          world.swapRenderer();
+          if (!on && $('village').dataset.render !== '3d')
+            toast('이 기기에서는 간편 지도를 사용해요.');
+        }
+        settings();
+      },
+    ];
+  });
+  const muted = effectsMuted();
+  items.push(
+    [
+      muted ? '게임 효과음 켜기' : '게임 효과음 끄기',
+      'volume-2',
+      () => {
+        try {
+          localStorage.setItem('christmas-town:effects', muted ? 'on' : 'off');
+        } catch {
+          toast('설정을 저장할 수 없어요.');
+        }
+        settings();
+      },
+    ],
+    [music.enabled() ? '음악 끄기' : '음악 켜기', 'music', toggleMusic],
+    ['이용 안내', 'circle-help', () => showHelp(true)],
+  );
+  showActions(
+    'settings',
+    '화면과 소리',
+    'settings',
+    items,
+    '<p class="modal-note">간편 지도에서는 화면을 밀어 이동할 곳을 살펴보세요. 현재 ' +
+      ($('village').dataset.render === 'map' ? '간편 지도' : '3D 마을') +
+      '로 보고 있어요.</p>',
+  );
+}
+function effectsMuted() {
+  try {
+    return localStorage.getItem('christmas-town:effects') === 'off';
+  } catch {
+    return true;
+  }
 }
 function photo(v) {
   if (v && hostDocked()) dismiss();
   photoMode = v;
+  if (v) {
+    dismissHint();
+    $('toast').classList.remove('show');
+  }
   $('plaza').classList.toggle('photo-mode', v);
   world.setPhoto?.(v);
   $('village').focus({ preventScroll: true });
@@ -346,27 +425,28 @@ function showVista() {
   $('vista-photo').onclick = () => savePhoto(canvas);
 }
 function savePhoto(canvas) {
-  canvas.toBlob((blob) => {
-    if (!blob) return toast('사진을 만들지 못했어요.');
-    const a = document.createElement('a');
-    a.download = 'christmas-town-' + Date.now() + '.png';
-    a.href = URL.createObjectURL(blob);
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-  });
-}
-async function lightCandle() {
-  if (state.candles?.[getId()]) return toast('내 촛불이 이미 켜져 있어요.');
-  if (await send('candle')) {
-    ring();
-    toast('예수님의 오심을 기뻐하며 촛불을 밝혔어요.');
+  const fallback = () => toast('사진을 저장할 수 없어요. 기기의 화면 캡처를 이용해 주세요.');
+  try {
+    canvas.toBlob((blob) => {
+      if (!blob) return fallback();
+      const a = document.createElement('a');
+      a.download = 'christmas-town-' + Date.now() + '.png';
+      a.href = URL.createObjectURL(blob);
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    });
+  } catch {
+    fallback();
   }
 }
+
 function makeScene(area) {
   const canvas = $('village');
   const config = {
+    openMap: showMap,
+    interact: dismissHint,
     profile: { ...profile, id: getId() },
     isPaused: () => !connection || blocksWalk() || !!gameSession || wardrobeOpen || areaPending,
     isPlaying: () => !!gameSession,
@@ -400,7 +480,7 @@ function makeScene(area) {
       if (kind === 'ranking') return showRanking();
       if (kind === 'tree') return showTree();
       if (Object.hasOwn(gamesById, kind)) return gameInfo(kind);
-      if (kind === 'candle') return lightCandle();
+
       if (kind === 'hint') return toast(value);
       if (kind === 'bell') {
         ring();
@@ -428,7 +508,7 @@ function makeScene(area) {
     },
   };
   const scene = createWorld(canvas, config, area);
-  scene.setZoom?.(updateZoom());
+  scene.setZoom?.(1);
   scene.setPhoto?.(photoMode);
   scene.setDrink?.(hasCocoa);
   scene.setMini?.(miniMap);
@@ -493,14 +573,27 @@ function switchArea(area) {
   decorVersion = '';
 }
 async function collectRibbon({ id, position }) {
-  if (collectingRibbons.has(id) || state.ribbons?.[getId()]?.[id]) return;
+  const before = journal();
+  if (collectingRibbons.has(id) || before.mine[id]) return;
+  const first = !before.personal;
   collectingRibbons.add(id);
   try {
     const origin = activeArea;
     if (await send('ribbonCollect', { ribbonId: id, position, area: activeArea })) {
+      acknowledged.set(id, {
+        ownerId: getId(),
+        location: id,
+        name: profile.name,
+        earnedAt: roomNow(),
+      });
+      $('note-count').textContent = '말씀 ' + journal().personal + '/12';
+      if (first) {
+        $('daily').classList.add('first-discovery');
+        setTimeout(() => $('daily').classList.remove('first-discovery'), 1800);
+      }
       if (origin === activeArea && !blocksWalk() && !gameSession && !wardrobeOpen && !photoMode)
-        showVerse(id);
-      else toast('말씀 수첩에 쪽지를 담았어요.');
+        showVerse(id, false, first);
+      else toast(first ? firstDiscovery : '말씀 수첩에 쪽지를 담았어요.');
     }
   } finally {
     collectingRibbons.delete(id);
@@ -522,6 +615,9 @@ async function chooseSeat(index) {
   if (await send('seat', { seat: index })) {
     if (currentModal === 'seats') dismiss();
     toast(seatName(index) + ' 자리에 앉았어요.');
+  } else {
+    showSeats();
+    toast('다른 빈자리를 골라 주세요.');
   }
 }
 function updateSeatMap() {
@@ -685,13 +781,25 @@ function presentDialog(key) {
   }
 }
 function resizeHostMenu() {
-  if (!dialog.open || currentModal !== 'host' || localOnly() || document.querySelector('.event-projector[open]')) return;
+  if (
+    !dialog.open ||
+    currentModal !== 'host' ||
+    localOnly() ||
+    document.querySelector('.event-projector[open]')
+  )
+    return;
   const previous = dialog.scrollTop;
   presentDialog('host');
   dialog.scrollTop = previous;
 }
 hostViewport.addEventListener('change', resizeHostMenu);
 function show(key, title, mark, html) {
+  if (key !== 'host' || !hostDocked()) {
+    world?.resetInput?.();
+    dismissHint();
+  }
+  if (key === 'menu' || key === 'travel' || key === 'map') world?.cancel();
+
   $('chat-home').append(chatPanel);
   treeEditor?.destroy();
   treeEditor = null;
@@ -752,7 +860,121 @@ function showActions(key, title, mark, items, intro = '') {
     button.onclick = () => items[Number(button.dataset.townAction)][2]();
   });
 }
+import { places, drawMap } from './town-map.js';
+import { goals } from './scene-navigation.js';
+function closestSeat() {
+  const me = world.snapshot(),
+    full = new Set(state.players.filter((p) => p.area === 'church').map((p) => p.seat));
+  const dist = (s) => Math.hypot(s.standX - me.x, s.standY - me.y);
+  const seat = SANCTUARY_SEATS.filter((s) => !full.has(s.id)).sort((a, b) => dist(a) - dist(b))[0];
+  if (!seat) return toast('지금은 빈자리가 없어요.');
+  dismiss();
+  world.go('seat:' + seat.id);
+}
+function goHost() {
+  const leader = state.players.find((p) => p.id === state.hostId);
+  if (!leader || gameSession || areaPending) return toast('지금은 진행자에게 이동할 수 없어요.');
+  if (leader.area !== activeArea) return changeArea(leader.area);
+  dismiss();
+  world.go({ x: leader.x, y: leader.y });
+}
 function showTravel() {
+  const items = [
+    ['예배당', 'church', () => (activeArea === 'church' ? showSeats() : changeArea('church'))],
+    ['카페', 'coffee', () => (activeArea === 'cafe' ? showCafeGames() : changeArea('cafe'))],
+    [
+      '트리 꾸미기',
+      'tree-pine',
+      () => {
+        if (activeArea !== 'plaza') return changeArea('plaza', 'tree');
+        dismiss();
+        world.go('tree');
+      },
+    ],
+    ['게임', 'gamepad-2', showCafeGames],
+    ['말씀', 'book-open', showJournal],
+    ['지도', 'map', showMap],
+  ];
+  if (inChurch())
+    items.unshift(
+      self()?.seat != null
+        ? ['내 자리 · 일어나기', 'armchair', showSeats]
+        : ['가까운 빈자리에 앉기', 'armchair', closestSeat],
+      ['좌석 고르기', 'armchair', showSeats],
+    );
+  if (activeArea !== 'plaza') items.push(['별빛 마을로', 'door-open', () => changeArea('plaza')]);
+  if (!localOnly() && !host()) items.push(['진행자와 같은 장소로 이동', 'users', goHost]);
+  showActions('travel', '장소 이동', 'map-pin', items);
+}
+function showMap() {
+  const items = [
+    [
+      '내 위치로 돌아가기',
+      'locate-fixed',
+      () => {
+        dismiss();
+        world.center();
+      },
+    ],
+  ];
+  if (activeArea === 'plaza') {
+    for (const [id, s, label] of places)
+      items.push([
+        s + ' ' + label,
+        'map-pin',
+        () => {
+          dismiss();
+          world.go(id);
+        },
+      ]);
+  }
+  items.push(['장소 더 보기', 'map', showAllStops]);
+  showActions(
+    'map',
+    '마을 지도',
+    'map',
+    items,
+    '<p class="modal-note">' +
+      (activeArea === 'plaza'
+        ? '빨간 화살표는 나 · 파란 점은 친구 · ✓ 찾은 말씀'
+        : '현재 위치 · ' + esc(AREAS[activeArea]) + ' · 광장으로 나가면 지도에 내 위치가 보여요.') +
+      '</p><canvas class="atlas" id="atlas" width="760" height="488" aria-label="마을 지도. 아래에서 장소를 골라도 돼요."></canvas>',
+  );
+  const c = $('atlas'),
+    here = activeArea === 'plaza' ? world.snapshot() : { x: -1, y: -1 };
+  drawMap(
+    c.getContext('2d'),
+    0,
+    0,
+    c.width,
+    c.height,
+    here,
+    state.players,
+    here.yaw,
+    new Set(Object.keys(state.ribbons?.[getId()] || {})),
+    true,
+  );
+  c.onclick = (e) => {
+    const box = c.getBoundingClientRect(),
+      x = (e.clientX - box.x) / box.width,
+      y = (e.clientY - box.y) / box.height;
+    let nearest = null,
+      best = Infinity;
+    for (const [id] of places) {
+      const at = goals.plaza.get(id).at,
+        d = Math.hypot((at.x - x) * box.width, (at.y - y) * box.height);
+      if (d < best) {
+        best = d;
+        nearest = id;
+      }
+    }
+    if (best > Math.max(28, box.width * 0.075)) return;
+    if (activeArea !== 'plaza') return changeArea('plaza', nearest);
+    dismiss();
+    world.go(nearest);
+  };
+}
+function showAllStops() {
   const items = Object.entries(AREAS)
     .filter(([area]) => area !== activeArea)
     .map(([area, label]) => [
@@ -776,7 +998,6 @@ function showTravel() {
       ['책장', 'book-open', 'book'],
     ],
     church: [
-      ['촛불 밝히기', 'flame', 'candle'],
       ['구유 전시', 'star', 'manger'],
       ['설교 강단', 'book-open', 'pulpit'],
       ['건반 연주', 'piano', 'instrument:건반'],
@@ -842,6 +1063,7 @@ function showCafeGames() {
 }
 function showTownMenu() {
   const items = [
+    ['화면과 소리', 'settings', settings],
     ['실시간 랭킹', 'trophy', () => showRanking()],
     ['마을 채팅', 'messages-square', showChat],
     ['감정 표현', 'smile', showEmotions],
@@ -881,7 +1103,8 @@ function showTownMenu() {
     ]);
   if (inChurch())
     items.push(['예배 좌석', 'armchair', showSeats], ['악기 연주', 'music-2', showInstruments]);
-  if (host() || localOnly()) items.push([localOnly() ? '행사 진행 연습' : '진행자 메뉴', 'crown', showHost]);
+  if (host() || localOnly())
+    items.push([localOnly() ? '행사 진행 연습' : '진행자 메뉴', 'crown', showHost]);
   if (!localOnly()) items.push(['친구 초대', 'qr-code', showInvite]);
   items.push(
     ['이용 안내', 'circle-help', () => showHelp(true)],
@@ -932,12 +1155,7 @@ function showTree() {
   const selection = { type: 'star', color: paints[0][0] };
   let location = null,
     hanging = false;
-  show(
-    'tree',
-    '우리 마을 트리',
-    'tree-pine',
-    treeStudio(state.ornaments.length, selection),
-  );
+  show('tree', '우리 마을 트리', 'tree-pine', treeStudio(state.ornaments.length, selection));
   treeEditor = createTreeEditor($('tree-placement'), {
     decorations: state.ornaments,
     selection,
@@ -970,8 +1188,7 @@ function showTree() {
       location = null;
       if (button.isConnected) {
         treeEditor?.clear();
-        $('tree-placement-hint').textContent =
-          '장식을 달았어요. 다음 가지를 골라요!';
+        $('tree-placement-hint').textContent = '장식을 달았어요. 다음 가지를 골라요!';
       }
       toast(labels[placed.type] + ' 장식을 선택한 가지에 달았어요.');
     } else if (button.isConnected) {
@@ -995,23 +1212,27 @@ function showDaily() {
   );
   $('try-verse').onclick = showJournal;
 }
-function showVerse(id, reading = false) {
+const firstDiscovery = '첫 번째 성탄 말씀을 찾았어요! 마을 곳곳에 열두 장이 숨어 있어요.';
+function showVerse(id, reading = false, first = false) {
   const v = notes.find((row) => row.id === id);
   if (!v) return;
   const source = v.url
     ? '<a href="' + v.url + '" target="_blank" rel="noopener noreferrer">' + esc(v.credit) + '</a>'
     : esc(v.credit);
-  const found = sharedRibbons(state.ribbons);
+  const { found, mine, caption } = journal();
   const complete = notes.every((n) => found[n.id]);
   show(
     'verse',
     v.title,
     'scroll-text',
-    '<article class="christmas-page"><div>' +
-      v.chapter +
-      ' · ' +
+    (first ? '<p class="first-discovery">' + firstDiscovery + '</p>' : '') +
+      '<article class="christmas-page"><div>말씀 ' +
       v.number +
-      ' / 12</div><h3>' +
+      '번 · ' +
+      v.chapter +
+      '</div><p class="journal-progress">' +
+      caption +
+      '</p><h3>' +
       v.ref +
       '</h3><blockquote>' +
       esc(v.text) +
@@ -1019,7 +1240,8 @@ function showVerse(id, reading = false) {
       source +
       '</small></article>' +
       '<p class="modal-desc">' +
-      esc(v.reflection) +
+      '함께 생각해요 · ' +
+      esc(reflection(v, mine)) +
       '</p><p class="modal-note">' +
       esc(v.location) +
       (found[id] && !localOnly() ? ' · 처음 찾은 사람 ' + esc(found[id].name) : '') +
@@ -1040,27 +1262,24 @@ function showVerse(id, reading = false) {
       if (!reading) return showVerse(notes[0].id, true);
       if (v.number < 12) return showVerse(notes[v.number].id, true);
       show(
-        'light',
+        'read-complete',
         '우리와 함께하시는 예수님',
-        'flame',
+        'book-open',
         '<img alt="아기 예수님이 태어나신 밤" src="' +
           asset('art/nativity-puzzle.webp') +
-          '" class="town-exhibit"><p class="passage">오시겠다고 약속하신 예수님이 우리 가운데 오셨어요. 열두 장 중 가장 기억에 남는 말씀을 한 구절씩 나눠 볼까요?</p><div class="modal-actions"><button class="btn gold" id="light-end">' +
-          (inChurch() ? '촛불 밝히기' : '예배당으로 가기') +
+          '" class="town-exhibit"><p class="passage">오시겠다고 약속하신 예수님이 우리 가운데 오셨어요. 열두 장 중 가장 기억에 남는 말씀을 한 구절씩 나눠 볼까요?</p><div class="modal-actions"><button class="btn gold" id="reading-done">' +
+          (inChurch() ? '예배당 둘러보기' : '예배당으로 가기') +
           '</button><button id="read-again" class="btn subtle">수첩 보기</button></div>',
       );
       $('read-again').onclick = showJournal;
-      $('light-end').onclick = () => {
+      $('reading-done').onclick = () => {
         if (!inChurch()) return changeArea('church');
         dismiss();
-        lightCandle();
       };
     };
 }
 function showJournal() {
-  const found = sharedRibbons(state.ribbons),
-    mine = state.ribbons?.[getId()] || {},
-    count = Object.keys(found).length;
+  const { found, mine, count, caption } = journal();
   const chapter = (i) =>
     '<h3 class="chapter-label">' +
     notes[i].chapter +
@@ -1093,14 +1312,8 @@ function showJournal() {
     'journal',
     '성탄 말씀 수첩',
     'book-open',
-    '<p class="modal-desc">' +
-      (localOnly() ? '찾은 쪽지' : '우리 모임') +
-      ' <b>' +
-      count +
-      ' / 12</b>장' +
-      (localOnly()
-        ? ''
-        : ' · 내가 찾은 쪽지 ' + Object.keys(mine).filter((id) => found[id]).length + '장') +
+    '<p class="journal-progress">' +
+      caption +
       '</p>' +
       (count === 12
         ? '<button class="btn gold" id="read-all">열두 장 함께 읽기</button>'
@@ -1144,7 +1357,7 @@ function showHelp(credits = false) {
     [
       'mouse-pointer-2',
       '마을을 걸어요',
-      '땅을 눌러 걷고 화면을 밀어 둘러보세요. 미니맵에서 목적지를 눌러도 돼요. 방향키와 WASD로 걷고 E 키로 살펴볼 수도 있어요.',
+      '왼쪽 원이나 방향키·WASD로 걷거나 땅을 눌러요. 화면을 밀면 카메라가 돌아가고 두 손가락이나 휠로 확대해요. 나침반은 시점을 초기화해요. 작은 지도를 눌러 큰 지도를 여세요. E 키로 가까운 곳을 살펴봐요.',
     ],
     [
       'church',
@@ -1159,7 +1372,7 @@ function showHelp(credits = false) {
     [
       'scroll-text',
       '빨간 리본 쪽지를 찾아요',
-      '마을 8장, 교회 3장, 카페 1장. 함께 모은 열두 장에 담긴 말씀을 읽고 예배당에서 촛불을 밝혀요.',
+      '마을 8장, 교회 3장, 카페 1장. 함께 모은 열두 장에 담긴 말씀을 읽고 나눠 보세요.',
     ],
   ];
 
@@ -1236,7 +1449,7 @@ async function mountInvite(card, large = false) {
   else if (targets.lan) note.textContent = '같은 Wi-Fi에 연결한 휴대폰 카메라로 QR을 비추세요.';
   else if (connection?.mode === 'peer')
     note.textContent = host()
-      ? '진행자 화면을 계속 열어 두세요. 탭을 닫거나 새로고침하면 모임과 기록이 사라져요.'
+      ? '행사 중 진행자 탭을 닫거나 새로고침하지 마세요. 모임과 기록이 사라져요.'
       : '진행자가 화면을 열어 둔 동안만 입장할 수 있어요.';
   for (const url of targets.urls) {
     const opt = document.createElement('option');
@@ -1312,10 +1525,14 @@ function projectInvite(url) {
     box.textContent = url;
   }
   sheet.querySelector('button').onclick = () => sheet.close();
-  sheet.addEventListener('close', () => {
-    sheet.remove();
-    resizeHostMenu();
-  }, { once: true });
+  sheet.addEventListener(
+    'close',
+    () => {
+      sheet.remove();
+      resizeHostMenu();
+    },
+    { once: true },
+  );
 }
 function showInvite() {
   if (localOnly()) return showPreviewInfo();
@@ -1387,9 +1604,17 @@ const gameOptions = RANKED_GAMES.map(
   (g) => '<option value="' + g.id + '">' + esc(g.title) + '</option>',
 ).join('');
 function scoreRows(filter, limit = Infinity) {
-  const total = filter === 'total' || filter === 'ceremony';
-  const pool = filter === 'ceremony' ? state.finalResults?.scores || [] : state.scores;
-  const rows = standings(pool, total ? 'total' : filter).slice(0, limit);
+  const official = filter.startsWith('official');
+  const game = official ? filter.split('-')[1] || 'total' : filter;
+  const total = game === 'total' || filter === 'ceremony';
+  const pool =
+    filter === 'ceremony'
+      ? state.finalResults?.scores || []
+      : official
+        ? state.officialScores || []
+        : state.scores;
+  const rows = standings(pool, total ? 'total' : game).slice(0, limit);
+  if (official && !rows.length) return '<p class="rank-wait">공식 경기 기록이 없습니다</p>';
   if (!rows.length) {
     const message = total
       ? '기록 도전을 마치면 나의 최고 점수가 이곳에 올라와요.'
@@ -1412,7 +1637,7 @@ function scoreRows(filter, limit = Infinity) {
           esc(row.name) +
           (mine ? ' · 나' : '') +
           '</span><strong>' +
-          formatRecord(row.points, filter) +
+          formatRecord(row.points, game) +
           (row.seconds == null ? '' : '<span class="score-time">' + row.seconds + '초</span>') +
           '</strong></li>'
         );
@@ -1475,8 +1700,9 @@ function renderPassport() {
 }
 function rankRows() {
   $('rank-body').innerHTML = scoreRows(rankFilter);
-  $('rank-description').textContent =
-    rankFilter === 'ceremony'
+  $('rank-description').textContent = rankFilter.startsWith('official')
+    ? '오늘의 공식 경기 · 라운드당 1회 제출 · 같은 종목은 공식 최고 기록만 시상에 반영해요.'
+    : rankFilter === 'ceremony'
       ? '진행자가 시상할 때 저장한 순위예요. 이후 도전 기록은 실시간 종합 순위에 계속 반영돼요.'
       : rankFilter === 'total'
         ? RANKED_GAMES.length +
@@ -1491,15 +1717,20 @@ function rankRows() {
             : '');
 }
 function showRanking(filter = 'total') {
-  rankFilter = gamesById[filter] || filter === 'ceremony' ? filter : 'total';
+  rankFilter =
+    gamesById[filter] || filter === 'ceremony' || filter === 'official' ? filter : 'total';
   show(
     'ranking',
     '광장 순위 게시판',
     'trophy',
     '<label class="modal-field" for="rank-filter">' +
       (localOnly() ? '나의 기록 · 이 브라우저에 저장' : '전체 참가자 순위') +
-      '</label><select id="rank-filter" class="form-select"><option value="total">종합 랭킹 · 실시간 최고 기록</option>' +
+      '</label><select id="rank-filter" class="form-select"><option value="total">개인 · 마을 최고 기록</option>' +
       gameOptions +
+      '<option value="official">오늘의 공식 경기 순위</option>' +
+      RANKED_GAMES.map(
+        (g) => '<option value="official-' + g.id + '">공식 · ' + esc(g.title) + '</option>',
+      ).join('') +
       (state.finalResults || filter === 'ceremony'
         ? '<option value="ceremony">행사 시상 당시 순위</option>'
         : '') +
@@ -1512,13 +1743,43 @@ function showRanking(filter = 'total') {
   };
   rankRows();
 }
+import { minimumSeconds, roundPhase, needsConfirmation } from './round-policy.js';
+function guardedEnd(action, run) {
+  const r = state.round;
+  if (!needsConfirmation(r, roomNow())) return run({});
+  const ask = (again = false) =>
+    showActions(
+      'round-check',
+      again ? '정말 경기를 마칠까요?' : '제출 기록 확인',
+      'flag',
+      [
+        ['취소 · 경기 계속', 'arrow-left', showHost],
+        [
+          again ? action + ' 확정' : '미제출 기록 없이 계속',
+          'flag',
+          () => (again ? run({ confirmRound: r.id }) : ask(true)),
+        ],
+      ],
+      '<p class="modal-desc">' +
+        r.members.length +
+        '명 중 ' +
+        r.finished.length +
+        '명 제출 완료 · 미제출 ' +
+        (r.members.length - r.finished.length) +
+        '명</p><p>이미 제출한 기록은 남아요. 지금 끝내면 미제출 기록은 취소돼요. 모두 제출할 때까지 기다리려면 취소를 누르세요.</p>',
+    );
+  ask();
+}
 const hostRoundDraft = { gameId: GAMES[0].id, durationSeconds: 90, area: 'church' };
 function roundClockText(round) {
   if (!round?.endsAt) return '';
   const now = roomNow();
   if (round.startsAt > now) return '시작까지 ' + Math.ceil((round.startsAt - now) / 1000) + '초';
   const seconds = Math.max(0, Math.ceil((round.endsAt - now) / 1000));
-  if (!seconds) return '제한 시간 종료';
+  if (!seconds)
+    return roundPhase(round, now) === 'settle'
+      ? '입력 마감 · 마지막 동작과 제출 처리 중'
+      : '공식 제출 마감';
   return '남은 시간 ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
 }
 function areaCounts() {
@@ -1536,7 +1797,9 @@ function showHost() {
     ? '<p id="area-counts" class="modal-note">' + esc(areaCounts()) + '</p>'
     : '<p class="modal-desc">이 기기에서 행사 진행을 연습해 보세요.</p>';
   const travel = online
-    ? '<section><h3>' + icon('map-pin') + '다 함께 이동</h3>' +
+    ? '<section><h3>' +
+      icon('map-pin') +
+      '다 함께 이동</h3>' +
       '<select class="form-select" id="host-destination" aria-label="이동할 장소">' +
       Object.entries(AREAS)
         .map(([id, label]) => '<option value="' + id + '">' + esc(label) + '</option>')
@@ -1547,7 +1810,8 @@ function showHost() {
       '</p></section>'
     : '';
   const round = r
-    ? '<section><h3>' + icon('gamepad-2') +
+    ? '<section><h3>' +
+      icon('gamepad-2') +
       esc(gamesById[r.gameId]?.title || '본경기') +
       '</h3><p id="host-round-clock">' +
       esc(roundClockText(r)) +
@@ -1562,7 +1826,9 @@ function showHost() {
         ? '<button class="btn gold" id="enter-round">진행자도 참가</button>'
         : '') +
       '<button class="btn subtle" id="end-round">경기 마치기</button></section>'
-    : '<section><h3>' + icon('gamepad-2') + '미니게임 시작</h3>' +
+    : '<section><h3>' +
+      icon('gamepad-2') +
+      '미니게임 시작</h3>' +
       '<div class="host-game-setup"><label>종목<select id="game-pick" class="form-select">' +
       gameOptions +
       '</select></label><label>제한 시간 · 초<input class="form-select" type="number" inputmode="numeric" id="game-limit" min="15" max="300" step="1" value="' +
@@ -1570,12 +1836,15 @@ function showHost() {
       '" /></label></div>' +
       '<button class="btn gold" id="begin-round">' +
       (online ? '참가자 모두 시작' : '이 기기에서 시작') +
-      '</button><p class="modal-note">15~300초 중에서 고르세요. 시간 안에 마쳐야 기록이 남아요.</p></section>';
+      '</button><p class="modal-note" id="limit-info"></p></section>';
   const actions = online
-    ? '<button class="btn subtle" id="chat-pause">' + icon('messages-square') +
+    ? '<button class="btn subtle" id="chat-pause">' +
+      icon('messages-square') +
       (state.chatPaused ? '채팅 재개' : '채팅 잠시 멈춤') +
-      '</button><button class="btn subtle" id="event-end">' + icon('lock') +
-      (state.closed ? '마감한 모임' : '모임 마감') + '</button>'
+      '</button><button class="btn subtle" id="event-end">' +
+      icon('lock') +
+      (state.closed ? '마감한 모임' : '모임 마감') +
+      '</button>'
     : '';
   show(
     'host',
@@ -1583,15 +1852,25 @@ function showHost() {
     'crown',
     (online ? inviteContents(true) : '') +
       roster +
-      '<div class="town-host-controls">' + round + travel + '</div>' +
+      '<div class="town-host-controls">' +
+      round +
+      travel +
+      '</div>' +
       '<div class="town-modal-grid host-admin">' +
-      (!r && state.scores.length && !state.closed
+      (!r && state.officialScores?.length && !state.closed
         ? '<button class="btn gold" id="award">' + icon('trophy') + '최종 순위 발표</button>'
         : '') +
-      '<button class="btn subtle" id="host-notes">' + icon('book-open') + '말씀 수첩</button>' +
-      '<button class="btn subtle" id="host-event-desk">' + icon('clock') + '60분 진행표</button>' +
-      actions + '</div>' +
-      (online ? '' : '<p class="modal-note">다른 휴대폰을 초대하려면 온라인 행사방에서 진행하세요.</p>'),
+      '<button class="btn subtle" id="host-notes">' +
+      icon('book-open') +
+      '말씀 수첩</button>' +
+      '<button class="btn subtle" id="host-event-desk">' +
+      icon('clock') +
+      '60분 진행표</button>' +
+      actions +
+      '</div>' +
+      (online
+        ? ''
+        : '<p class="modal-note">다른 휴대폰을 초대하려면 온라인 행사방에서 진행하세요.</p>'),
   );
   if (online) {
     $('chat-pause').onclick = () => send('pauseChat', { paused: !state.chatPaused });
@@ -1606,7 +1885,9 @@ function showHost() {
             '마감하기',
             'lock',
             async () => {
-              if (await send('closeEvent')) showHost();
+              guardedEnd('모임 마감', async (payload) => {
+                if (await send('closeEvent', payload)) showHost();
+              });
             },
           ],
           ['돌아가기', 'arrow-left', showHost],
@@ -1616,7 +1897,10 @@ function showHost() {
           : '<p class="modal-desc">새 참가와 점수 제출을 마감해요. 기존 기록은 남아요.</p>',
       );
     if (state.closed) {
-      for (const field of dialog.querySelectorAll('.town-host-controls :is(button,select,input),#chat-pause')) field.disabled = true;
+      for (const field of dialog.querySelectorAll(
+        '.town-host-controls :is(button,select,input),#chat-pause',
+      ))
+        field.disabled = true;
     }
   }
   $('host-notes').onclick = showJournal;
@@ -1648,19 +1932,33 @@ function showHost() {
           '정원을 초과했어요. 예배당에는 진행자 포함 30명까지 입장할 수 있어요.';
         return;
       }
-      button.disabled = true;
       const target = destination.value;
-      if (await send('hostTravel', { area: target })) {
-        if (currentModal === 'host' && !hostDocked()) dismiss();
-        toast('다 함께 ' + AREAS[target] + '으로 이동해요.');
-      }
-      button.disabled = false;
+      guardedEnd('경기 종료하고 이동', async (payload) => {
+        button.disabled = true;
+        if (await send('hostTravel', { area: target, ...payload })) {
+          if (!hostDocked()) dismiss();
+          toast('다 함께 ' + AREAS[target] + '으로 이동해요.');
+        }
+        button.disabled = false;
+      });
     };
   }
   const gamePick = $('game-pick');
   if (gamePick) {
     gamePick.value = hostRoundDraft.gameId;
-    gamePick.onchange = () => (hostRoundDraft.gameId = gamePick.value);
+    const validate = () => {
+      hostRoundDraft.gameId = gamePick.value;
+      const min = minimumSeconds(gamePick.value);
+      $('game-limit').min = String(min);
+      $('limit-info').textContent =
+        '준비 4초 후 공식 제한 ' +
+        min +
+        '~300초 · ' +
+        { gifts: '집게 조작 60초', tower: '탑 쌓기 75초', starlight: '발사 1회' }[gamePick.value] +
+        ' · 마감 후 마지막 동작과 제출 15초';
+    };
+    gamePick.onchange = validate;
+    validate();
     $('game-limit').onchange = (event) => {
       if (event.target.checkValidity()) hostRoundDraft.durationSeconds = Number(event.target.value);
     };
@@ -1681,7 +1979,12 @@ function showHost() {
   }
   if ($('end-round'))
     $('end-round').onclick = async () => {
-      if (await send('end')) toast('이번 경기를 마쳤어요.');
+      guardedEnd('경기 종료', async (payload) => {
+        if (await send('end', payload)) {
+          showHost();
+          toast('이번 경기를 마쳤어요.');
+        }
+      });
     };
   if ($('enter-round')) $('enter-round').onclick = () => play(r.gameId, 'official');
 }
@@ -1689,7 +1992,8 @@ setInterval(() => {
   const clock = $('host-round-clock');
   if (clock && state.round) {
     clock.textContent = roundClockText(state.round);
-    if ($('enter-round') && state.round.endsAt && roomNow() >= state.round.endsAt) $('enter-round').disabled = true;
+    if ($('enter-round') && state.round.endsAt && roomNow() >= state.round.endsAt)
+      $('enter-round').disabled = true;
   }
 }, 250);
 
@@ -1734,6 +2038,15 @@ async function play(id, mode = 'challenge') {
       ...profile,
       id: getId(),
       record: state.scores.find((p) => p.id === getId())?.games?.[id],
+      friendMarks:
+        id === 'starlight'
+          ? (round ? state.officialScores : state.scores)
+              ?.filter((p) => p.id !== getId() && state.players.some((other) => other.id === p.id))
+              .map((p) => p.games?.starlight?.rawScore)
+              .filter(Number.isFinite)
+              .sort((a, b) => b - a)
+              .slice(0, 2)
+          : undefined,
     },
     round,
     now: roomNow,
@@ -1745,11 +2058,24 @@ async function play(id, mode = 'challenge') {
       if (mode === 'practice') return { ok: true };
       const previous = state.scores.find((p) => p.id === getId())?.games?.[id];
       const improved = isBetterRecord(result, previous, id);
-      const ok = await send(mode === 'challenge' ? 'finishAttempt' : 'finish', {
+      const payload = {
         ...result,
         gameId: id,
         ...(mode === 'challenge' ? { attemptId } : { roundId: round.id }),
-      });
+      };
+      let ok = await send(mode === 'challenge' ? 'finishAttempt' : 'finish', payload, !!round);
+      for (const ms of [700, 1700, 3000]) {
+        if (
+          ok ||
+          !round ||
+          state.round?.id !== round.id ||
+          roundPhase(round, roomNow()) === 'closed'
+        )
+          break;
+        await new Promise((resolve) => setTimeout(resolve, ms));
+        if (state.round?.id !== round.id) break;
+        ok = await send('finish', payload, true);
+      }
       if (ok)
         toast(
           improved
@@ -1814,6 +2140,7 @@ function gameInfo(id) {
       icon('play') +
       '부담 없이 연습</button></div>',
   );
+  if (id === 'gifts') $('town-dialog').querySelector('.modal-art')?.replaceWith(giftPreview());
   $('practice').onclick = () => play(id, 'practice');
   $('challenge').onclick = () => play(id, 'challenge');
   if ($('join-game')) $('join-game').onclick = () => play(id, 'official');
@@ -1876,6 +2203,7 @@ function renderChat() {
           esc(m.playerId) +
           '"></canvas></span>',
         (m.area ? (AREAS[m.area] || '마을') + ' · ' : '') +
+          (m.playerId === state.hostId ? (m.name === '진행자' ? '공지 · ' : '진행자 · ') : '') +
           m.name +
           (m.playerId === getId() ? ' · 나' : ''),
         m.time,
@@ -1944,16 +2272,18 @@ function onState(next) {
     (!latestMessage.area || latestMessage.area === activeArea)
   )
     world.say(latestMessage.playerId, latestMessage.text);
-  world.setCollectedRibbons?.(Object.keys(next.ribbons?.[getId()] || {}));
+  const book = journal();
+  world.setCollectedRibbons?.(Object.keys(book.mine));
   world.setFloors?.(Math.max(0, ...next.scores.map((e) => e.games?.tower?.floors || 0)));
-  world.setCandles?.(Object.keys(next.candles || {}).length, !!next.candles?.[getId()]);
-  const journalSignature = JSON.stringify([
-    sharedRibbons(next.ribbons),
-    Object.keys(next.ribbons?.[getId()] || {}),
-  ]);
+
+  const journalSignature = JSON.stringify([book.found, Object.keys(next.ribbons?.[getId()] || {})]);
   if (journalSignature !== journalVersion) {
     journalVersion = journalSignature;
-    $('note-count').textContent = '말씀 ' + Object.keys(sharedRibbons(next.ribbons)).length + '/12';
+    if (currentModal === 'verse' && dialog.open) {
+      const caption = dialog.querySelector('.journal-progress');
+      if (caption) caption.textContent = book.caption;
+    }
+    $('note-count').textContent = '말씀 ' + book.personal + '/12';
     if (currentModal === 'journal' && dialog.open) {
       const y = $('dialog-body').scrollTop;
       showJournal();
@@ -2026,7 +2356,7 @@ function onState(next) {
   ].join('|');
   if (currentModal === 'host' && dialog.open && hs !== hostSignature) showHost();
   hostSignature = hs;
-  const rs = JSON.stringify([next.scores, next.finalResults?.time]);
+  const rs = JSON.stringify([next.scores, next.officialScores, next.finalResults?.time]);
   if (rs !== rankSignature) {
     renderPassport();
     if (currentModal === 'ranking') rankRows();
@@ -2062,7 +2392,7 @@ function onState(next) {
     !wardrobeOpen &&
     next.scores.length
   )
-    showRanking();
+    showRanking(awarded ? 'ceremony' : 'official');
 }
 $('game-list').onclick = showCafeGames;
 for (const [id, d] of [
@@ -2070,13 +2400,21 @@ for (const [id, d] of [
   ['camera-minus', -1],
 ]) {
   $(id).onclick = () => {
-    world.setZoom(updateZoom(d));
+    world.zoomBy(d);
     $('village').focus({ preventScroll: true });
   };
 }
 $('camera-start').onclick = () => photo(true);
 $('camera-end').onclick = () => photo(false);
-$('camera-save').onclick = () => savePhoto(world.capture());
+$('camera-save').onclick = () => {
+  try {
+    savePhoto(world.capture());
+  } catch {
+    toast('기기의 화면 캡처를 이용해 주세요.');
+  }
+};
+for (const id of ['love', 'hello'])
+  $('pose-' + id).onclick = () => gesture(EMOTIONS.find((e) => e.id === id).text);
 window.addEventListener('keydown', (e) => {
   if (photoMode && e.key === 'Escape') photo(false);
   if (e.key === 'Escape' && hostDocked() && !blocksWalk() && !wardrobeOpen) dismiss();
@@ -2185,7 +2523,13 @@ function tryAgain(error) {
           },
         ],
       ],
-      '<p class="modal-desc">' + esc(error) + '</p>',
+      '<p class="modal-desc">' +
+        esc(
+          /[가-힣]/.test(String(error))
+            ? error
+            : '연결하지 못했어요. 인터넷 연결과 초대 링크를 확인하고 다시 입장해 주세요.',
+        ) +
+        '</p>',
     );
     dialog.addEventListener('close', () => resolve(false), { once: true });
   });
@@ -2270,6 +2614,7 @@ while (!connection) {
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     loadingStep('');
     performance.mark('town:sceneReady');
+    learnWalk();
     if (choice.createEvent && host()) toast('오른쪽 진행자 메뉴에서 초대 QR을 열 수 있어요.');
     else if (memoryOnly) toast('이번 실행에서만 저장돼요.');
   } catch (error) {

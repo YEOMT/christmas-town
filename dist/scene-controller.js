@@ -31,7 +31,9 @@ const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
 // Model and input live longer than a renderer. No network positions depend on
 // projection, zoom, DPR or camera pan. Passing a view also allows deterministic
 // tests of gestures and movement without a GPU.
+import { heading } from './orbit.js';
 export function createController(canvas, config, area, view) {
+  const stick = document.getElementById?.('walk-stick');
   const { w, d, speed, start } = spaces[area];
   const local = pose({ ...config.profile, ...start, area, seat: null });
   const others = new Map();
@@ -44,8 +46,7 @@ export function createController(canvas, config, area, view) {
     target: null,
     label: '',
     ornaments: [],
-    candles: 0,
-    mineLit: false,
+
     floors: 0,
     hasCocoa: false,
     photo: false,
@@ -76,7 +77,10 @@ export function createController(canvas, config, area, view) {
     target && (target.kind !== 'ribbon' || !scene.collected.has(target.value));
   const seatOf = (p) =>
     area === 'church' && Number.isInteger(p.seat) ? SANCTUARY_SEATS[p.seat] : null;
-  const centered = () => view.center();
+  const centered = () => {
+    view.center();
+    scene.zoom = 1;
+  };
   function status(text = '') {
     if (text === scene.label) return;
     scene.label = text;
@@ -216,7 +220,7 @@ export function createController(canvas, config, area, view) {
     if (!available(goal) || executing.has(goal.id)) return false;
     if (goal.id && intent?.goal.id === goal.id) return true;
     cancel();
-    centered();
+    if (!view.yaw?.() && canvas.dataset?.render === 'map') view.center();
     arriving = false;
     intent = { goal, phase: 'planning' };
     scene.target = goal.id;
@@ -243,9 +247,8 @@ export function createController(canvas, config, area, view) {
     if (x || y) {
       if (paused() || scene.photo) return;
       finish();
-      centered();
-      local.sitting = local.seat != null;
-      if (local.seat != null) askToStand();
+      if (canvas.dataset?.render === 'map') view.center();
+      if (local.seat != null) return;
     }
     steerX = x;
     steerY = y;
@@ -257,7 +260,16 @@ export function createController(canvas, config, area, view) {
       pressing = choice != null;
       scene.pressed = typeof choice === 'string' ? choice : null;
     },
-    commit: go,
+    manual: () => local.seat == null && !scene.photo,
+    interact: config.interact,
+    commit: (choice) => (choice === 'map' ? config.openMap?.() : go(choice)),
+    zoom: (k) => {
+      scene.zoom = clamp(
+        scene.zoom * k,
+        area === 'plaza' ? 0.72 : 0.86,
+        area === 'plaza' ? 1.42 : 1.32,
+      );
+    },
     pan: (dx, dy) => view.pan(dx, dy),
     steer,
     near: interactNear,
@@ -265,9 +277,9 @@ export function createController(canvas, config, area, view) {
   });
   function moveByKeys(step) {
     if (local.seat != null) return;
-    const k = step / Math.hypot(steerX, steerY);
-    const x = local.x + (k * steerX) / w,
-      y = local.y + (k * steerY) / d;
+    const vector = heading(steerX, steerY, view.yaw?.() || 0);
+    const x = local.x + (step * vector.x) / w,
+      y = local.y + (step * vector.y) / d;
     if (direct(area, local, { x, y })) {
       local.x = x;
       local.y = y;
@@ -346,6 +358,10 @@ export function createController(canvas, config, area, view) {
     const dt = previousTime == null ? 0 : clamp((time - previousTime) / 1000, 0, 0.25);
     previousTime = time;
     const frozen = paused();
+    if (stick) {
+      const hide = !!(frozen || scene.photo || local.seat != null);
+      if (stick.hidden !== hide) stick.hidden = hide;
+    }
     if (frozen && !wasPaused) {
       input.reset();
       if (local.walking) sendMove();
@@ -448,6 +464,26 @@ export function createController(canvas, config, area, view) {
   return {
     go,
     center: centered,
+    resetInput: input.reset,
+    swapRenderer() {
+      input.reset();
+      view.swap?.();
+      centered();
+    },
+    zoomBy(delta) {
+      scene.zoom = clamp(
+        scene.zoom * Math.pow(1.19, delta),
+        area === 'plaza' ? 0.72 : 0.86,
+        area === 'plaza' ? 1.42 : 1.32,
+      );
+    },
+    snapshot: () => ({
+      x: local.x,
+      y: local.y,
+      direction: local.direction,
+      zoom: scene.zoom,
+      yaw: view.yaw?.() || 0,
+    }),
     cancel,
     say,
     setPosition,
@@ -481,10 +517,7 @@ export function createController(canvas, config, area, view) {
     setFloors(value) {
       scene.floors = value;
     },
-    setCandles(count, mine) {
-      scene.candles = count;
-      scene.mineLit = !!mine;
-    },
+
     setCollectedRibbons(ids) {
       scene.collected = new Set(ids);
       if (intent && !available(intent.goal)) finish();

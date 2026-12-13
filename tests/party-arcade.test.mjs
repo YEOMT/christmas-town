@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { align } from './crane-fixture.mjs';
 import test from 'node:test';
 import { CHUTE, createCraneModel } from '../dist/party-crane-model.js';
 
@@ -11,8 +12,7 @@ function advance(m, seconds, each = () => {}) {
 }
 function holdOver(m, obj, offset = 0) {
   const p = obj.body.position;
-  m.aim(p.x + offset, p.z);
-  advance(m, 2.5);
+  align(m, p.x + offset, p.z);
   assert.equal(m.drop(), true);
   assert.equal(m.drop(), false, 'only one drop command per cycle');
 }
@@ -40,7 +40,7 @@ test('all three dissimilarly shaped rigid prizes are lifted by actual contacts a
   assert.deepEqual([...m.items], ['gold', 'incense', 'myrrh']);
 });
 test('an off-centre capture tilts, lifts and slips back onto the tray without a prize', () => {
-  const m = createCraneModel(7),
+  const m = createCraneModel(1),
     o = m.objects.find((p) => p.id === 'incense');
   // The reduced vessel's widest radius is now 0.369. A 0.43 miss is outside
   // its silhouette, so test an off-centre grab *on* the vessel's shoulder.
@@ -60,8 +60,7 @@ test('an off-centre capture tilts, lifts and slips back onto the tray without a 
 test('empty drop and hover above delivery chute never award an item', () => {
   const m = createCraneModel(8),
     o = m.objects.find((p) => p.id === 'gold');
-  m.aim(CHUTE.x, CHUTE.z);
-  advance(m, 2);
+  align(m, CHUTE.x, CHUTE.z, 2);
   m.drop();
   advance(m, 6);
   assert.equal(m.deliveries.length, 0);

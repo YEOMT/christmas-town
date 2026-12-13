@@ -390,7 +390,7 @@ await allow('star flight presence accepted', `${room}/players/${bob}/game`, {
 await allow('three-game ceremony total accepted', `${room}/controlV4/finalResults`, {
   uid: alice,
   method: 'PUT',
-  body: { edition: 4, time: now, scores: [{ id: bob, name: '마을 친구', total: 300, rounds: 4 }] },
+  body: { edition: 5, time: now, scores: [{ id: bob, name: '마을 친구', total: 300, rounds: 4 }] },
 });
 await deny(
   'negative points denied for active games',

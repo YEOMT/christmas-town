@@ -48,6 +48,7 @@
             tabindex="0"
             aria-label="크리스마스 마을. 화면을 누르거나 방향키로 이동하세요."
           ></canvas>
+          <div id="walk-stick" hidden aria-hidden="true"><span></span></div>
           <header class="town-hud">
             <div class="town-location">
               <img src="assets/star.svg" alt="" />
@@ -75,16 +76,17 @@
           <div class="camera-tool" aria-label="시야 조절">
             <button id="camera-plus" aria-label="확대"><i data-lucide="plus"></i></button>
             <button id="camera-minus" aria-label="축소"><i data-lucide="minus"></i></button>
-            <button id="camera-center" aria-label="내 위치"><i data-lucide="locate-fixed"></i></button>
+            <button id="camera-center" aria-label="시점과 확대 초기화" title="기본 시점으로 돌아가기"><i data-lucide="compass"></i></button>
             <button id="camera-start" aria-label="사진 모드"><i data-lucide="camera"></i></button>
           </div>
           <button id="outdoors" hidden><i data-lucide="door-open"></i>광장으로</button><button id="walk-status" aria-live="polite" hidden></button>
           <div class="photo-actions">
+<button id="pose-hello" class="btn subtle" aria-label="손 흔들기"><i data-lucide="hand"></i></button><button id="pose-love" class="btn subtle" aria-label="하트 포즈"><i data-lucide="heart"></i></button>
             <button id="camera-save" class="btn gold"><i data-lucide="camera"></i>사진 저장</button
             ><button id="camera-end" class="btn subtle">돌아가기</button>
           </div>
           <p id="town-connection-note" class="town-connection-note" role="status" hidden></p>
-          <div class="town-walk-tip" id="move-tip">건물이나 길을 한 번 눌러요</div>
+          <button type="button" class="town-walk-tip" id="move-tip" hidden>이동 안내</button>
         </div>
       </section>
       <nav class="town-dock" aria-label="마을 메뉴">

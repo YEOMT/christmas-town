@@ -106,6 +106,13 @@ try {
   await a.send('pauseChat', { paused: true });
   await wait('chat pause', () => b.state.chatPaused);
   await b.send('chat', { text: '잠시' }, false);
+  await a.send('chat', { text: '다음 경기를 준비해요' });
+  await wait(
+    'host announcement',
+    () =>
+      b.state.chat.at(-1)?.text === '다음 경기를 준비해요' &&
+      b.state.chat.at(-1)?.playerId === a.uid,
+  );
   await a.send('pauseChat', { paused: false });
   const note = RIBBON_LOCATIONS[0];
   await Promise.all(
@@ -140,19 +147,48 @@ try {
   assert.match((await b.send('startAttempt', { gameId: 'race', attemptId }, false)).error, /종목/);
   await b.send('startAttempt', { gameId: 'tower', attemptId });
   await delay(1200);
-  const result = { gameId: 'tower', attemptId, rawScore: 3500, score: 70, seconds: 1 };
+  const result = { gameId: 'tower', attemptId, rawScore: 4000, score: 80, seconds: 1 };
   await b.send('finishAttempt', result);
   await b.send('finishAttempt', result);
   await wait('one result', () => a.state.scores[0]?.rounds === 1);
-  await b.send('profile', { name: '봄별', species: 'cat' });
+  await b.send('profile', {
+    name: '봄별',
+    species: 'cat',
+    frames: 'wire',
+    eyes: 'happy',
+    hairStyle: 'sweep',
+  });
   await wait(
     'avatar and standings match',
     () =>
       a.state.scores[0]?.name === '봄별' &&
-      a.state.players.some((p) => p.name === '봄별' && p.species === 'cat'),
+      a.state.players.some(
+        (p) =>
+          p.name === '봄별' &&
+          p.species === 'cat' &&
+          p.frames === 'wire' &&
+          p.eyes === 'happy' &&
+          p.hairStyle === 'sweep',
+      ),
   );
+  await a.send('publishResults', {}, false);
+  await a.send('start', { gameId: 'tower', durationSeconds: 90 });
+  await wait('official start', () => b.state.round?.layoutSeed != null);
+  await delay(4200);
+  const roundId = b.state.round.id,
+    official = { roundId, gameId: 'tower', rawScore: 500, score: 10, seconds: 1 };
+  await b.send('finish', official);
+  await b.send('finish', official);
+  await wait(
+    'separate awards',
+    () => a.state.officialScores[0]?.total === 10 && a.state.scores[0].total === 80,
+  );
+  await a.send('end', { confirmRound: roundId });
   await a.send('publishResults');
-  await wait('edition four', () => b.state.finalResults?.edition === 4);
+  await wait(
+    'official ceremony',
+    () => b.state.finalResults?.edition === 5 && b.state.finalResults.scores[0].total === 10,
+  );
   for (const n of [10, 30]) {
     await Promise.all(
       Array.from({ length: n - clients.length }, () => client(clients.length).join()),

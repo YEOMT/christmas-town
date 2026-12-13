@@ -198,7 +198,49 @@ try {
   await host.locator('#chat-input').fill('반가워요');
   await host.locator('#chat-send').tap();
   await guest.locator('#chat-log').filter({ hasText: '반가워요' }).waitFor();
+  await host.locator('#dialog-x').tap();
+  await hostMenu.tap();
+  await host.locator('#chat-pause').tap();
+  await guest.waitForFunction(() => document.getElementById('chat-input').disabled);
+  await host.locator('#dialog-x').tap();
+  await host.locator('#town-menu').tap();
+  await host.getByRole('button', { name: /마을 채팅/ }).tap();
+  assert.ok(await host.locator('#chat-input').isEnabled());
+  await host.locator('#chat-input').fill('예배당에서 만나요');
+  await host.locator('#chat-send').tap();
+  await guest.locator('#chat-log').filter({ hasText: '예배당에서 만나요' }).waitFor();
+  await guest.screenshot({ path: 'evidence/notice.jpg' });
+  await host.locator('#dialog-x').tap();
+  await hostMenu.tap();
+  await host.locator('#chat-pause').tap();
+  await guest.waitForFunction(() => !document.getElementById('chat-input').disabled);
+  await host.locator('#dialog-x').tap();
   await guest.locator('#dialog-x').tap();
+  async function collect(p, id) {
+    await p.locator('#daily').tap();
+    await p.locator('[data-note="' + id + '"]').tap();
+    await p.getByRole('button', { name: '이 쪽지 찾으러 가기' }).tap();
+    await p.locator('.christmas-page').waitFor({ timeout: 30000 });
+  }
+  await collect(host, 'chapel-manger');
+  await host.locator('#dialog-x').tap();
+  await collect(host, 'chapel-window');
+  await host.locator('#dialog-x').tap();
+  await collect(guest, 'cafe-book');
+  assert.match(
+    await guest.locator('.journal-progress').textContent(),
+    /내가 찾은 말씀 1\/12 · 우리가 찾은 말씀 3\/12/,
+  );
+  await guest.screenshot({ path: 'evidence/verse12.jpg' });
+  await guest.locator('#dialog-x').tap();
+  console.log('PASS host pause, announcement and independent story progress');
+  await guest.locator('#town-menu').tap();
+  await guest.getByRole('button', { name: '실시간 랭킹' }).tap();
+  await guest.locator('#rank-filter').selectOption('official');
+  assert.match(await guest.locator('#rank-body').innerText(), /공식 경기 기록이 없습니다/);
+  await guest.screenshot({ path: 'evidence/official-ranking.jpg' });
+  await guest.locator('#dialog-x').tap();
+
   await guest.reload();
   await guest.waitForFunction(() => performance.getEntriesByName('town:sceneReady').length > 0);
   assert.equal(await guest.locator('.wardrobe-dialog').count(), 0);
@@ -217,8 +259,10 @@ try {
   await guest.unroute('**/action');
   await submit.tap();
   await guest.locator('.wardrobe-dialog').waitFor({ state: 'detached' });
-  await host.locator('#dialog-x').tap();
   await hostMenu.tap();
+  await host.locator('#game-pick').selectOption('gifts');
+  await host.locator('#game-limit').fill('15');
+  assert.equal(await host.locator('#game-limit').evaluate((n) => n.checkValidity()), false);
   await host.locator('#game-pick').selectOption('tower');
   await host.locator('#game-limit').fill('120');
   await host.locator('#begin-round').tap();
@@ -228,9 +272,17 @@ try {
   for (const p of [host, guest]) {
     assert.equal(await p.locator('.ct-game-dialog .ctg-tag').textContent(), '본경기');
   }
+  host.once('dialog', (d) => d.accept());
   await host.locator('.ctg-close').tap();
   await hostMenu.tap();
+  await host.locator('#host-destination').selectOption('church');
+  await host.locator('#host-travel').tap();
+  await host.screenshot({ path: 'evidence/round-warning.jpg' });
+  await host.getByText('취소 · 경기 계속').tap();
+  assert.ok(await guest.locator('.ct-game-dialog[open]').isVisible());
   await host.locator('#end-round').tap();
+  await host.getByText('미제출 기록 없이 계속').tap();
+  await host.getByText('경기 종료 확정').tap();
   await guest.locator('.ct-game-dialog[open]').waitFor({ state: 'detached' });
   if (process.argv.includes('--portable')) {
     const p = await page(390, 844);

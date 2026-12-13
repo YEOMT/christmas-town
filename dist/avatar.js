@@ -11,6 +11,14 @@ export const EMOTIONS = [
 const TAU = 2 * Math.PI;
 const cache = new Map();
 const toneCache = new Map();
+function rim2d(c, p, x, y, w, h, color) {
+  c.beginPath();
+  if (p.frames === 'square') c.roundRect(x - w, y - h, w * 2, h * 2, 1.45);
+  else c.ellipse(x, y, w, p.frames === 'wire' ? h * 0.87 : h, 0, 0, TAU);
+  c.strokeStyle = p.frames === 'wire' ? '#dda451' : color;
+  c.lineWidth = p.frames === 'wire' ? 0.82 : 1.12;
+  c.stroke();
+}
 function tone(hex, level) {
   const id = hex + level;
   if (toneCache.has(id)) return toneCache.get(id);
@@ -198,26 +206,26 @@ function outerwear(c, p, side, back) {
     w * 0.65,
     -19,
   );
-  if(p.coat==='dress'||p.coat==='pinafore'){
-   const dress=p.coat==='dress';
-   poly(c,ink,-8,-21,8,-21,14,-10,10,-8,-10,-8,-14,-10);
-   for(let i=-2;i<=2;i++) {
-     oval(c,5*i,-9.4,3,1.7,p.trim);
-     if(dress)spark(c,i*4.4,-13.6,1.4,p.trim);
-   }
-   stroke(c,p.trim,1.8,-9,-20,9,-20);
-   if(!back){
-     for(const s of [-1,1])stroke(c,p.trim,1.4,5*s,-30,4*s,-20);
-     poly(c,p.trim,-4,-22,0,-20,4,-22,4,-18,0,-20,-4,-18);
-   }
-  } else if(p.coat==='tux'||p.coat==='varsity'){
-   if(!back){
-    const formal=p.coat==='tux';
-    if(formal)poly(c,'#fff6e4',-5,-30,5,-30,0,-19);
-    else spark(c,-5.8,-22,2.45,p.trim);
-    for(const y of [-19,-15])oval(c,0,y,1,1,'#ffda82');
-   }
-   stroke(c,p.trim,1.3,-w*.86,-11,w*.86,-11);
+  if (p.coat === 'dress' || p.coat === 'pinafore') {
+    const dress = p.coat === 'dress';
+    poly(c, ink, -8, -21, 8, -21, 14, -10, 10, -8, -10, -8, -14, -10);
+    for (let i = -2; i <= 2; i++) {
+      oval(c, 5 * i, -9.4, 3, 1.7, p.trim);
+      if (dress) spark(c, i * 4.4, -13.6, 1.4, p.trim);
+    }
+    stroke(c, p.trim, 1.8, -9, -20, 9, -20);
+    if (!back) {
+      for (const s of [-1, 1]) stroke(c, p.trim, 1.4, 5 * s, -30, 4 * s, -20);
+      poly(c, p.trim, -4, -22, 0, -20, 4, -22, 4, -18, 0, -20, -4, -18);
+    }
+  } else if (p.coat === 'tux' || p.coat === 'varsity') {
+    if (!back) {
+      const formal = p.coat === 'tux';
+      if (formal) poly(c, '#fff6e4', -5, -30, 5, -30, 0, -19);
+      else spark(c, -5.8, -22, 2.45, p.trim);
+      for (const y of [-19, -15]) oval(c, 0, y, 1, 1, '#ffda82');
+    }
+    stroke(c, p.trim, 1.3, -w * 0.86, -11, w * 0.86, -11);
   } else if (p.coat === 'parka') {
     if (back) poly(c, tone(ink, -0.2), -7, -32, 7, -32, 9, -28, 5, -23, 0, -21, -6, -24, -9, -28);
     else {
@@ -424,12 +432,33 @@ function neck(c, p, side, back) {
 }
 // Positions are in the head's own coordinates. Brim Y is the centre of the lower fabric edge.
 const hatFits = {
-  human:  { brimY: -50.5, width: 1,    profileWidth: .89, padX: 17.6, padY: -44.4, profilePadX: -7.7 },
-  dog:    { brimY: -51.1, width: .96,  profileWidth: .87, padX: 18.1, padY: -48.1, profilePadX: -8.8 },
-  cat:    { brimY: -52,   width: .94,  profileWidth: .86, padX: 15.3, padY: -55.2, profilePadX: -9.4 },
-  rabbit: { brimY: -52.2, width: .94,  profileWidth: .86, padX: 10.4, padY: -59,   profilePadX: -8.6 },
-  fox:    { brimY: -52.1, width: .94,  profileWidth: .86, padX: 15.5, padY: -55.4, profilePadX: -9.5 },
-  bear:   { brimY: -51.5, width: .96,  profileWidth: .87, padX: 15.3, padY: -56,   profilePadX: -9.6 },
+  human: { brimY: -50.5, width: 1, profileWidth: 0.89, padX: 17.6, padY: -44.4, profilePadX: -7.7 },
+  dog: {
+    brimY: -51.1,
+    width: 0.96,
+    profileWidth: 0.87,
+    padX: 18.1,
+    padY: -48.1,
+    profilePadX: -8.8,
+  },
+  cat: { brimY: -52, width: 0.94, profileWidth: 0.86, padX: 15.3, padY: -55.2, profilePadX: -9.4 },
+  rabbit: {
+    brimY: -52.2,
+    width: 0.94,
+    profileWidth: 0.86,
+    padX: 10.4,
+    padY: -59,
+    profilePadX: -8.6,
+  },
+  fox: {
+    brimY: -52.1,
+    width: 0.94,
+    profileWidth: 0.86,
+    padX: 15.5,
+    padY: -55.4,
+    profilePadX: -9.5,
+  },
+  bear: { brimY: -51.5, width: 0.96, profileWidth: 0.87, padX: 15.3, padY: -56, profilePadX: -9.6 },
 };
 const closedCaps = new Set(['santa', 'beanie', 'beret']);
 
@@ -438,16 +467,18 @@ function antlerBranch(c, x, y, sign, scale, far) {
   c.translate(x, y);
   c.scale(sign * scale, scale);
   const wood = far ? '#9e765a' : '#b88759';
-  stroke(c, wood, 2.15, 0, .2, .6, -4.7, 3.8, -8.2, 3.7, -13.1);
-  stroke(c, wood, 1.65, 3.6, -8.4, .55, -10.2, .4, -12);
+  stroke(c, wood, 2.15, 0, 0.2, 0.6, -4.7, 3.8, -8.2, 3.7, -13.1);
+  stroke(c, wood, 1.65, 3.6, -8.4, 0.55, -10.2, 0.4, -12);
   stroke(c, wood, 1.6, 1.9, -6.4, 6.3, -8.4);
   oval(c, 0, 0, 2.05, 1.18, '#966752');
   c.restore();
 }
 function headband(c, p, side, back, farBow) {
-  const fit = (hatFits[p.species]||hatFits.human), a = p.trim;
-  const isMuff = p.hat === 'earmuffs', isAntlers = p.hat === 'antlers';
-  const ink = isMuff ? tone(a, -.28) : isAntlers ? '#a76258' : a;
+  const fit = hatFits[p.species] || hatFits.human,
+    a = p.trim;
+  const isMuff = p.hat === 'earmuffs',
+    isAntlers = p.hat === 'antlers';
+  const ink = isMuff ? tone(a, -0.28) : isAntlers ? '#a76258' : a;
   const width = isMuff ? fit.padX : 16.5;
   const temple = isMuff ? fit.padY : -49.8;
   const crown = !isAnimal(p.species) ? -63 : side ? -60.8 : -61.8;
@@ -459,11 +490,18 @@ function headband(c, p, side, back, farBow) {
     // The far end passes behind the skull in profile. The visible end meets the near temple.
     const x = isMuff ? fit.profilePadX : -10.7;
     c.moveTo(x, temple);
-    c.bezierCurveTo(x - 2.2, Math.min(crown + 2.8, temple - 3.6), -5.8, crown - .8, 1.7, crown + .1);
+    c.bezierCurveTo(
+      x - 2.2,
+      Math.min(crown + 2.8, temple - 3.6),
+      -5.8,
+      crown - 0.8,
+      1.7,
+      crown + 0.1,
+    );
   } else {
     c.moveTo(-width, temple);
-    c.bezierCurveTo(-width + .5, Math.min(temple - 5.2, crown + 2), -7.2, crown, 0, crown);
-    c.bezierCurveTo(7.2, crown, width - .5, Math.min(temple - 5.2, crown + 2), width, temple);
+    c.bezierCurveTo(-width + 0.5, Math.min(temple - 5.2, crown + 2), -7.2, crown, 0, crown);
+    c.bezierCurveTo(7.2, crown, width - 0.5, Math.min(temple - 5.2, crown + 2), width, temple);
   }
   c.strokeStyle = ink;
   c.lineWidth = isMuff ? 2.5 : 2.05;
@@ -474,42 +512,45 @@ function headband(c, p, side, back, farBow) {
     for (const x of centers) {
       c.save();
       c.translate(x, fit.padY);
-      c.rotate(side ? -.15 : Math.sign(x) * (animalCup ? .32 : .14));
-      oval(c, 0, 0, animalCup ? 4.4 : 4.75, animalCup ? 4.9 : 6.1, tone(a, -.28));
-      oval(c, -.5, -.45, animalCup ? 3.4 : 3.55, animalCup ? 3.9 : 4.8, tone(a, .39));
-      oval(c, -1.25, -1.65, 1.45, .75, tone(a, .55), -.26);
+      c.rotate(side ? -0.15 : Math.sign(x) * (animalCup ? 0.32 : 0.14));
+      oval(c, 0, 0, animalCup ? 4.4 : 4.75, animalCup ? 4.9 : 6.1, tone(a, -0.28));
+      oval(c, -0.5, -0.45, animalCup ? 3.4 : 3.55, animalCup ? 3.9 : 4.8, tone(a, 0.39));
+      oval(c, -1.25, -1.65, 1.45, 0.75, tone(a, 0.55), -0.26);
       c.restore();
     }
   } else if (isAntlers) {
-    const x = p.species === 'rabbit' ? 13.3 : ['cat','fox'].includes(p.species) ? 7.8 : 9.4;
+    const x = p.species === 'rabbit' ? 13.3 : ['cat', 'fox'].includes(p.species) ? 7.8 : 9.4;
     if (side) {
-      antlerBranch(c, 1.5, crown + .1, 1, .78, true);
-      antlerBranch(c, -8.3, crown + 2.6, -1, .98, false);
+      antlerBranch(c, 1.5, crown + 0.1, 1, 0.78, true);
+      antlerBranch(c, -8.3, crown + 2.6, -1, 0.98, false);
     } else {
-      const base = crown + (x > 12 ? 4.4 : x < 8 ? .65 : 1.4);
+      const base = crown + (x > 12 ? 4.4 : x < 8 ? 0.65 : 1.4);
       for (const sign of [-1, 1]) antlerBranch(c, sign * x, base, sign, 1, false);
     }
     if (!back) {
-      const x = side ? -8.8 : -9.9, y = crown + (side ? 3.2 : 2.1);
-      oval(c, x - 1.3, y + .5, 2.3, 1.25, '#729c77', -.56);
-      oval(c, x + .6, y + .55, 1.23, 1.3, '#dc7367');
+      const x = side ? -8.8 : -9.9,
+        y = crown + (side ? 3.2 : 2.1);
+      oval(c, x - 1.3, y + 0.5, 2.3, 1.25, '#729c77', -0.56);
+      oval(c, x + 0.6, y + 0.55, 1.23, 1.3, '#dc7367');
     }
   } else {
-    const x = side ? (farBow ? .8 : -9.8) : -12.8;
-    const y = crown + (side ? (farBow ? .25 : 4.1) : 3.75);
+    const x = side ? (farBow ? 0.8 : -9.8) : -12.8;
+    const y = crown + (side ? (farBow ? 0.25 : 4.1) : 3.75);
     c.translate(x, y);
-    if (side && farBow) c.scale(.55, .64);
-    c.rotate(side ? -.13 : -.24);
-    poly(c, a, -.6, -.4, -7, -4.6, -7.4, 1.8, -4.5, 2.6, -.3, .8);
-    poly(c, tone(a, .32), .1, -.7, 4.8, -6, 7.2, -4.1, 5.7, .65, 1.1, 1);
-    stroke(c, tone(a, -.16), .6, -5.2, -.9, -1.9, .1);
-    oval(c, 0, 0, 1.75, 1.7, tone(a, -.28));
+    if (side && farBow) c.scale(0.55, 0.64);
+    c.rotate(side ? -0.13 : -0.24);
+    poly(c, a, -0.6, -0.4, -7, -4.6, -7.4, 1.8, -4.5, 2.6, -0.3, 0.8);
+    poly(c, tone(a, 0.32), 0.1, -0.7, 4.8, -6, 7.2, -4.1, 5.7, 0.65, 1.1, 1);
+    stroke(c, tone(a, -0.16), 0.6, -5.2, -0.9, -1.9, 0.1);
+    oval(c, 0, 0, 1.75, 1.7, tone(a, -0.28));
   }
   c.restore();
 }
 
 function capFabric(c, p) {
-  const a = p.trim, sh = tone(a, -.24), hi = tone(a, .38);
+  const a = p.trim,
+    sh = tone(a, -0.24),
+    hi = tone(a, 0.38);
   if (p.hat === 'beanie') {
     poly(
       c,
@@ -663,13 +704,13 @@ function hat(c, p, side, back, farBow = false) {
     headband(c, p, side, back, farBow);
     return;
   }
-  const fit = (hatFits[p.species]||hatFits.human);
+  const fit = hatFits[p.species] || hatFits.human;
   c.save();
   // Scale around the forehead seam, never around the character's feet.
   c.translate(side ? -1.2 : 0, fit.brimY);
   const width = side ? fit.profileWidth : fit.width;
   const mirrored = back || (side && p.hat === 'santa');
-  c.scale(mirrored ? -width : width, !isAnimal(p.species) ? 1 : .91);
+  c.scale(mirrored ? -width : width, !isAnimal(p.species) ? 1 : 0.91);
   c.translate(0, 50);
   capFabric(c, p);
   c.restore();
@@ -856,13 +897,9 @@ function features(c, p, side, emotion, blink) {
     oval(c, mouth + 0.1, -35.9, 1.4, 0.55, '#efa18e');
   } else stroke(c, '#976960', 0.85, mouth - 1.8, -36.7, mouth, -36.1, mouth + 1.6, -36.8);
   if (!side) poly(c, tone(p.skin, -0.14), -1.5, -40, 0, -41, 1.6, -39.8, 0.1, -39.1);
-  if (p.accessory === 'glasses') {
+  if (p.frames && p.frames !== 'none') {
     for (const x of xs) {
-      c.beginPath();
-      c.ellipse(x, -42.4, 4.6, 4.1, 0, 0, TAU);
-      c.strokeStyle = tone(p.trim, -0.55);
-      c.lineWidth = 1.1;
-      c.stroke();
+      rim2d(c, p, x, -42.4, 4.6, 4.1, tone(p.trim, -0.55));
     }
     if (side) stroke(c, tone(p.trim, -0.55), 1.05, -10, -45, 1, -44, 4, -43.4);
     else {
@@ -872,45 +909,59 @@ function features(c, p, side, emotion, blink) {
     }
   }
 }
-function robotHead(c,p,side,back,emotion,blink,farBow){
- const shell=p.fur, lamp=p.hair;
- const pad = (x,y,w,h,r,color)=>{
-   c.beginPath(); c.roundRect(x,y,w,h,r); c.fillStyle=color; c.fill();
- };
- if(!closedCaps.has(p.hat)){
-  const a=side?-6:9;
-  stroke(c,'#364564',1.5,a,-54,a+2,-65);
-  oval(c,a+2,-65,3,3,'#405468'); oval(c,a+2,-65,2,2,lamp);
- }
- const width=side?29:36;
- pad(-width/2,-58,width,27,9,soft(c,-12,-55,7,-28,tone(shell,.28),tone(shell,-.28)));
- pad(-width/2+1,-56,width-2,21,7,shell);
- if(back){
-  pad(-12,-52,24,15,4,tone(shell,-.24));
-  for(let i=0;i<3;i++)pad(-6,-49+i*3,12,1.4,.7,'#40546a');
- }else{
-  pad(side?5:-15.7,-54,side?10.8:31.4,19,6,'#14273c');
-  for(const x of side?[11]:[-7,7]){
-   if(blink||p.marking==='blaze'||emotion==='joy')stroke(c,lamp,1.65,x-2.45,-43,x,-45.4,x+2.45,-43);
-   else if(p.marking==='patch')heart(c,x,-45,.82,lamp);
-   else if(p.marking==='speckles')spark(c,x,-45,3.7,lamp);
-   else pad(x-1.76,-48.8,3.52,7.1,1.74,lamp);
+function robotHead(c, p, side, back, emotion, blink, farBow) {
+  const shell = p.fur,
+    lamp = p.hair;
+  const pad = (x, y, w, h, r, color) => {
+    c.beginPath();
+    c.roundRect(x, y, w, h, r);
+    c.fillStyle = color;
+    c.fill();
+  };
+  if (!closedCaps.has(p.hat)) {
+    const a = side ? -6 : 9;
+    stroke(c, '#364564', 1.5, a, -54, a + 2, -65);
+    oval(c, a + 2, -65, 3, 3, '#405468');
+    oval(c, a + 2, -65, 2, 2, lamp);
   }
-  if(!side){
-   stroke(c,lamp,1.1,-2,-41,0,-39.3,2,-41);
-   for(const s of [-1,1])oval(c,s*11,-40.2,1.9,.83,'#ff8580');
+  const width = side ? 29 : 36;
+  pad(
+    -width / 2,
+    -58,
+    width,
+    27,
+    9,
+    soft(c, -12, -55, 7, -28, tone(shell, 0.28), tone(shell, -0.28)),
+  );
+  pad(-width / 2 + 1, -56, width - 2, 21, 7, shell);
+  if (back) {
+    pad(-12, -52, 24, 15, 4, tone(shell, -0.24));
+    for (let i = 0; i < 3; i++) pad(-6, -49 + i * 3, 12, 1.4, 0.7, '#40546a');
+  } else {
+    pad(side ? 5 : -15.7, -54, side ? 10.8 : 31.4, 19, 6, '#14273c');
+    for (const x of side ? [11] : [-7, 7]) {
+      if (blink || p.marking === 'blaze' || emotion === 'joy')
+        stroke(c, lamp, 1.65, x - 2.45, -43, x, -45.4, x + 2.45, -43);
+      else if (p.marking === 'patch') heart(c, x, -45, 0.82, lamp);
+      else if (p.marking === 'speckles') spark(c, x, -45, 3.7, lamp);
+      else pad(x - 1.76, -48.8, 3.52, 7.1, 1.74, lamp);
+    }
+    if (!side) {
+      stroke(c, lamp, 1.1, -2, -41, 0, -39.3, 2, -41);
+      for (const s of [-1, 1]) oval(c, s * 11, -40.2, 1.9, 0.83, '#ff8580');
+    }
   }
- }
- for(const x of side?[-6]:[-18.1,18.1]){
-  pad(x-3.1,-49.3,6.2,10,3,'#364461');pad(x-2.3,-47.8,4.6,7,2.3,p.trim);
-  oval(c,x,-44.5,1.4,1.9,lamp);
- }
- if(!back&&p.accessory==='glasses'){
-  for(const x of side?[11]:[-7,7]){
-   c.beginPath(); c.arc(x,-45,5.5,0,TAU); c.strokeStyle=p.trim; c.lineWidth=1; c.stroke();
+  for (const x of side ? [-6] : [-18.1, 18.1]) {
+    pad(x - 3.1, -49.3, 6.2, 10, 3, '#364461');
+    pad(x - 2.3, -47.8, 4.6, 7, 2.3, p.trim);
+    oval(c, x, -44.5, 1.4, 1.9, lamp);
   }
- }
- hat(c,p,side,back,farBow);
+  if (!back && p.frames && p.frames !== 'none') {
+    for (const x of side ? [11] : [-7, 7]) {
+      rim2d(c, p, x, -45, 5.5, 5.5, p.trim);
+    }
+  }
+  hat(c, p, side, back, farBow);
 }
 function head(c, p, side, back, emotion, blink, farBow) {
   c.save();
@@ -919,7 +970,12 @@ function head(c, p, side, back, emotion, blink, farBow) {
     c.rect(-36, -61, 72, 42);
     c.clip();
   }
-  if(p.species==='girl' && p.hairStyle==='tuft') { oval(c,side?-16:0,-40,7,14,p.hair);c.save();oval(c,side?-16:0,-51,5,3,p.trim);c.restore();}
+  if (p.species === 'girl' && p.hairStyle === 'tuft') {
+    oval(c, side ? -16 : 0, -40, 7, 14, p.hair);
+    c.save();
+    oval(c, side ? -16 : 0, -51, 5, 3, p.trim);
+    c.restore();
+  }
   hairBack(c, p, side, back);
   if (!back) {
     const face = soft(c, -10, -55, 15, -32, tone(p.skin, 0.23), tone(p.skin, -0.08));
@@ -966,7 +1022,10 @@ function head(c, p, side, back, emotion, blink, farBow) {
     }
     fringe(c, p, side, false);
     features(c, p, side, emotion, blink);
-    if(p.species==='girl'&&!side){spark(c,-13,-48,2.3,p.trim);for(const x of [-11,11])oval(c,x,-39,2.8,1.1,'#ef9890');}
+    if (p.species === 'girl' && !side) {
+      spark(c, -13, -48, 2.3, p.trim);
+      for (const x of [-11, 11]) oval(c, x, -39, 2.8, 1.1, '#ef9890');
+    }
   } else fringe(c, p, false, true);
   c.restore();
   hat(c, p, side, back, farBow);
@@ -1101,14 +1160,15 @@ function capEarOpenings(c, p, side, back, swing) {
   const rabbit = p.species === 'rabbit';
   for (const sign of side ? [-1] : [-1, 1]) {
     const x = side ? (rabbit ? -9.5 : -11.7) : sign * (rabbit ? 9 : 15.1);
-    const y = (rabbit ? -62.2 : p.species === 'bear' ? -59.7 : -60.9) + (p.hat === 'beret' ? .7 : 0);
+    const y =
+      (rabbit ? -62.2 : p.species === 'bear' ? -59.7 : -60.9) + (p.hat === 'beret' ? 0.7 : 0);
     const w = rabbit ? 5.2 : 7.2;
     c.save();
     c.beginPath();
     c.moveTo(x - w, -88);
     c.lineTo(x + w, -88);
-    c.lineTo(x + w, y - .55);
-    c.quadraticCurveTo(x, y + 2.1, x - w, y - .55);
+    c.lineTo(x + w, y - 0.55);
+    c.quadraticCurveTo(x, y + 2.1, x - w, y - 0.55);
     c.closePath();
     c.clip();
     animalEars(c, p, side, back, swing, sign);
@@ -1468,7 +1528,7 @@ function animalFace(c, p, side, back, emotion, blink, swing, farBow) {
   } else {
     const cat = species === 'cat',
       fox = species === 'fox';
-    if (p.marking === 'plain') {
+    if (p.marking === 'plain' && !cat) {
       const origin = side ? 6 : 0;
       if (cat || fox) {
         for (const [x, y, tilt] of [
@@ -1535,14 +1595,10 @@ function animalFace(c, p, side, back, emotion, blink, swing, farBow) {
         stroke(c, tone(fur, -0.35), 0.6, bx + s * 0.8, -38, bx + s * (cat ? 9.4 : 6.5), -36.7);
       }
     }
-    if (p.accessory === 'glasses') {
+    if (p.frames && p.frames !== 'none') {
       const xs = side ? [7.3] : [-8.2, 8.2];
       for (const x of xs) {
-        c.beginPath();
-        c.ellipse(x, -44, 4.7, 4.35, 0, 0, TAU);
-        c.strokeStyle = tone(p.trim, -0.62);
-        c.lineWidth = 1.12;
-        c.stroke();
+        rim2d(c, p, x, -44, 4.7, 4.35, tone(p.trim, -0.62));
       }
       if (side) stroke(c, tone(p.trim, -0.62), 1, -10, -47, -1, -46.5, 3, -45.2);
       else stroke(c, tone(p.trim, -0.62), 1, -3.6, -44.7, 0, -45.2, 3.6, -44.7);
@@ -1678,10 +1734,10 @@ function animalTail(c, p, side, back, swing) {
   }
   c.restore();
 }
-function frames(direction, step, time, emotion) {
+function frames(direction, step, time, emotion, p) {
   const gait = step ? 1 + Math.floor(((((step % TAU) + TAU) % TAU) / TAU) * 12) : 0;
   const mood = emotion ? Math.floor(time * 7) % 8 : 0;
-  const blink = !emotion && time % 5.4 > 5.18 && time % 5.4 < 5.34;
+  const blink = p.eyes === 'happy' || (!emotion && time % 5.4 > 5.18 && time % 5.4 < 5.34);
   return { direction, gait, mood, blink };
 }
 function body(c, p, dir, gait, emotion, beat, blink, seated) {
@@ -1719,7 +1775,7 @@ function body(c, p, dir, gait, emotion, beat, blink, seated) {
   c.save();
   c.translate(0, -(emotion === 'surprise' ? 1.1 : 0));
   c.rotate(gait ? Math.sin(angle) * 0.017 : 0);
-  if (p.species === 'robot') robotHead(c,p,side,back,emotion,blink,dir==='left');
+  if (p.species === 'robot') robotHead(c, p, side, back, emotion, blink, dir === 'left');
   else if (isPerson(p.species)) head(c, p, side, back, emotion, blink, dir === 'left');
   else animalFace(c, p, side, back, emotion, blink, swing, dir === 'left');
   c.restore();
@@ -1756,7 +1812,7 @@ export function drawAvatar(ctx, profile, x, feet, scale, pose = {}) {
   const p = normalizeLook(profile),
     direction = pose.direction || 'front';
   const emotion = EMOTIONS.find((e) => e.text === pose.emotion || e.id === pose.emotion)?.id || '';
-  const { gait, mood, blink } = frames(direction, pose.step || 0, pose.time || 0, emotion);
+  const { gait, mood, blink } = frames(direction, pose.step || 0, pose.time || 0, emotion, p);
   const seated = !!pose.seated;
   if (pose.shadow !== false) shade(ctx, x, feet, scale);
   if (pose.detail || typeof document === 'undefined') {

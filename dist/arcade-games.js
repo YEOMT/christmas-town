@@ -121,7 +121,9 @@ function stationView(ctx, id, height, background, limit) {
   const controls = element('div', 'arc-controls');
   footer.append(controls);
 
-  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  const reduced =
+    (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) ||
+    globalThis.document?.documentElement?.classList.contains('still');
   const listeners = [];
   let clock = 0,
     stamp = performance.now(),
@@ -227,13 +229,15 @@ function stationView(ctx, id, height, background, limit) {
     for (let i = 0; i < (large ? 12 : 6); i++) {
       const angle = i * 2.39996,
         dist = ((i % 3) + 2) * (large ? 8 : 5);
-      const p = ribbons && i % 2
-        ? svg('path', {
-            d: 'M0 0Q-7-7-6-2T0 0Q7-7 6-2T0 0L3 5 0 3 -3 5Z',
-            fill: ['#fff0af', '#ff7f86', '#95ffdc'][i % 3],
-            stroke: '#8e495c', 'stroke-width': .48,
-          })
-        : svg('path', { d: 'm0-4 1 3 3 1-3 1-1 3-1-3-3-1 3-1Z', fill: color });
+      const p =
+        ribbons && i % 2
+          ? svg('path', {
+              d: 'M0 0Q-7-7-6-2T0 0Q7-7 6-2T0 0L3 5 0 3 -3 5Z',
+              fill: ['#fff0af', '#ff7f86', '#95ffdc'][i % 3],
+              stroke: '#8e495c',
+              'stroke-width': 0.48,
+            })
+          : svg('path', { d: 'm0-4 1 3 3 1-3 1-1 3-1-3-3-1 3-1Z', fill: color });
       p.setAttribute(
         'style',
         '--dx:' + Math.cos(angle) * dist + 'px;--dy:' + (Math.sin(angle) * dist - 7) + 'px',
@@ -315,18 +319,17 @@ function stationView(ctx, id, height, background, limit) {
 }
 
 function touchButton(view, label, action, style) {
-  let down = -Infinity;
   const button = view.button(
     label,
     (e) => {
-      if (e?.detail === 0 || performance.now() - down > 1000) action();
+      if (e?.detail === 0 && !e?.pointerType) action();
     },
     style,
   );
   view.listen(button, 'pointerdown', (e) => {
     if (e.button > 0 || e.isPrimary === false) return;
     e.preventDefault();
-    down = performance.now();
+
     action();
   });
   return button;
@@ -407,7 +410,10 @@ function tower(ctx) {
     });
   const centre = svg('line', { stroke: '#ffeeac', 'stroke-width': 1.1, 'stroke-dasharray': '2 2' });
   const landing = svg('path', {
-    fill: '#fff1ac', stroke: '#543647', 'stroke-width': 1.35, 'stroke-linejoin': 'round',
+    fill: '#fff1ac',
+    stroke: '#543647',
+    'stroke-width': 1.35,
+    'stroke-linejoin': 'round',
   });
   const aim = svg('g', { 'aria-hidden': 'true' });
   const pointer = svg('path', { stroke: '#3e3245', 'stroke-width': 1.6 });
@@ -429,7 +435,9 @@ function tower(ctx) {
     ending = null,
     zoomAt = 0,
     lastDrop = -1;
-  const themes = ['크리스마스 마을', '눈 덮인 전나무 숲', '오로라 하늘', '산타의 밤하늘'];
+  const prior = ctx.profile?.record?.rawScore;
+  const isRecord = () => ctx.mode !== 'practice' && Number.isFinite(prior) && points > prior;
+  const themes = ['크리스마스 마을', '눈 덮인 전나무 숲', '오로라 하늘', '별이 빛나는 밤하늘'];
   const lower = (n) => 252 - n * floorHeight;
   function boxX(t) {
     const route = 344 - width,
@@ -467,9 +475,10 @@ function tower(ctx) {
     landing.setAttribute('fill', centred ? '#fffbd9' : linedUp ? '#ffda75' : '#ad817b');
     aim.setAttribute('transform', 'translate(' + (x + width / 2).toFixed(2) + ' ' + (y - 8) + ')');
     pointer.setAttribute('fill', centred ? '#fff099' : linedUp ? '#a4fbe5' : '#f99788');
-    pointer.setAttribute('d', centred
-      ? 'M0-17 3-12 9-11 5-6 6 0 0-3-6 0-5-6-9-11-3-12Z'
-      : 'M-6-10H6L0-3Z');
+    pointer.setAttribute(
+      'd',
+      centred ? 'M0-17 3-12 9-11 5-6 6 0 0-3-6 0-5-6-9-11-3-12Z' : 'M-6-10H6L0-3Z',
+    );
     const scroll = Math.max(0, (n - 7) * floorHeight);
     towerGroup.setAttribute('transform', 'translate(0 ' + scroll + ')');
     v.hud(
@@ -507,7 +516,7 @@ function tower(ctx) {
     v.tone(missed ? 196 : 784, 0.23, 'triangle');
   }
   function drop() {
-    if (!v.active || ending !== null) return;
+    if (!v.active || ending !== null || ctx.canInput?.() === false) return;
     const t = v.time();
     if (t >= 75) {
       closeTower(75, false);
@@ -562,7 +571,9 @@ function tower(ctx) {
         v.putEffect(fragment, 600);
       }
     }
+    const before = isRecord();
     points += gain;
+    const firstRecord = !before && isRecord();
     previous = { x: nextX, w: nextW };
     const row = svg('g', {
       transform: 'translate(' + nextX.toFixed(2) + ' ' + lower(n) + ')',
@@ -570,6 +581,21 @@ function tower(ctx) {
     });
     row.innerHTML = '<g class="arc-land">' + ribbonBox(nextW, 14, n) + '</g>';
     towerGroup.append(row);
+    if (nextW > old.w) {
+      // Tint exactly the regained intervals, including one-sided growth at either boundary.
+      const strips = svg('g', { 'data-recovery': nextW - old.w });
+      for (const [x, w] of [
+        [0, old.x - nextX],
+        [old.x + old.w - nextX, nextX + nextW - old.x - old.w],
+      ]) {
+        if (w > 0) strips.append(svg('rect', { x, y: 0, width: w, height: 14, fill: '#ffe098' }));
+      }
+      row.append(strips);
+    }
+    if (!v.reduced) {
+      v.back.setAttribute('transform', 'translate(0 ' + (n % 10) * 1.6 + ') scale(1.07)');
+      v.back.setAttribute('style', 'transform-origin:50% 100%;transition:transform .35s ease-out');
+    }
     towerGroup.append(guide, centre, landing, moving, aim);
     const bonus =
       perfect && streak % 3 === 0 && old.w < baseWidth
@@ -578,13 +604,16 @@ function tower(ctx) {
           ? ' · 회복까지 ' + (3 - (streak % 3)) + '번'
           : '';
     v.setLine(
-      perfect
-        ? '정중앙! · ' + streak + '연속 +' + gain + bonus
-        : '착지 +100 · 너비 ' + Math.round((nextW / baseWidth) * 100) + '%',
+      (firstRecord ? '개인 최고 경신! · ' : '') +
+        (perfect
+          ? '정중앙! · ' + streak + '연속 +' + gain + bonus
+          : '착지 +100 · 너비 ' + Math.round((nextW / baseWidth) * 100) + '%'),
       perfect ? 'gold' : 'hit',
     );
     v.tone(
-      perfect ? [392, 440, 494, 523, 587, 659, 740, 784, 880, 988, 1047, 1175][Math.min(streak, 12) - 1] : 247,
+      perfect
+        ? [392, 440, 494, 523, 587, 659, 740, 784, 880, 988, 1047, 1175][Math.min(streak, 12) - 1]
+        : 247,
       perfect ? 0.15 : 0.09,
       perfect ? 'sine' : 'triangle',
     );
@@ -620,7 +649,7 @@ function tower(ctx) {
   setNext(0);
   v.setLine('두 리본이 겹칠 때 한 번 누르세요.');
   ctx.progress?.(themes[0], 0, 10);
-  return v.run((t) => {
+  const update = v.run((t) => {
     if (ending !== null) {
       // A challenge must have been open for at least one second before submission.
       const revealMs = Math.max(
@@ -630,7 +659,7 @@ function tower(ctx) {
       if (performance.now() - zoomAt >= revealMs)
         v.finish(
           points,
-          n + '층 성탄 선물탑을 쌓았어요',
+          (isRecord() ? '개인 최고 경신! · ' : '') + n + '층 성탄 선물탑을 쌓았어요',
           [
             ['탑 높이', n + '층'],
             ['퍼펙트', perfects + '회'],
@@ -645,6 +674,11 @@ function tower(ctx) {
       v.beat(t, t >= 70);
     }
   });
+  update.settle = () => {
+    closeTower(Math.min(75, v.time()), false);
+    return true;
+  };
+  return update;
 }
 
 export const arcadeStations = { tower };

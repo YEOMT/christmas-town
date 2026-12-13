@@ -1,0 +1,11 @@
+{
+  "width": 1366,
+  "height": 768,
+  "wait": 562,
+  "renderWidth": 1256,
+  "fps": 54.44041907360246,
+  "frames": 278,
+  "elapsed": 5106.500000011922,
+  "gpu": "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x0000A7A0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.0.0 Safari/537.36"
+}

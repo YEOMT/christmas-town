@@ -7,7 +7,7 @@ import {
   SANCTUARY_EXHIBITS,
   SANCTUARY_SPEED,
 } from '../dist/sanctuary-nav.js';
-import {SANCTUARY_ENTRY,SANCTUARY_PEWS,SANCTUARY_SEATS} from '../dist/sanctuary-layout.js';
+import { SANCTUARY_ENTRY, SANCTUARY_PEWS, SANCTUARY_SEATS } from '../dist/sanctuary-layout.js';
 import { RIBBON_LOCATIONS } from '../dist/ribbon-locations.js';
 
 function verifyRoute(origin, target) {
@@ -21,11 +21,11 @@ function verifyRoute(origin, target) {
   assert.deepEqual(current, target);
 }
 
-test('church route from the entrance reaches each display, instrument, candle and note', () => {
+test('church route from the entrance reaches each display, instrument and note without retired interactions', () => {
   const notes = RIBBON_LOCATIONS.filter((s) => s.area === 'church');
   assert.equal(notes.length, 3);
   assert.equal(SANCTUARY_EXHIBITS.filter((s) => s.type === 'instrument').length, 4);
-  assert.ok(SANCTUARY_EXHIBITS.some((s) => s.type === 'candle'));
+  assert.ok(!SANCTUARY_EXHIBITS.some((s) => s.type === 'candle'));
   for (const { at } of [...SANCTUARY_EXHIBITS, ...notes]) {
     verifyRoute(SANCTUARY_ENTRY, at);
     verifyRoute(at, SANCTUARY_ENTRY);

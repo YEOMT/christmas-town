@@ -135,7 +135,10 @@ await check('cannot light other candles', false, base + '/candles/host', {
   uid: 'guest',
   body: true,
 });
-await check('light one candle', true, base + '/candles/guest', { uid: 'guest', body: true });
+await check('retired event is read-only even inside the church', false, base + '/candles/guest', {
+  uid: 'guest',
+  body: true,
+});
 await check('other members see candles', true, base + '/candles', { uid: 'host' });
 await check('outsiders cannot see candles', false, base + '/candles', { uid: 'outsider' });
 await check('cannot remove candles', false, base + '/candles/guest', { uid: 'guest', body: null });
@@ -164,17 +167,26 @@ await check('unregistered travel destination denied', false, base + '/controlV4/
 const round = {
   id: 'b'.repeat(24),
   gameId: 'tower',
+  layoutSeed: 7331,
   startedAt: Date.now(),
   members: ['host', 'guest'],
   memberIds: { host: true, guest: true },
   forced: true,
-  durationSeconds: 15,
+  durationSeconds: 90,
 };
 round.startsAt = round.startedAt + 4000;
-round.endsAt = round.startsAt + 15000;
+round.endsAt = round.startsAt + 90000;
 await check('guest cannot start official round', false, base + '/controlV4/round', {
   uid: 'guest',
   body: round,
+});
+await check('missing layout denied', false, base + '/controlV4/round', {
+  uid: 'host',
+  body: { ...round, layoutSeed: null },
+});
+await check('15 second prize grab denied', false, base + '/controlV4/round', {
+  uid: 'host',
+  body: { ...round, gameId: 'gifts', durationSeconds: 15, endsAt: round.startsAt + 15000 },
 });
 await check('host starts timed official round', true, base + '/controlV4/round', {
   uid: 'host',
@@ -192,16 +204,49 @@ await check(
 );
 const live = { ...round, startedAt: Date.now() - 6000 };
 live.startsAt = live.startedAt + 4000;
-live.endsAt = live.startsAt + 15000;
+live.endsAt = live.startsAt + 90000;
 await check('live fixture', true, base + '/controlV4/round', { admin: true, body: live });
+const target = base + '/official35/' + live.id + '/guest';
+const receipt = {
+  id: 'guest',
+  name: '가을',
+  color: '#dadada',
+  gameId: 'tower',
+  roundId: live.id,
+  score: 10,
+  seconds: 1,
+  rawScore: 500,
+  at: Date.now(),
+};
+for (const [label, mod] of [
+  ['wrong identity', { id: 'host' }],
+  ['wrong game', { gameId: 'gifts' }],
+  ['wrong round', { roundId: 'wrong' }],
+  ['bad time', { seconds: 180 }],
+  ['invalid raw score', { rawScore: -1 }],
+]) {
+  await check(label, false, target, { uid: 'guest', body: { ...receipt, ...mod } });
+}
+await check('no other user can submit', false, target, { uid: 'host', body: receipt });
+await check('accept receipt once', true, target, { uid: 'guest', body: receipt });
+await check('receipt immutable', false, target, {
+  uid: 'guest',
+  body: { ...receipt, rawScore: 5000 },
+});
+await check('no receipt deletion', false, target, { uid: 'guest', body: null });
+await check('receipt visible only to attendees', false, target, { uid: 'outsider' });
 await check('participant finishes within round', true, base + '/finished/' + live.id + '/guest', {
   uid: 'guest',
   body: true,
 });
-const late = { ...live, id: 'c'.repeat(24), startedAt: Date.now() - 50000 };
+const late = { ...live, id: 'c'.repeat(24), startedAt: Date.now() - 120000 };
 late.startsAt = late.startedAt + 4000;
-late.endsAt = late.startsAt + 15000;
+late.endsAt = late.startsAt + 90000;
 await check('expired fixture', true, base + '/controlV4/round', { admin: true, body: late });
+await check('no expired receipt', false, base + '/official35/' + late.id + '/guest', {
+  uid: 'guest',
+  body: { ...receipt, roundId: late.id },
+});
 await check('late finish beyond grace denied', false, base + '/finished/' + late.id + '/guest', {
   uid: 'guest',
   body: true,

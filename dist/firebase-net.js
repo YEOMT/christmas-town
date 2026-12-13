@@ -10,6 +10,7 @@ import {
   PLAZA_ENTRY,
 } from './room-core.js';
 import { activeTotal, isArcade } from './score-rules.js';
+import { updateBestRecord } from './room-core.js';
 import { EVENT_ROOM, roomName } from './room-entry.js';
 
 // Official modular CDN SDK; no Cloud Functions, Cloud Run or paid backend.
@@ -168,7 +169,7 @@ async function enter(
     churchSlots: {},
     chat: {},
     ornaments: {},
-    candles: {},
+
     ribbons: {},
   };
 
@@ -203,10 +204,10 @@ async function enter(
     'presence',
     'records',
     'control',
-    'finished',
+    'official35',
     'seats',
     'churchSlots',
-    'candles',
+
     'ribbons',
   ];
   await Promise.all(
@@ -274,20 +275,20 @@ async function enter(
         total: activeTotal(entry.games),
       }));
     state.scores.sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'ko'));
+    state.officialResults = cache.official35 || {};
     state.round = isArcade(cache.control?.round?.gameId) ? plain(cache.control.round) : null;
     if (state.round) {
       state.round.members = Array.isArray(state.round.members)
         ? state.round.members
         : Object.values(state.round.members || {});
-      state.round.finished = Object.keys(cache.finished[state.round.id] || {});
+      state.round.finished = Object.keys(cache.official35?.[state.round.id] || {});
     }
     state.chatPaused = cache.control?.chatPaused === true;
     state.closed = cache.control?.closed === true;
-    state.finalResults =
-      cache.control?.finalResults?.edition === 4 ? cache.control.finalResults : null;
+    state.finalResults = cache.control?.awards35?.edition === 5 ? cache.control.awards35 : null;
     state.travel = cache.control?.travel || null;
     state.ribbons = plain(cache.ribbons || {});
-    state.candles = plain(cache.candles || {});
+
     state.chat = Object.values(cache.chat || {})
       .sort((a, b) => a.time - b.time)
       .slice(-50);
@@ -425,17 +426,7 @@ async function enter(
       emit();
       return;
     }
-    if (type === 'candle') {
-      applyAction(state, id, type, payload, now());
-      if (!cache.candles[id]) {
-        await sdk.runTransaction(at(`candles/${id}`), (lit) => (lit ? undefined : true), {
-          applyLocally: false,
-        });
-        cache.candles[id] = true;
-        emit();
-      }
-      return;
-    }
+
     if (type === 'move' || type === 'gameMove') {
       applyAction(state, id, type, payload, now());
       const next = state.players.find((p) => p.id === id);
@@ -499,10 +490,10 @@ async function enter(
             draft.round = isArcade(control?.round?.gameId)
               ? {
                   ...plain(control.round),
-                  finished: Object.keys(cache.finished[control.round.id] || {}),
+                  finished: Object.keys(cache.official35?.[control.round.id] || {}),
                 }
               : null;
-            draft.finalResults = control?.finalResults?.edition === 4 ? control.finalResults : null;
+            draft.finalResults = control?.awards35?.edition === 5 ? control.awards35 : null;
             draft.chatPaused = control?.chatPaused === true;
             draft.closed = control?.closed === true;
             draft.travel = control?.travel || null;
@@ -513,7 +504,9 @@ async function enter(
               );
             return plain({
               round: draft.round,
-              finalResults: draft.finalResults,
+              // Preserve pre-3.5 published results without including them in current awards.
+              finalResults: control?.finalResults ?? null,
+              awards35: draft.finalResults,
               chatPaused: draft.chatPaused,
               closed: draft.closed,
               travel: draft.travel,
@@ -546,6 +539,24 @@ async function enter(
       const recordId = type === 'finish' ? payload.roundId : payload.attemptId;
       if (!/^[a-f0-9]{24}$/.test(recordId || ''))
         throw Error('기록을 남길 도전을 다시 시작해 주세요.');
+      // The immutable, room-scoped entry is authoritative. The personal record
+      // below is a retryable projection. Never turn a personal attempt into an award.
+      if (type === 'finish') {
+        const draft = plain(state);
+        applyAction(draft, id, type, payload, now());
+        const item = draft.officialResults?.[recordId]?.[id];
+        if (!item) throw Error('공식 경기 기록을 확인하세요.');
+        const receipt = await sdk.runTransaction(
+          at('official35/' + recordId + '/' + id),
+          (v) => (v ? undefined : item),
+          { applyLocally: false },
+        );
+        const saved = receipt.snapshot.val();
+        if (!saved) throw Error('공식 기록을 확인할 수 없어요.');
+        (cache.official35[recordId] ??= {})[id] = saved;
+        payload = saved;
+        emit();
+      }
       let recordError;
       const result = await sdk.runTransaction(
         recordRef,
@@ -554,7 +565,9 @@ async function enter(
           try {
             const draft = plain(state);
             draft.scores = entry ? [entry] : [];
-            applyAction(draft, id, type, payload, now());
+            if (type === 'finish')
+              updateBestRecord(draft, localPlayer, payload, recordId, payload.at);
+            else applyAction(draft, id, type, payload, now());
             const score = draft.scores.find((p) => p.id === id);
             if (!score) throw Error('경기 기록을 확인해 주세요.');
             score.completed = { ...entry?.completed, [recordId]: true };
@@ -570,10 +583,7 @@ async function enter(
         throw recordError || Error('기록을 저장하지 못했어요. 다시 눌러 주세요.');
       checkConnection(started);
       cache.records[id] = result.snapshot.val();
-      if (type === 'finish') {
-        await sdk.set(at(`finished/${recordId}/${id}`), true);
-        (cache.finished[recordId] ||= {})[id] = true;
-      } else {
+      if (type !== 'finish') {
         const next = plain(localPlayer);
         if (next.attempt?.id === recordId) next.attempt.finished = true;
         await writePlayer(next);

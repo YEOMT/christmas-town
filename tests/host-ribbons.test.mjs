@@ -24,7 +24,8 @@ test('only host travels the room, safely moves from church to cafe and ends offi
   applyAction(state, host.id, 'hostTravel', { area: 'church' }, 2000);
   applyAction(state, guest.id, 'seat', { seat: 3 }, 2100);
   applyAction(state, host.id, 'start', { gameId: 'tower' }, 2200);
-  applyAction(state, host.id, 'hostTravel', { area: 'cafe' }, 2300);
+  assert.throws(() => applyAction(state, host.id, 'hostTravel', { area: 'cafe' }, 2300), /미제출/);
+  applyAction(state, host.id, 'hostTravel', { area: 'cafe', confirmRound: state.round.id }, 2300);
   assert.equal(state.round, null);
   assert.ok(!('questPlayers' in state));
   for (const player of state.players) {
@@ -85,7 +86,7 @@ test('fixed ribbon collection uses area and stored pose and is once per player p
 test('official timed round has a synchronized ready period, deadline and bounded result grace', () => {
   const state = room(),
     [host, guest] = state.players;
-  for (const durationSeconds of [0, 14, 601, 60.5, NaN])
+  for (const durationSeconds of [0, 14, 15, 60, 79, 601, 60.5, NaN])
     assert.throws(
       () => applyAction(state, host.id, 'start', { gameId: 'tower', durationSeconds }, 10000),
       /경기 시간/,
@@ -94,9 +95,9 @@ test('official timed round has a synchronized ready period, deadline and bounded
     () => applyAction(state, guest.id, 'start', { gameId: 'tower', durationSeconds: 60 }, 10000),
     /진행자/,
   );
-  applyAction(state, host.id, 'start', { gameId: 'tower', durationSeconds: 60 }, 10000);
+  applyAction(state, host.id, 'start', { gameId: 'tower', durationSeconds: 80 }, 10000);
   const round = state.round;
-  assert.deepEqual([round.forced, round.startsAt, round.endsAt], [true, 14000, 74000]);
+  assert.deepEqual([round.forced, round.startsAt, round.endsAt], [true, 14000, 94000]);
   const result = {
     gameId: 'tower',
     roundId: round.id,
@@ -111,18 +112,18 @@ test('official timed round has a synchronized ready period, deadline and bounded
     guest.id,
     'gameMove',
     { id: 'tower', roundId: round.id, x: 0.2, y: 0.4 },
-    74001,
+    94001,
   );
   assert.equal(guest.game, null);
   assert.throws(
-    () => applyAction(state, guest.id, 'finish', { ...result, seconds: 63 }, 75000),
+    () => applyAction(state, guest.id, 'finish', { ...result, seconds: 83 }, 95000),
     /제출 시간/,
   );
-  assert.throws(() => applyAction(state, guest.id, 'finish', result, 89001), /제출 시간/);
-  applyAction(state, guest.id, 'finish', result, 89000);
-  applyAction(state, guest.id, 'finish', result, 95000);
+  assert.throws(() => applyAction(state, guest.id, 'finish', result, 109001), /제출 시간/);
+  applyAction(state, guest.id, 'finish', result, 109000);
+  applyAction(state, guest.id, 'finish', result, 115000);
   assert.equal(state.scores[0].rounds, 1);
-  applyAction(state, host.id, 'start', { gameId: 'gifts', durationSeconds: 30 }, 95001);
+  applyAction(state, host.id, 'start', { gameId: 'gifts', durationSeconds: 70 }, 115001);
   assert.notEqual(state.round.id, round.id);
 });
 test('untimed legacy official rounds retain their existing finish behavior', () => {

@@ -66,7 +66,7 @@ try {
       openGame({
         id: 'starlight',
         mode: 'challenge',
-        profile: { record: { rawScore: 12800 } },
+        profile: { record: { rawScore: 12800 }, friendMarks: [9900, 7200] },
         onFinish: (row) => {
           rows.push(row);
           return { ok: true };
@@ -114,6 +114,11 @@ try {
     assert.equal(rows[0].score, arcadeMastery('starlight', points));
     assert.equal(rows[0].rulesVersion, gameRulesVersion('starlight'));
     assert.equal(await page.locator('.ctg-result-grid strong').first().textContent(), record);
+    assert.equal(
+      (await page.locator('.ct-game-dialog').innerText()).includes('개인 최고 경신'),
+      points > 12800,
+    );
+    if (angle === 41) await page.screenshot({ path: 'evidence/star-record.jpg' });
     const image = await page.locator('.ctg-result-art').evaluate(async (img) => {
       await img.decode();
       return img.getAttribute('src');

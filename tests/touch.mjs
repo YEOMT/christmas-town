@@ -88,11 +88,11 @@ try {
     await resize(844, 390, 'landscape');
     await resize(768, 1024, 'tablet');
     await resize(1300, 800, 'desktop');
-    await p.touchscreen.tap(239, 76); // Projected center of the cross at the raised pitch.
+    await p.touchscreen.tap(227, 68); // Projected center of the cross at the raised pitch.
     await until('#stage.is-sanctuary');
     await shot('church');
     await tap('#travel-open');
-    await button('코코아 카페 입장');
+    await button('카페');
     await p.waitForFunction(() =>
       document.getElementById('scene-name').textContent.includes('카페'),
     );
@@ -107,9 +107,10 @@ try {
     await p.waitForTimeout(2300);
     assert.ok(!(await p.locator('#stage.is-sanctuary').count()));
     await tap('#dialog-x');
+    await p.touchscreen.tap(60, 280);
     await until('#stage.is-sanctuary');
     await shot('church');
-    console.log('PASS roof tap, suspend/resume after menu');
+    console.log('PASS roof tap, clear and retarget after menu');
     await journey('chapel-manger');
     await journey('cafe-book');
     await journey('bridge');
@@ -117,6 +118,8 @@ try {
       document.getElementById('note-count').textContent.includes('3/12'),
     );
     await tap('#travel-open');
+    await button('지도');
+    await button('장소 더 보기');
     await button('트리 광장');
     await p.waitForFunction(
       () => document.getElementById('scene-name').textContent === '트리 광장',
@@ -148,6 +151,7 @@ try {
       console.log('PASS', game);
     }
     await tap('#camera-start');
+    await tap('#pose-hello');
     const file = p.waitForEvent('download');
     await tap('#camera-save');
     const photo = await file;

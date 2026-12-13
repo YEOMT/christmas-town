@@ -49,7 +49,8 @@ export function createOneButtonKit(ctx, config) {
   let lastPress = -Infinity;
   const particles = [];
   const reduced =
-    typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) ||
+    globalThis.document?.documentElement?.classList.contains('still');
   function stopAudio() {
     if (audio) {
       audio.close?.().catch?.(() => {});

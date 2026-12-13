@@ -66,3 +66,16 @@ export function sharedRibbons(ribbons = {}) {
   }
   return found;
 }
+export function firstHint(notes, frame) {
+  if (frame.collected.size) return;
+  let best,
+    dist = Infinity;
+  for (const n of notes) {
+    const d = Math.hypot(n.x - frame.local.x, n.y - frame.local.y);
+    if (d < dist) {
+      best = n;
+      dist = d;
+    }
+  }
+  return best;
+}

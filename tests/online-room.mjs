@@ -105,7 +105,33 @@ try {
   await until('guest chat delivered', () => a.state.chat[0]?.text === '안녕하세요');
   await a.send('pauseChat', { paused: true });
   await b.send('chat', { text: '대기' }, 400);
+  await a.send('chat', { text: '채팅 정지 중 안내' });
+  await until('announcement during pause', () => b.state.chat.at(-1)?.playerId === a.id);
   await a.send('pauseChat', { paused: false });
+  const c = await participant();
+  await until('three visitors', () => a.state.players.length === 3);
+  await a.send('start', { gameId: 'tower', durationSeconds: 80 });
+  await until(
+    'same seed',
+    () => b.state.round && b.state.round.layoutSeed === c.state.round?.layoutSeed,
+  );
+  const roundId = b.state.round.id;
+  await new Promise((r) => setTimeout(r, 4150));
+  await Promise.all(
+    [a, b, c].map((p, i) =>
+      p.send('finish', {
+        roundId,
+        gameId: 'tower',
+        score: 2 + i,
+        rawScore: 100 + 50 * i,
+        seconds: 0.1,
+        floors: 1,
+      }),
+    ),
+  );
+  await until('all receipts', () => a.state.officialScores.length === 3);
+  await a.send('end', {});
+  console.log('PASS three local clients same layout and concurrent official submissions');
   for (const n of [10, 30]) {
     await Promise.all(Array.from({ length: n - attendees.length }, () => participant()));
     await until(n + ' users', () => attendees.every((c) => c.state.players.length === n));

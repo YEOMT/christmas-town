@@ -135,6 +135,17 @@ export function drawStarCourseObject(g, o, sx, sy, scale, time, state = null) {
           0.9,
         );
         g.restore();
+        shape(
+          g,
+          [
+            [mark, y - 12],
+            [mark + 13, y - 17],
+            [mark, y - 23],
+          ],
+          '#9ff6ea',
+          '#9ff6ea',
+          1,
+        );
       }
     }
     g.restore();
@@ -662,6 +673,15 @@ export function starFlightStation(ctx) {
   // A legacy mastery total isn't a distance. Only compare measured runs.
   const bestRaw = ctx.profile?.record?.rawScore;
   const personal = Number.isFinite(bestRaw) && bestRaw >= 0 ? bestRaw / 10 : null;
+  const friends = (ctx.profile?.friendMarks || [])
+    .filter((v) => v > 0)
+    .slice(0, 2)
+    .map((v) => v / 10);
+  const improved = () =>
+    ctx.mode !== 'practice' &&
+    body?.stopped &&
+    personal != null &&
+    starDistancePoints(body) > bestRaw;
   const scoreEl = ctx.field.querySelector('.ob-score');
   const comboEl = ctx.field.querySelector('.ob-combo');
   const instructionEl = ctx.field.querySelector('.ob-instruction');
@@ -700,7 +720,8 @@ export function starFlightStation(ctx) {
   const trail = [],
     particles = [];
   const reduced =
-    typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) ||
+    globalThis.document?.documentElement?.classList.contains('still');
   const screen = (x, y) => ({ x: (x - cameraX) * zoom, y: 302 - (y - cameraY) * zoom });
   function chooseAngle() {
     angle = clamp(Number(slider.value), 12, 78);
@@ -717,7 +738,7 @@ export function starFlightStation(ctx) {
   });
   k.onStart = () => {
     k.setStage('1 · 각도 고르기');
-    k.setHint('점선을 따라 날아가요. 처음이라면 41° 근처에서 눌러 보세요.');
+    k.setHint('① 점선 각도에서 한 번  ② 힘이 금빛 별에 닿을 때 한 번 더!');
   };
   function fire() {
     phase = 'flight';
@@ -742,6 +763,7 @@ export function starFlightStation(ctx) {
     k.burst(p.x, p.y, '#ffe2a1');
   }
   k.onPress = () => {
+    if (ctx.canInput?.() === false) return;
     if (phase === 'angle') {
       phase = 'power';
       phaseTime = 0;
@@ -805,7 +827,10 @@ export function starFlightStation(ctx) {
         ? '아기 예수님께 별빛을 전했어요!'
         : '별이 ' + labelDistance(body) + ' 지점에 멈췄어요',
       [
-        ...(personal == null ? [] : [['이전 내 최고', metres.format(personal) + 'm']]),
+        ...(improved() ? [['개인 최고 경신', labelDistance(body)]] : []),
+        ...(personal == null ? [] : [['내 개인 최고', metres.format(personal) + 'm']]),
+        ['종합 숙련점 만점', '1,200m'],
+        ['베들레헴 도착 목표', '1,700m'],
         ...(body.arrived ? [['목적지', '베들레헴 구유 도착']] : []),
         [
           '선택한 각도 · 힘',
@@ -828,9 +853,17 @@ export function starFlightStation(ctx) {
     cameraX = body.x - (body.arrived ? 422 : 286) / zoom;
     cameraY = groundHeight(body.x);
     k.setButton('최종 기록 · ' + labelDistance(body));
-    k.setStage(body.arrived ? '구유 앞에 도착!' : '별이 멈춘 곳');
+    if (improved()) {
+      k.burst(286, 164);
+      k.tone(88, 0.24);
+    }
+    k.setStage(body.arrived ? '구유 앞에 도착!' : improved() ? '개인 최고 경신!' : '별이 멈춘 곳');
     k.feedback(
-      body.arrived ? '아기 예수님의 탄생을 함께 기뻐해요!' : '여기서 별이 멈췄어요.',
+      improved()
+        ? '개인 최고 경신! ' + labelDistance(body)
+        : body.arrived
+          ? '아기 예수님의 탄생을 함께 기뻐해요!'
+          : '여기서 별이 멈췄어요.',
       'perfect',
     );
     if (body.arrived) {
@@ -1135,6 +1168,8 @@ export function starFlightStation(ctx) {
       box(g, 471, 32, 17, 14, '#fcd665');
       box(g, 488, 32, 22, 14, '#e97f82', 2);
       drawStar(g, 480, 39, 12, '#fff9be');
+      const cursor = reduced ? 480 : 383 + Math.abs(Math.sin(phaseTime * 1.8)) * 115;
+      box(g, cursor - 2, 28, 4, 22, '#ffffff', 2);
       text(g, '힘 맞추기', 522, 39, 19, '#f6e9cb', 'left');
     }
     if (phase === 'power') {
@@ -1221,6 +1256,22 @@ export function starFlightStation(ctx) {
       const chartRange = STAR_FINISH_METRES;
       const starX = 20 + clamp(starDistancePoints(body) / (chartRange * 10), 0, 1) * 600;
       box(g, 20, y - 3, Math.max(1, starX - 20), 7, '#edcf87', 4);
+      for (const [i, value] of friends.entries()) {
+        const mark = 20 + clamp(value / chartRange, 0, 1) * 600;
+        const h = i ? 17 : 28;
+        shape(
+          g,
+          [
+            [mark, y],
+            [mark, y - h],
+            [mark - 10, y - h + 4],
+            [mark, y - h + 8],
+          ],
+          '#caafff',
+          '#d9c6ff',
+          1.5,
+        );
+      }
       if (personal != null && personal <= chartRange) {
         const mark = 20 + (personal / chartRange) * 600;
         shape(
@@ -1342,7 +1393,7 @@ export function starFlightStation(ctx) {
   }
   if (ctx.autoStart) k.begin();
   paint();
-  return (dt) => {
+  const update = (dt) => {
     if (!k.step(dt)) {
       paint();
       return;
@@ -1422,7 +1473,12 @@ export function starFlightStation(ctx) {
         '° · 힘 ' +
         Math.round(power * 100) +
         '%' +
-        (personal == null ? '' : ' · 내 최고 ' + metres.format(personal) + 'm');
+        (personal == null ? '' : ' · 내 개인 최고 ' + metres.format(personal) + 'm') +
+        (friends.length
+          ? ctx.official
+            ? ' · 보라 깃발은 친구 공식 기록'
+            : ' · 보라 깃발은 친구 개인 기록'
+          : '');
       if (body.stopped) observe();
       k.canvas.setAttribute(
         'aria-label',
@@ -1445,5 +1501,15 @@ export function starFlightStation(ctx) {
     }
     paint();
   };
+  update.settle = () => {
+    if (phase === 'flight') {
+      // Finish only a star already in flight, using the same fixed-step trajectory.
+      for (let n = 0; !body.stopped && n < 1200; n++)
+        advanceStarView(body, world, 1 / 10, (phaseTime += 0.1));
+      if (body.stopped) observe();
+    }
+    return phase === 'observe';
+  };
+  return update;
 }
 export const starFlightStations = { starlight: starFlightStation };

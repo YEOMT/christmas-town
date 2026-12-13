@@ -1,3 +1,4 @@
+import { frameBudget } from './frame-budget.js';
 import * as T from './assets/three.module.js';
 import { createKit, board } from './cozy-kit.js';
 import { plaza } from './cozy-plaza.js';
@@ -5,16 +6,18 @@ import { heightAt } from './cozy-land.js';
 import { interiors } from './cozy-interiors.js';
 import { createFallback } from './cozy-fallback.js';
 import { dollStage } from './winter-doll.js';
-import { roads, CHURCH_NAME } from './winter-map.js';
+import { CHURCH_NAME } from './winter-map.js';
+import { drawMap } from './town-map.js';
 import { foldedNote } from './scene-ribbons.js';
-import { RIBBON_LOCATIONS } from './ribbon-locations.js';
-import { spaces, goals } from './scene-navigation.js';
+import { firstHint, RIBBON_LOCATIONS } from './ribbon-locations.js';
+import { spaces } from './scene-navigation.js';
 
 const clamp = (v, l, h) => Math.max(l, Math.min(h, v)),
   mix = (a, b, t) => a + (b - a) * t;
 const rad = Math.PI / 180,
   tau = 2 * Math.PI;
 let renderer;
+import { orbit } from './orbit.js';
 export function createView(canvas, area) {
   const gl = document.getElementById('village-3d');
   let view,
@@ -28,7 +31,11 @@ export function createView(canvas, area) {
     if (label) label.textContent = '간편 지도 · 가고 싶은 곳을 눌러요';
   }
   function open() {
-    if (!gl.getContext('webgl2', { antialias: true, alpha: false })) return useMap();
+    if (
+      document.documentElement.classList.contains('simple-map') ||
+      !gl.getContext('webgl2', { antialias: true, alpha: false })
+    )
+      return useMap();
     try {
       renderer ??= new T.WebGLRenderer({ canvas: gl, antialias: true, alpha: false });
       gl.hidden = false;
@@ -57,6 +64,8 @@ export function createView(canvas, area) {
     draw: (f) => view.draw(f),
     pick: (x, y) => view.pick(x, y),
     pan: (x, y) => view.pan(x, y),
+    yaw: () => view.yaw?.() || 0,
+    swap: restore,
     center: () => view.center(),
     capture: (v) => view.capture(v),
     destroy() {
@@ -112,8 +121,30 @@ function perspective(canvas, area, renderer) {
     kit = createKit(scene, W, D);
   const camera = new T.PerspectiveCamera(50, 1, 0.1, 180),
     ray = new T.Raycaster();
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  scene.background = outside ? evening() : new T.Color('#2b2036');
+  const orientation = { yaw: 0, tilt: 0 };
+  let reduced = false;
+  const prefersStill = matchMedia('(prefers-reduced-motion: reduce)');
+  const compass = document.getElementById('camera-center');
+
+  scene.background = outside
+    ? evening()
+    : board(768, 512, (ctx, w, h) => {
+        // A warm fabric backdrop frames the open side of the indoor dioramas.
+        const fill = ctx.createRadialGradient(w * 0.5, h * 0.42, 30, w * 0.5, h * 0.45, w * 0.72);
+        fill.addColorStop(0, church ? '#8d5d50' : '#627270');
+        fill.addColorStop(0.63, church ? '#3b2942' : '#293747');
+        fill.addColorStop(1, '#16192b');
+        ctx.fillStyle = fill;
+        ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 82; i++) {
+          const x = w * (0.5 + 0.5 * Math.sin(9.17 * i)),
+            y = h * (0.5 + 0.5 * Math.cos(2.79 * i));
+          ctx.fillStyle = i % 3 ? '#ffe5c330' : '#ffcc7330';
+          ctx.beginPath();
+          ctx.arc(x, y, i % 7 ? 0.8 : 2.2, 0, tau);
+          ctx.fill();
+        }
+      });
   if (outside) scene.fog = new T.Fog('#6578ad', 17.8, 68);
   scene.add(
     new T.HemisphereLight(
@@ -197,14 +228,12 @@ function perspective(canvas, area, renderer) {
     px = 1,
     fx,
     fz,
-    panX = 0,
-    panZ = 0,
     zoom = 1,
     frame,
     hit = [],
     minimap = null,
     quality = 1,
-    lag = 0;
+    budget = frameBudget();
   const floor = (x, z) => (outside ? heightAt(x, z) : 0);
   const world = (pos, lift = 0) => {
     const x = (pos.x - 0.5) * W,
@@ -263,7 +292,8 @@ function perspective(canvas, area, renderer) {
     const foot = world(frame.local);
     const slim = clamp((1.05 - w / h) / 0.5, 0, 1),
       a = reduced ? 1 : 1 - Math.exp(-frame.dt / 0.164);
-    const pitch = (outside ? 22.3 + slim : 24 + 2 * slim) * rad;
+    const { yaw, tilt } = orientation,
+      pitch = ((outside ? 25 + slim : 24 + 2 * slim) + tilt) * rad;
     const fov = outside ? 52 + 4 * slim : church ? 49 : 51;
     const f = Math.tan((fov * rad) / 2);
     const offset = outside ? 0.65 : church ? 0.737 : 0.715;
@@ -283,23 +313,38 @@ function perspective(canvas, area, renderer) {
     fz = follow(foot.z, fz, 0.35);
     // Frame the path between the tree and the parcels when the two would
     // otherwise fall on opposite sides of a portrait screen.
-    const focusTree = outside ? clamp(1 - Math.hypot(foot.x - 2.71, foot.z - 3.50) / 4.2, 0, 1) : 0;
-    const x = clamp(fx + panX + slim * focusTree * 2.91, -W * 0.49, W * 0.49),
-      z = clamp(fz + panZ, -D * 0.48, D * 0.495);
+    const focusTree = outside ? clamp(1 - Math.hypot(foot.x - 2.71, foot.z - 3.5) / 4.2, 0, 1) : 0;
+    const x = fx + slim * focusTree * 2.91 * Math.max(0, Math.cos(yaw)) ** 8,
+      z = fz;
+    const s = Math.sin(yaw),
+      c = Math.cos(yaw);
+
     camera.fov = fov;
     camera.aspect = w / h;
-    camera.position.set(x, floor(x, z) + zoom * Math.sin(beta), z + zoom * Math.cos(beta));
-    camera.rotation.set(-pitch, 0, 0);
+    const reach = zoom * Math.cos(beta);
+    camera.position.set(x + reach * s, foot.y + zoom * Math.sin(beta), z + reach * c);
+    camera.rotation.set(-pitch, yaw, 0, 'YXZ');
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     const hidden = new Set();
+    // Project the camera segment into each landmark's footprint. Only
+    // foreground batches crossing the avatar are ghosted, in any azimuth.
+    const vx = camera.position.x - foot.x,
+      vz = camera.position.z - foot.z;
     for (const ob of place.cover || []) {
-      if (
-        Math.abs(foot.x - ob.x) < ob.rx + 0.29 &&
-        ob.z > foot.z + 0.26 &&
-        ob.z - ob.rz < foot.z + 10.5
-      )
-        hidden.add(ob.key);
+      const house = ob.rz > 1.1,
+        oz = ob.z - (house ? ob.rz / 2 : 0);
+      const depth = house ? ob.rz / 2 + 0.22 : ob.rz === 1.04 ? 2.16 : Math.max(ob.rx, ob.rz);
+      const tx = (ob.x - foot.x) / (vx || 1e-8),
+        tz = (oz - foot.z) / (vz || 1e-8);
+      const wx = (ob.rx + 0.29) / Math.abs(vx || 1e-8),
+        wz = (depth + 0.18) / Math.abs(vz || 1e-8);
+      const t = Math.max(0.012, tx - wx, tz - wz);
+      if (t > Math.min(1, tx + wx, tz + wz)) continue;
+      const top =
+        floor(ob.x, oz) +
+        (house ? 8 : ob.rz === 1.04 ? 7.9 : ob.rx < 0.4 ? 3.2 : Math.max(3, ob.rx * 4));
+      if (foot.y + 0.28 + t * (camera.position.y - foot.y - 0.28) < top) hidden.add(ob.key);
     }
     hide(hidden);
     invisible = hidden;
@@ -358,10 +403,7 @@ function perspective(canvas, area, renderer) {
           ['starlight', 1926 / 3600, 440 / 2300, '별빛 날리기'],
         ]
       : church
-        ? [
-            ['manger', 0.13, 0.41, '구유'],
-            ['candle', 0.87, 0.41, '촛불 밝히기'],
-          ]
+        ? [['manger', 0.13, 0.41, '구유']]
         : [
             ['hearth', 0.175, 0.641, '난롯가'],
             ['drink', 0.512, 0.56, '코코아 받기'],
@@ -464,6 +506,7 @@ function perspective(canvas, area, renderer) {
       c.restore();
     }
     drawSigns();
+    const hint = firstHint(ribbons, frame);
     for (const note of ribbons) {
       if (frame.collected.has(note.id)) continue;
       const anchor = world(
@@ -474,8 +517,9 @@ function perspective(canvas, area, renderer) {
       if (!v.visible || anchor.distanceTo(world(frame.local)) > (outside ? 14 : 18)) continue;
       if (outside && occluded(anchor)) continue;
       c.save();
-      c.translate(v.x, v.y + 1.3 * Math.sin(t * 2));
-      foldedNote(c, 1.39, 0.12, 0.58 + 0.31 * Math.sin(t * 3));
+      const glow = note === hint ? (reduced ? 0.85 : 0.66 + 0.34 * Math.sin(t * 3)) : 0.06;
+      c.translate(v.x, v.y);
+      foldedNote(c, 1.32 + 0.23 * glow, 0.12, glow);
       c.restore();
       hit.push({ x: v.x, y: v.y, id: 'note:' + note.id, dx: 22, dy: 22 });
     }
@@ -510,57 +554,21 @@ function perspective(canvas, area, renderer) {
       occupied.push({ x: left, y, margin });
       pill(left, y, caption, p.bubble ? 'say' : me ? 'me' : 'label', p.bubble ? 14 : 12);
     }
-    if (frame.mini && outside && h > 434) {
-      const width = w < 600 ? 97 : 142,
-        height = (width * D) / W;
-      const x = w - width - 13,
-        y = h - height - 13;
+    if (frame.mini && outside && h > 275) {
+      const width = w < 600 ? 112 : 156,
+        height = w < 600 ? 84 : 106,
+        x = w - width - 10,
+        y = h - height - 12;
       minimap = { x, y, width, height };
-      c.save();
-      c.translate(x, y);
-      c.fillStyle = '#15253be8';
-      c.strokeStyle = '#ffe2a377';
-      c.beginPath();
-      c.roundRect(-2, -2, width + 4, height + 4, 13);
-      c.fill();
-      c.stroke();
-      c.strokeStyle = '#d5dfec8a';
-      c.lineWidth = 1;
-      for (const row of roads) {
-        c.beginPath();
-        for (const [u, v] of row) c.lineTo((u / 3600) * width, (v / 2300) * height);
-        c.stroke();
-      }
-      for (const name of ['church', 'tree', 'tower', 'cafe', 'starlight', 'gifts']) {
-        const at = goals.plaza.get(name).at;
-        c.fillStyle = '#ffd887';
-        c.beginPath();
-        c.arc(at.x * width, at.y * height, 2, 0, tau);
-        c.fill();
-      }
-      const u = frame.local.x * width,
-        v = frame.local.y * height;
-      c.fillStyle = '#f04b59';
-      c.strokeStyle = 'white';
-      c.lineWidth = 1.66;
-      c.beginPath();
-      c.arc(u, v, 3.66, 0, tau);
-      c.fill();
-      c.stroke();
-      c.restore();
+      drawMap(c, x, y, width, height, frame.local, frame.players, orientation.yaw, frame.collected);
     }
   }
   function draw(f) {
     frame = f;
-    if (f.dt > 0.066 && f.local.walking) lag++;
-    else lag = Math.max(0, lag - 1);
-    if (lag > 15) {
-      quality = Math.max(0.68, quality - 0.15);
-      lag = 0;
-    }
     const width = canvas.clientWidth,
       height = canvas.clientHeight;
     if (!width || !height) return;
+    quality = budget(f.dt, width, height);
     const scale = Math.min(devicePixelRatio || 1, width < 820 ? 1.5 : 2);
     if (
       w !== width ||
@@ -580,6 +588,7 @@ function perspective(canvas, area, renderer) {
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       renderer.setSize(Math.floor(w * dpr * quality), Math.floor(h * dpr * quality), false);
     }
+    reduced = prefersStill.matches || document.documentElement.classList.contains('still');
     const t = reduced ? 0 : f.time / 1000,
       list = [...f.players, f.local];
     setCamera();
@@ -597,7 +606,7 @@ function perspective(canvas, area, renderer) {
       y >= minimap.y &&
       y <= minimap.y + minimap.height
     )
-      return { x: (x - minimap.x) / minimap.width, y: (y - minimap.y) / minimap.height };
+      return 'map';
     const sign = hit.findLast((o) => Math.abs(x - o.x) <= o.dx && Math.abs(y - o.y) <= o.dy);
     if (sign) return sign.id;
     ray.setFromCamera({ x: (x / w) * 2 - 1, y: 1 - (y / h) * 2 }, camera);
@@ -649,12 +658,15 @@ function perspective(canvas, area, renderer) {
     draw,
     pick,
     capture,
+    yaw: () => orientation.yaw,
     pan(dx, dy) {
-      panX = clamp(panX - dx * px, -W * 0.62, W * 0.62);
-      panZ = clamp(panZ - dy * px * 1.79, -D * 0.66, D * 0.66);
+      orbit(area, orientation, dx, dy);
+      compass?.style.setProperty('--north', -orientation.yaw + 'rad');
     },
     center() {
-      panX = panZ = 0;
+      orientation.tilt = orientation.yaw = 0;
+      fx = fz = null;
+      compass?.style.removeProperty('--north');
     },
     destroy() {
       scene.background?.dispose?.();
