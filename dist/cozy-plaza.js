@@ -4,6 +4,7 @@ import { X, Z, landscape, heightAt, lamps } from './cozy-land.js';
 import { treeAnchor, TREE_VIEW } from './tree-layout.js';
 import { evergreen, treeStar, lanterns } from './tree-model.js';
 import { drawTreeOrnament } from './tree-art.js';
+import { festivalSquare } from './cozy-festival.js';
 import { board } from './cozy-kit.js';
 
 const tau = 2 * Math.PI,
@@ -317,15 +318,17 @@ export function plaza(kit) {
     glow(g, 0, 2.7, 0.29, 1.15, '#ffea82', 0.88);
     bow(g, 0, 2.26, 0.14, 0.18);
   }
-  festoon(scene, [X(1605), 2.65, Z(1050)], [X(1860), 2.71, Z(1030)], 0.65, 21);
-  festoon(scene, [X(1605), 2.2, Z(1050)], [X(1860), 2.15, Z(1030)], 0.69, 20);
+  // String the lights along the approach so they do not cross a guest
+  // standing at the entrance.
+  festoon(scene, [X(1605), 2.65, Z(1050)], [X(1599), 2.87, Z(885)], 0.63, 13);
+  festoon(scene, [X(1860), 2.71, Z(1030)], [X(1888), 2.87, Z(885)], 0.62, 13);
   for (const [x, y, n] of [
     [1371, 1569, 3],
     [1917, 1582, 4],
     [2680, 676, 6],
     [408, 1824, 4],
-    [2300, 960, 3],
-    [900, 770, 5],
+    [2610, 957, 2],
+    [465, 1045, 4],
   ]) {
     const f = plot(null, x, y);
     for (let j = 0; j <= n; j++) {
@@ -431,6 +434,7 @@ export function plaza(kit) {
     box(b, 0, 0.984, -0.315, 2.6, 0.58, 0.116, '#b36542');
     box(b, 0, 1.313, -0.315, 2.6, 0.089, 0.115, snow);
   }
+  const animateFestival = festivalSquare(kit, { plot, star, bow, windowPane, festoon });
   let renderedList;
   const decor = dynamic(group('tree', 0, 0, 0, tree)),
     pieces = new Map();
@@ -462,6 +466,7 @@ export function plaza(kit) {
     animate(t, frame) {
       twinkle.material.opacity = 0.53 + 0.21 * Math.sin(t * 2);
       ember.material.opacity = 0.76 + 0.08 * Math.sin(t * 14);
+      animateFestival(t, frame);
       hang(frame.ornaments || []);
     },
   };

@@ -10,7 +10,13 @@ function station(id, title, factory) {
       badge = ctx.element('strong', 'party-game-badge');
     const wrapper = ctx.element('div', 'party-game-frame'),
       dialog = field.closest?.('.ct-game-dialog');
-    const dpr = Math.max(1, Math.min(1.5, globalThis.devicePixelRatio || 1));
+    const dpr = Math.max(
+      1,
+      Math.min(
+        2,
+        (Math.min(globalThis.innerWidth || 800, 1400) * (globalThis.devicePixelRatio || 1)) / 800,
+      ),
+    );
     canvas.width = Math.round(800 * dpr);
     canvas.height = Math.round(420 * dpr);
     canvas.tabIndex = 0;

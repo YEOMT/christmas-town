@@ -1,3 +1,4 @@
+import { hallAuthority, hallClient } from './party-relay.js';
 // GitHub Pages fallback. Only the host runs the room rules. The signalling
 // service is never given profiles, game data, or the plain-text invite code.
 import { PROTOCOL_VERSION } from './firebase-config.js';
@@ -104,6 +105,16 @@ function hostRoom(peer, { room, createEvent, profile, identity, onState, onStatu
   state.players.push(newPlayer(id, profile));
   const sessions = new Map();
   const changed = new Set();
+  const party = hallClient(async (req) => authority.act(id, req));
+  const authority = hallAuthority(state, (target) => {
+    party.receive(structuredClone(authority.snapshot(id)));
+    for (const s of sessions.values()) {
+      const uid = s.player.id;
+      if (s.conn && (!target || target === uid))
+        transmit(s.conn, JSON.stringify({ hall: authority.snapshot(uid) }));
+    }
+  });
+  party.receive(authority.snapshot(id));
   let closed = false,
     dirty = false,
     reconnectTimer;
@@ -173,6 +184,7 @@ function hostRoom(peer, { room, createEvent, profile, identity, onState, onStatu
       const reply = (result) => transmit(conn, JSON.stringify({ ...result, answer: req.ask }));
       if (!Number.isSafeInteger(req.ask)) return disconnect();
       if (session?.conn === conn) {
+        if (req.kind === 'hall') return reply(authority.act(session.player.id, req.request));
         if (req.kind === 'ping') return reply({ ok: true });
         if (req.kind !== 'act') return disconnect();
         return reply(apply(session.player.id, req.type, req.payload));
@@ -209,7 +221,12 @@ function hostRoom(peer, { room, createEvent, profile, identity, onState, onStatu
       } else old.close();
       applyAction(state, player.id, 'profile', req.profile);
       dirty = true;
-      reply({ ok: true, id: player.id, state: visibleState(state) });
+      reply({
+        ok: true,
+        id: player.id,
+        hall: authority.snapshot(player.id),
+        state: visibleState(state),
+      });
     });
   }
   peer.on('connection', accept);
@@ -248,6 +265,7 @@ function hostRoom(peer, { room, createEvent, profile, identity, onState, onStatu
   return {
     id,
     mode: 'peer',
+    party,
     initialState: structuredClone(visibleState(state)),
     close,
     async send(type, payload = {}) {
@@ -342,6 +360,7 @@ async function guestRoom({ room, identity, profile, onState, onStatus, signal })
     closed = false,
     retries = 0,
     retryController;
+  const party = hallClient((request) => current?.ask('hall', { request }));
   function retry() {
     if (closed) return;
     if (state?.closed) {
@@ -386,8 +405,10 @@ async function guestRoom({ room, identity, profile, onState, onStatus, signal })
     state = answer.state;
     id = answer.id;
     retries = 0;
+    party.receive(answer.hall);
     channel.ondrop = retry;
     channel.onframe = (frame) => {
+      if (frame.hall) return party.receive(frame.hall);
       if (frame.state) state = frame.state;
       else if (Array.isArray(frame.changed)) {
         const updates = new Map(frame.changed.map((p) => [p.id, p]));
@@ -424,6 +445,7 @@ async function guestRoom({ room, identity, profile, onState, onStatus, signal })
   return {
     id,
     mode: 'peer',
+    party,
     initialState: state,
     close,
     async send(type, payload = {}) {

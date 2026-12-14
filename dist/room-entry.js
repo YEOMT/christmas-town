@@ -133,16 +133,6 @@ export function chooseRoom({
       resolve({ room: 'solo-preview', solo: true, createEvent: null });
     };
     body.append(solo);
-    const preview = document.createElement('button');
-    preview.type = 'button';
-    preview.className = 'jy-preview';
-    preview.textContent = '약속의 여정 리허설';
-    preview.onclick = () => {
-      dialog.close();
-      dialog.remove();
-      resolve({ room: 'solo-preview', solo: true, journey: true, createEvent: null });
-    };
-    body.append(preview);
     const note = document.createElement('p');
     note.className = 'event-preview-note';
     note.textContent = '혼자 둘러보기의 기록은 이 브라우저에만 저장돼요.';
@@ -181,9 +171,7 @@ export function chooseRoom({
     } else if (peer) {
       note.textContent = '모임은 진행자 화면이 열려 있는 동안 함께할 수 있어요.';
     } else if (!onlineAvailable) {
-      note.textContent =
-        error ||
-        '함께 모이려면 운영자가 Firebase를 먼저 연결해야 해요. 지금은 혼자 마을을 둘러볼 수 있어요.';
+      note.textContent = error || '지금은 혼자 마을을 둘러볼 수 있어요.';
       for (const b of dialog.querySelectorAll('[data-view]')) b.disabled = true;
       solo.classList.add('event-submit');
     }

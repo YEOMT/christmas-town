@@ -55,6 +55,7 @@ function unpack(state, inputs) {
 export function firebaseParty({ sdk, at, id, connectionId, host, now }) {
   const tab = at('party/control'),
     live = at('party/live');
+  let visits = {};
   const users = new Set(),
     stops = [];
   let stopped = false,
@@ -76,6 +77,7 @@ export function firebaseParty({ sdk, at, id, connectionId, host, now }) {
       state,
       bank,
       inputs,
+      visits,
       control: host && controller === connectionId,
       ...(error ? { error } : {}),
     };
@@ -185,6 +187,16 @@ export function firebaseParty({ sdk, at, id, connectionId, host, now }) {
   function watch() {
     if (active || stopped) return;
     active = true;
+    stops.push(
+      sdk.onValue(
+        at(host ? 'party/visits' : 'party/visits/' + id),
+        (snap) => {
+          visits = host ? snap.val() || {} : { [id]: snap.val() };
+          publish();
+        },
+        failed,
+      ),
+    );
     if (host) {
       stops.push(
         sdk.onValue(
@@ -308,6 +320,10 @@ export function firebaseParty({ sdk, at, id, connectionId, host, now }) {
       watch();
       if (current) fn(current);
       return () => users.delete(fn);
+    },
+    async enter(expected) {
+      if (stopped || !state || state.sessionId !== expected.sessionId) throw stale();
+      await sdk.set(at('party/visits/' + id), state.sessionId);
     },
     create,
     commit,

@@ -132,7 +132,7 @@ export function gameRunner(net, id, getProfile, notice) {
       }
       return;
     }
-    if (s.paused || net.now() >= s.endsAt || net.now() < s.startsAt - 3760 || net.now() < tryAfter)
+    if (s.paused || net.now() >= s.endsAt || net.now() < s.startsAt - 3200 || net.now() < tryAfter)
       return;
     launching = attemptId;
     net
@@ -150,7 +150,7 @@ export function gameRunner(net, id, getProfile, notice) {
       })
       .catch(() => {
         if (current()) {
-          notice('본경기 입장을 확인할 수 없어요. 다른 창에서 시작했는지 확인해 주세요.');
+          if (net.now() >= s.startsAt) notice('경기 입장을 확인하고 있어요.');
           if (!read(key)) {
             launching = '';
             tryAfter = net.now() + 750;

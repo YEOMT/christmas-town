@@ -193,9 +193,6 @@
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 560px) and (orientation: portrait) {
-  .ct-game-dialog .party-game-canvas {
-    aspect-ratio: 40 / 25;
-  }
   .ct-game-dialog .party-key {
     font-size: 0.88rem;
     white-space: nowrap;

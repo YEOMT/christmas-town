@@ -1,6 +1,6 @@
 import { journeySession } from './party-client.js';
 import { GAMES4 } from './party-core.js';
-import { openSnowGame } from './snow-games.js';
+import { openSnowGame, snowThumbnail } from './snow-games.js';
 let partyBridge,
   inJourney = false,
   readingOnly = false;
@@ -452,6 +452,7 @@ function makeScene(area) {
   const canvas = $('village');
   const config = {
     openMap: showMap,
+    isJourneyOpen: () => soloPreview || !!partyBridge?.isOpen?.(),
     interact: dismissHint,
     profile: { ...profile, id: getId() },
     isPaused: () =>
@@ -479,6 +480,8 @@ function makeScene(area) {
       if (kind === 'cafe') return changeArea('cafe');
       if (kind === 'exit') return changeArea('plaza');
       if (kind === 'games') return showCafeGames();
+      if (kind === 'journey') return openJourney();
+      if (isSnow(kind)) return practiceSnow(kind);
       if (kind === 'ribbon') return collectRibbon(value);
       if (kind === 'seat') return chooseSeat(value);
       if (kind === 'stand') return send('stand');
@@ -867,7 +870,7 @@ function showActions(key, title, mark, items, intro = '') {
     button.onclick = () => items[Number(button.dataset.townAction)][2]();
   });
 }
-import { places, drawMap } from './town-map.js';
+import { places, drawMap, mapPlaceAt } from './town-map.js';
 import { goals } from './scene-navigation.js';
 function closestSeat() {
   const me = world.snapshot(),
@@ -898,6 +901,7 @@ function showTravel() {
         world.go('tree');
       },
     ],
+    ['약속의 여정', 'compass', visitJourney],
     ['게임', 'gamepad-2', showCafeGames],
     ['말씀', 'book-open', showJournal],
     ['지도', 'map', showMap],
@@ -960,11 +964,13 @@ function showMap() {
     here.yaw,
     new Set(Object.keys(state.ribbons?.[getId()] || {})),
     true,
+    soloPreview || !!partyBridge?.isOpen?.(),
   );
   c.onclick = (e) => {
     const box = c.getBoundingClientRect(),
       x = (e.clientX - box.x) / box.width,
       y = (e.clientY - box.y) / box.height;
+    const labelled = mapPlaceAt(c.getContext('2d'), x, y);
     let nearest = null,
       best = Infinity;
     for (const [id] of places) {
@@ -975,7 +981,8 @@ function showMap() {
         nearest = id;
       }
     }
-    if (best > Math.max(28, box.width * 0.075)) return;
+    if (labelled) nearest = labelled;
+    else if (best > Math.max(28, box.width * 0.075)) return;
     if (activeArea !== 'plaza') return changeArea('plaza', nearest);
     dismiss();
     world.go(nearest);
@@ -992,6 +999,10 @@ function showAllStops() {
   const quick = {
     plaza: [
       ['트리 꾸미기', 'tree-pine', 'tree'],
+      ['약속의 여정', 'compass', 'journey'],
+      ['눈길 스키', 'mountain-snow', 'ski'],
+      ['스노우 볼링', 'circle-dot', 'bowling'],
+      ['번개 두더지', 'zap', 'reaction'],
       ['예물 뽑기', 'gift', 'gifts'],
       ['별빛 날리기', 'star', 'starlight'],
       ['선물탑 쌓기', 'boxes', 'tower'],
@@ -1040,64 +1051,60 @@ function showAllStops() {
       : '',
   );
 }
+const isSnow = (id) => ['ski', 'bowling', 'reaction'].includes(id);
+function practiceSnow(id) {
+  if (gameSession || inJourney || !isSnow(id)) return;
+  dismiss();
+  dismissHint();
+  world.cancel();
+  const session = (gameSession = { mode: 'practice', id });
+  pauseMusic();
+  session.controller = openSnowGame({
+    id,
+    mode: 'practice',
+    seed: 1,
+    now: roomNow,
+    profile: { ...profile, id: getId() },
+    onClose: () => {
+      if (gameSession === session) gameSession = null;
+      pauseMusic();
+    },
+  });
+}
 function showCafeGames() {
-  const art = {
-    gifts: 'party-crane-night',
-  };
   show(
     'cafe-games',
-    '성탄 게임 여섯 가지',
+    '마을 오락실',
     'gamepad-2',
-    '<p class="modal-note">마을 곳곳에서도 만날 수 있어요. 연습하거나 내 기록에 도전해 보세요.</p><div class="town-cafe-games">' +
-      RANKED_GAMES.map(
-        (game) =>
-          '<button type="button" class="town-cafe-game" data-cafe-game="' +
-          game.id +
-          '"><img loading="lazy" alt="" src="' +
-          esc(art[game.id] ? asset('art/' + art[game.id] + '.webp') : game.image) +
-          '"><strong>' +
-          esc(game.title) +
+    '<div class="town-cafe-games jy-arcade">' +
+      GAMES4.map((g) => {
+        const legacy = gamesById[g.id];
+        const art = legacy
+          ? '<img alt="" src="' +
+            esc(g.id === 'gifts' ? asset('art/party-crane-night.webp') : legacy.image) +
+            '">'
+          : snowThumbnail(g.id);
+        return (
+          '<button type="button" class="town-cafe-game" ' +
+          (legacy ? 'data-cafe-game' : 'data-snow') +
+          '="' +
+          g.id +
+          '"><span class="jy-cover">' +
+          art +
+          '</span><strong>' +
+          esc(g.name) +
           '</strong><small>' +
-          esc(game.category) +
-          '</small></button>',
-      ).join('') +
-      '</div><h3>약속의 여정 · 연습</h3><div class="jy-rehearse">' +
-      GAMES4.filter((g) => !gamesById[g.id])
-        .map(
-          (g) =>
-            '<button data-snow="' +
-            g.id +
-            '">' +
-            icon(g.icon) +
-            '<strong>' +
-            g.name +
-            '</strong><small>' +
-            g.tip +
-            '</small></button>',
-        )
-        .join('') +
+          icon(legacy ? 'flag' : 'play') +
+          (legacy ? '연습 · 도전' : '연습') +
+          '</small></button>'
+        );
+      }).join('') +
       '</div>',
   );
   for (const b of dialog.querySelectorAll('[data-snow]'))
-    b.onclick = () => {
-      dismiss();
-      world.cancel();
-      const session = (gameSession = { mode: 'practice', id: b.dataset.snow });
-      pauseMusic();
-      session.controller = openSnowGame({
-        id: session.id,
-        mode: 'practice',
-        seed: 1,
-        now: roomNow,
-        onClose: () => {
-          if (gameSession === session) gameSession = null;
-          pauseMusic();
-        },
-      });
-    };
-  dialog
-    .querySelectorAll('[data-cafe-game]')
-    .forEach((b) => (b.onclick = () => gameInfo(b.dataset.cafeGame)));
+    b.onclick = () => practiceSnow(b.dataset.snow);
+  for (const b of dialog.querySelectorAll('[data-cafe-game]'))
+    b.onclick = () => gameInfo(b.dataset.cafeGame);
 }
 function showTownMenu() {
   const items = [
@@ -1141,8 +1148,7 @@ function showTownMenu() {
     ]);
   if (inChurch())
     items.push(['예배 좌석', 'armchair', showSeats], ['악기 연주', 'music-2', showInstruments]);
-  if (partyBridge && (host() || soloPreview))
-    items.unshift([soloPreview ? '약속의 여정 · 리허설' : '약속의 여정', 'compass', openJourney]);
+  items.unshift(['약속의 여정', 'compass', host() || soloPreview ? openJourney : visitJourney]);
   if (host() || localOnly())
     items.push([localOnly() ? '행사 진행 연습' : '진행자 메뉴', 'crown', showHost]);
   if (!localOnly()) items.push(['친구 초대', 'qr-code', showInvite]);
@@ -1829,7 +1835,16 @@ function areaCounts() {
     .map(([k, v]) => v + ' ' + state.players.filter((p) => (p.area || 'plaza') === k).length + '명')
     .join(' · ');
 }
+function visitJourney() {
+  dismiss();
+  dismissHint();
+  if (activeArea !== 'plaza') return changeArea('plaza', 'journey');
+  world.go('journey');
+}
+$('journey-invite').onclick = visitJourney;
 function openJourney() {
+  if (!partyBridge || (!host() && !soloPreview && !partyBridge.isOpen()))
+    return toast('진행자가 여정관을 열면 입장할 수 있어요.');
   if (state.round) return toast('먼저 진행 중인 본경기를 마쳐 주세요.');
   partyBridge?.open();
 }
@@ -1902,9 +1917,9 @@ function showHost() {
         ? '<button class="btn gold jy-open" id="host-party">' +
           icon('compass') +
           '약속의 여정 · ' +
-          (soloPreview ? '혼자 리허설' : '팀 편성 및 시작') +
+          (soloPreview ? '혼자 연습' : '여정관 열기') +
           '</button>'
-        : '<p class="modal-note">약속의 여정은 Firebase 행사 방에서 진행해요. 혼자 둘러보기에서 리허설할 수 있어요.</p>') +
+        : '') +
       '<div class="town-host-controls">' +
       round +
       travel +
@@ -2185,14 +2200,14 @@ function gameInfo(id) {
             : '') +
           (best.legacyConverted || !Number.isFinite(best.rawScore) ? ' · 이전 기록 환산' : '')
         : '아직 기록이 없어요. 첫 도전을 시작해 보세요.') +
-      '</p><p class="modal-note">진행자 없이 언제든 도전 · 최고 점수 자동 갱신 · 같은 점수면 더 짧은 시간</p></div><div class="modal-actions">' +
+      '</p></div><div class="modal-actions">' +
       '<button class="btn gold" id="challenge">' +
       icon('flag') +
       '기록 도전</button>' +
       (active ? '<button class="btn subtle" id="join-game">본경기 입장</button>' : '') +
       '<button class="btn subtle" id="practice">' +
       icon('play') +
-      '부담 없이 연습</button></div>',
+      '연습하기</button></div>',
   );
   if (id === 'gifts') $('town-dialog').querySelector('.modal-art')?.replaceWith(giftPreview());
   $('practice').onclick = () => play(id, 'practice');
@@ -2675,6 +2690,22 @@ while (!connection) {
       getProfile: () => profile,
       effects: () => !effectsMuted(),
       showError: toast,
+      setGate(open) {
+        $('journey-invite').hidden = !open || host() || soloPreview;
+      },
+      async invite(code) {
+        const a = new URL(location.href);
+        if (connection.mode === 'firebase') a.searchParams.set('via', 'firebase');
+        invitePromise ??= inviteTargets(
+          room,
+          a.href,
+          async () =>
+            (await (await fetch('./api/lan', { cache: 'no-store' })).json()).origins || [],
+        );
+        const targets = await invitePromise;
+        if (targets.reachable && code.isConnected && window.QRCode)
+          renderInviteQR(code, targets.urls[inviteChoice] || targets.urls[0], 432);
+      },
       setReading(v) {
         if (v !== readingOnly) {
           readingOnly = v;
@@ -2702,8 +2733,7 @@ while (!connection) {
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     loadingStep('');
     performance.mark('town:sceneReady');
-    if (choice.journey) partyBridge?.open();
-    else learnWalk();
+    if (!inJourney) learnWalk();
     if (choice.createEvent && host()) toast('오른쪽 진행자 메뉴에서 초대 QR을 열 수 있어요.');
     else if (memoryOnly) toast('이번 실행에서만 저장돼요.');
   } catch (error) {

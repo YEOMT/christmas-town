@@ -6,10 +6,31 @@ const cream = '#fff4cf',
   gold = '#ffd477',
   navy = '#152943',
   snow = '#fffcf4';
-export function snowPainter(canvas, id, lite) {
-  const g = canvas.getContext('2d', { alpha: false });
+export function snowPainter(canvas, id, lite, cover = false) {
+  let g = canvas.getContext('2d', { alpha: false });
   let h = 800,
-    W = 600;
+    W = 600,
+    left = 0,
+    right = 600,
+    plate;
+  // Cache the static background on this canvas only. The foreground is
+  // projected in world units; the playable area never stretches on resize.
+  function backdrop(render) {
+    if (!plate) {
+      const main = g;
+      plate = document.createElement('canvas');
+      plate.width = canvas.width;
+      plate.height = canvas.height;
+      g = plate.getContext('2d', { alpha: false });
+      g.setTransform(main.getTransform());
+      render();
+      g = main;
+    }
+    g.save();
+    g.resetTransform();
+    g.drawImage(plate, 0, 0);
+    g.restore();
+  }
   function paint(c) {
     g.fillStyle = c;
     g.fill();
@@ -78,13 +99,13 @@ export function snowPainter(canvas, id, lite) {
   }
   function lights(y, t) {
     const at = (i) => y + 29 * Math.abs(Math.sin((i * Math.PI) / 10));
-    for (let i = 0; i <= 20; i++) {
+    for (let i = Math.floor(left / 30); i <= Math.ceil(right / 30); i++) {
       let x = i * 30,
         b = at(i);
       line('#1f3f46', 5, x - 30, at(i - 1), x, b);
       line('#194042', 3, x, b, x, b + 7);
       if (i % 2 === 0) glow(x, b + 10, 20);
-      ellipse(x, b + 10, 5, 7, [cream, '#ff7266', '#62d1b8', gold][i % 4]);
+      ellipse(x, b + 10, 5, 7, [cream, '#ff7266', '#62d1b8', gold][((i % 4) + 4) % 4]);
     }
   }
   function pine(x, y, s, decor = false) {
@@ -120,21 +141,88 @@ export function snowPainter(canvas, id, lite) {
       dot(0, -45, 4, cream);
     });
   }
-  function sky(horizon, t) {
-    rect(0, 0, 600, horizon + 2, gradient(0, horizon, '#112448', '#385689', '#efa27c'));
-    for (let i = 0; i < 33; i++)
-      dot((i * 137) % 600, (i * 19) % (horizon * 0.72), i % 4 ? 1.1 : 2.3, cream);
-    glow(458, horizon * 0.36, 60);
-    dot(458, horizon * 0.36, 22, cream);
-    for (let i = 0; i < 6; i++) {
+  function chapel(x, y, s) {
+    draw(x, y, s, () => {
+      ellipse(6, 0, 75, 8, '#263d664d');
+      rect(-52, -48, 109, 50, '#8a4940', 3);
+      poly('#472836', -62, -46, -25, -82, 39, -82, 68, -46);
+      poly(snow, -65, -45, -28, -88, 41, -88, 72, -45, 64, -46, 39, -79, -25, -79, -57, -45);
+      for (const x of [-41, -22, 26, 44]) {
+        rect(x - 6, -36, 12, 23, '#552830', 6);
+        rect(x - 4, -34, 8, 19, '#ffd672', 4);
+        line('#c37443', 1.3, x, -32, x, -15);
+        line('#c37443', 1.3, x - 4, -26, x + 4, -26);
+        glow(x, -27, 20);
+      }
+      rect(-14, -98, 33, 99, '#b86646', 1);
+      rect(-9, -31, 23, 32, '#572b36', 12);
+      line('#ebaf66', 2, 2, -31, 2, 0);
+      dot(2, -16, 2, gold);
+      poly('#2c425a', -22, -94, 3, -136, 27, -94);
+      poly(snow, -24, -94, 3, -140, 29, -94, 22, -96, 3, -129, -17, -94);
+      dot(2, -67, 12, '#57323c');
+      dot(2, -67, 9, gold);
+      line('#a04f3c', 2, -7, -67, 11, -67);
+      line('#a04f3c', 2, 2, -76, 2, -58);
+      line(cream, 3, 3, -156, 3, -134);
+      line(cream, 3, -4, -148, 10, -148);
+      glow(3, -148, 22);
+      glow(2, -67, 20);
+    });
+  }
+  function gift(x, y, s, color) {
+    draw(x, y, s, () => {
+      ellipse(0, 4, 36, 7, '#4b608837');
+      rect(-28, -40, 56, 43, color, 5);
+      rect(-27, -40, 54, 9, '#301a3525');
+      rect(-32, -49, 64, 12, color, 3);
+      rect(-5, -49, 10, 52, gold);
+      for (const d of [-1, 1]) {
+        g.beginPath();
+        g.moveTo(0, -48);
+        g.bezierCurveTo(22 * d, -45, 22 * d, -77, 0, -48);
+        g.lineWidth = 5;
+        g.strokeStyle = gold;
+        g.stroke();
+      }
+      dot(0, -49, 5, snow);
+    });
+  }
+  function lamp(x, y, s) {
+    draw(x, y, s, () => {
+      ellipse(0, 3, 24, 5, '#111c3922');
+      rect(-6, -108, 12, 111, navy, 4);
+      rect(-11, -20, 22, 23, navy, 5);
+      rect(-9, -89, 18, 5, gold, 2);
+      rect(-20, -148, 40, 49, navy, 6);
+      rect(-15, -144, 30, 38, gradient(-144, -106, cream, '#ffa64a'), 3);
+      line('#72513a', 3, 0, -144, 0, -106);
+      line('#72513a', 3, -15, -126, 15, -126);
+      poly(navy, -26, -145, 0, -168, 26, -145);
+      poly(snow, -24, -151, 0, -170, 24, -151, 0, -159);
+      glow(0, -127, 58);
+    });
+  }
+  function sky(horizon) {
+    rect(left, 0, W, horizon + 2, gradient(0, horizon, '#0d1d40', '#304e84', '#d99884'));
+    for (let i = 0; i < Math.ceil(W / 11); i++) {
+      const x = left + ((i * 137.47) % W),
+        y = (i * 23.75) % (horizon * 0.72);
+      if (i % 13 === 0) star(x, y, 3.8, cream);
+      else dot(x, y, i % 6 === 0 ? 1.7 : 0.85, cream);
+    }
+    const moonX = 300 + Math.min(360, W * 0.31);
+    glow(moonX, horizon * 0.31, 72);
+    dot(moonX, horizon * 0.31, 20, cream);
+    for (let i = Math.floor(left / 130) - 1; i <= Math.ceil(right / 130) + 1; i++) {
       const x = i * 130 - 33,
-        top = horizon * (i % 2 ? 0.58 : 0.35);
+        top = horizon * (i % 2 ? 0.62 : 0.42);
       poly('#405984', x - 160, horizon, x, top, x + 130, horizon);
       poly('#8a9ec4', x - 160, horizon, x, top, x + 14, top + 30, x - 11, top + 23);
       poly(
         '#ffe8d9',
-        x - (horizon - top) * 0.87,
-        top + (horizon - top) * 0.54,
+        x - (horizon - top) * 0.7,
+        top + (horizon - top) * 0.42,
         x,
         top,
         x + 37,
@@ -147,21 +235,29 @@ export function snowPainter(canvas, id, lite) {
         top + 21,
       );
     }
-    for (let i = 0; i < 26; i++) pine(i * 24, horizon + 2, 0.32 + (i % 3) * 0.11);
+    for (let x = left; x <= right + 24; x += 24)
+      pine(x, horizon + 2, 0.32 + (Math.round(x / 24 + 300) % 3) * 0.11);
+    if (W > 740) {
+      chapel(0, horizon, 0.65);
+      hut(621, horizon + 2, 0.74);
+      hut(689, horizon, 1.04);
+      hut(-123, horizon + 2, 0.8);
+    }
     hut(173, horizon, 0.74);
     hut(369, horizon + 2, 0.83);
     hut(275, horizon, 0.56);
   }
   function flakes(t) {
     if (lite) return;
-    for (let i = 1; i < 48; i++)
+    for (let i = 1; i < Math.ceil(W / 11); i++)
       dot(
-        300 + 295 * Math.sin(i * 93) + 6 * Math.sin(t + i),
+        300 + W * 0.49 * Math.sin(i * 93) + 6 * Math.sin(t + i),
         (i * 63 + t * (7 + (i % 7))) % h,
         (i % 4) * 0.8 + 0.5,
         '#ffffff9f',
       );
   }
+
   function skier(x, y, m, t) {
     const a = m.lean;
     ellipse(x, y + 8, 42, 10, '#5379a959');
@@ -220,13 +316,48 @@ export function snowPainter(canvas, id, lite) {
     const scale = (z) => 1 / (1 + Math.max(-8, z) * 0.06);
     const X = (x, z) => 300 + (x - m.x * 0.5) * 21.7 * scale(z);
     const Y = (z) => hor + (foot - hor) * scale(z);
-    rect(0, hor - 2, W, h, gradient(hor, h, '#adbdd6', '#d8ebfb', '#fff9f0'));
-    sky(hor, t);
+    backdrop(() => {
+      rect(left, hor - 2, W, h, gradient(hor, h, '#adbdd6', '#d8ebfb', '#fff9f0'));
+      sky(hor);
+    });
     for (let s of [-1, 1]) {
       const p = [];
-      for (let z = -8; z <= 96; z += 4) p.push(X(s * 9.15, z), Y(z));
-      poly('#8aacd9a1', 300 + 300 * s, h, ...p, 300 + 300 * s, hor);
+      for (let z = -8; z <= 160; z += 4) p.push(X(s * 9.15, z), Y(z));
+      p.push(300, hor + 8);
+      const rim = 300 + (W / 2 + 2) * s;
+      poly(gradient(hor, h, '#678ab2', '#bad7ee', '#82aed4'), rim, h, ...p, rim, hor);
       line('#f0faff', 3, ...p);
+      // The terrain beyond the slalom runs out to the sides on wide displays.
+      for (let row = 0; row < 2; row++) {
+        const bank = [];
+        for (let x = 0; x <= W / 2 + 40; x += 40) {
+          const xx = 300 + s * x;
+          const yy =
+            hor +
+            8 +
+            x * (row ? 0.27 : 0.1) +
+            (row ? 13 : 6) * Math.min(1, x / 120) * Math.sin(x * 0.016 + s);
+          bank.push(xx, yy);
+        }
+        poly(row ? '#9bbadd' : '#bed9ef', 300, hor, ...bank, rim, hor);
+        line('#e8f6fb', 3, ...bank);
+        if (W > 690)
+          for (let x = 240 + row * 40; x < W / 2 + 35; x += 75) {
+            const y = hor + x * (row ? 0.27 : 0.1) - 6;
+            if (row === 0 && x % 4 === 0) hut(300 + s * x, y, 0.82);
+            else pine(300 + s * x, y, 0.5 + 0.36 * row + 0.24 * Math.sin(x));
+          }
+      }
+      for (let k = 0; k < 7; k++) {
+        const z = (Math.floor(m.z / 8) + k - 1) * 8 - m.z;
+        const a = X(s * 9.7, z),
+          b = Y(z),
+          r = scale(z);
+        if (b > h + 85 || a < left - 50 || a > right + 50) continue;
+        line('#2f587b', 5 * r, a, b, a, b - 25 * r);
+        line(cream, 5 * r, a, b - 22 * r, a, b - 17 * r);
+        line('#c33947', 4 * r, a, b - 17 * r, X(s * 9.7, z + 8), Y(z + 8) - 17 * scale(z + 8));
+      }
     }
     if (tracks.at(-1)?.z > m.z) tracks.length = 0;
     if (!tracks.length || m.z - tracks.at(-1).z > 0.25) tracks.push({ x: m.x, z: m.z });
@@ -304,15 +435,26 @@ export function snowPainter(canvas, id, lite) {
   function mole(m, t) {
     const horizon = h * 0.37,
       y = h * 0.65;
-    sky(horizon, t);
-    rect(0, horizon, 600, h, gradient(horizon, h, '#b7cee4', '#e3f3ff', '#b8d2ed'));
-    for (const x of [6, 88, 512, 594]) pine(x, horizon + 48, x < 20 || x > 580 ? 2.4 : 1.5, true);
-    for (const x of [24, 520]) {
-      rect(x, horizon + 56, 64, 56, red, 5);
-      rect(x + 27, horizon + 56, 11, 56, cream);
-      rect(x - 4, horizon + 49, 72, 14, gold, 4);
-    }
-    lights(-4, t);
+    backdrop(() => {
+      sky(horizon);
+      rect(left, horizon, W, h, gradient(horizon, h, '#b7cee4', '#e3f3ff', '#aac7e8'));
+      for (const d of [-1, 1]) {
+        ellipse(300 + d * W * 0.45, horizon + h * 0.32, W * 0.62, h * 0.27, '#f7fbff');
+        const border = 300 + d * (W * 0.5);
+        for (let x = 410; x < W / 2 + 70; x += 94)
+          pine(300 + d * x, horizon + 83 + (x % 7) * 6, 1.7 + 0.46 * Math.sin(x), true);
+        if (W > 760) {
+          lamp(300 + d * 365, horizon + 100, 1.04);
+          gift(300 + d * 366, y + 21, 1.32, d > 0 ? '#226c66' : '#bd2b40');
+        }
+        pine(300 + d * 292, horizon + 54, 2.45, true);
+        pine(300 + d * 214, horizon + 47, 1.47, true);
+        gift(300 + d * 247, horizon + 101, 0.95, d > 0 ? red : '#2c8375');
+        ellipse(border, h + 45, W * 0.36, h * 0.21, '#ecf8ff');
+        gift(border - d * 42, h - 20, 1.1, d > 0 ? '#39679c' : red);
+      }
+      lights(-4);
+    });
     const up = m.visible;
     ellipse(301, y + 12, 187, 52, '#6783aa');
     ellipse(300, y + 3, 187, 52, snow);
@@ -364,13 +506,11 @@ export function snowPainter(canvas, id, lite) {
       },
       m.done ? -0.92 : 0.36,
     );
-    label(
-      up ? '지금!' : m.done ? '기록 확인' : m.time < 1.1 ? '준비' : '기다려요',
-      300,
-      Math.max(67, h * 0.13),
-      43,
-      cream,
-    );
+    if (!cover && !m.done && !m.demo) {
+      const y = Math.max(68, h * 0.13);
+      rect(196, y - 29, 208, 58, '#0a2139ad', 29);
+      label(up ? '지금!' : '기다려요', 300, y + 1, 35, cream);
+    }
   }
   function pin(x, y, s, angle) {
     draw(
@@ -438,48 +578,79 @@ export function snowPainter(canvas, id, lite) {
       X = (x, z) => 300 + x * scale(z),
       Y = (z) => h * (0.84 - (0.046 * z) / (1 + 0.036 * z));
     const back = Y(14.85);
-    rect(0, 0, 600, h, gradient(0, h, '#142238', '#503349', '#132239'));
-    for (let x = 0; x < 600; x += 46) {
-      rect(x, 0, 44, h * 0.5, '#673944');
-      rect(x + 2, 0, 3, h * 0.5, '#874a43');
-    }
-    for (const x of [40, 125, 475, 560]) {
-      rect(x - 30, 22, 60, back - 49, '#341e32', 24);
-      rect(x - 24, 28, 48, back - 61, gradient(28, back, '#f39c45', '#ffe38b'), 20);
-      line('#82413d', 4, x, 29, x, back - 34);
-      line('#82413d', 4, x - 25, back * 0.55, x + 25, back * 0.55);
-      glow(x, back * 0.6, 40);
-    }
-    rect(0, back - 39, 600, 58, '#2f2637');
-    rect(0, back - 35, 600, 4, '#aa6146');
-    rect(0, back - 21, 600, 4, '#df9853');
-    lights(-10, t);
-    rect(161, 26, 278, back - 72, '#261829', 12);
-    rect(165, 30, 270, back - 80, '#ffb94d', 12);
-    rect(168, 33, 264, back - 86, '#172a43', 12);
-    const top = (back - 20) / 2;
-    if (back > 255) {
-      for (const s of [-1, 1]) {
-        for (let i = 0; i < 8; i++) {
-          const px = 300 + s * (32 + i * 11),
-            py = 70 - 8 * Math.sin(i * 0.43);
-          draw(
-            px,
-            py,
-            1,
-            () => ellipse(0, 0, 13, 5, i % 2 ? '#529979' : '#2a7965'),
-            s * (i % 2 ? 0.48 : -0.52),
-          );
-          if (i % 3 === 2) dot(px, py, 4, '#ff6e55');
-        }
-        star(300 + s * 36, back - 92, 7, cream);
+    backdrop(() => {
+      rect(left, 0, W, h, gradient(0, h, '#142238', '#503349', '#132239'));
+      for (let x = Math.floor(left / 46) * 46; x < right; x += 46) {
+        rect(x, 0, 44, h * 0.5, '#673944');
+        rect(x + 2, 0, 3, h * 0.5, '#874a43');
       }
-      star(300, 67, 18, gold);
-      glow(300, 67, 29);
-      for (let i = 0; i < 19; i++) dot(192 + i * 12, back - 72, 2.9, i % 2 ? '#557994' : gold);
-      star(300, back - 96, 14, gold);
-    }
+      for (let s of [-1, 1]) {
+        for (let i = 3; i * 85 < W / 2 + 125; i++) {
+          const x = 300 + s * (i * 85 - 80);
+          rect(x - 31, 22, 62, back - 49, '#341e32', 27);
+          rect(x - 24, 29, 48, back - 62, gradient(28, back, '#ed8747', '#ffe38b'), 22);
+          line('#82413d', 4, x, 29, x, back - 34);
+          line('#82413d', 4, x - 25, back * 0.55, x + 25, back * 0.55);
+          glow(x, back * 0.6, 43);
+        }
+      }
+      rect(left, back - 39, W, 58, '#2f2637');
+      rect(left, back - 35, W, 4, '#aa6146');
+      rect(left, back - 21, W, 4, '#df9853');
+      lights(-10);
+      rect(161, 26, 278, back - 72, '#261829', 12);
+      rect(165, 30, 270, back - 80, '#ffb94d', 12);
+      rect(168, 33, 264, back - 86, '#172a43', 12);
 
+      if (back > 255) {
+        for (const s of [-1, 1]) {
+          for (let i = 0; i < 8; i++) {
+            const px = 300 + s * (32 + i * 11),
+              py = 70 - 8 * Math.sin(i * 0.43);
+            draw(
+              px,
+              py,
+              1,
+              () => ellipse(0, 0, 13, 5, i % 2 ? '#529979' : '#2a7965'),
+              s * (i % 2 ? 0.48 : -0.52),
+            );
+            if (i % 3 === 2) dot(px, py, 4, '#ff6e55');
+          }
+          star(300 + s * 36, back - 92, 7, cream);
+        }
+        star(300, 67, 18, gold);
+        glow(300, 67, 29);
+        for (let i = 0; i < 19; i++) dot(192 + i * 12, back - 72, 2.9, i % 2 ? '#557994' : gold);
+        star(300, back - 96, 14, gold);
+      }
+      rect(left, back, W, h - back, gradient(back, h, '#37283a', '#704244', '#392333'));
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 7; i++) {
+          const z = 14 - i * 3.2,
+            y = Y(z),
+            x = X((3.2 + i * 0.23) * side, z);
+          if (x < left - 255 || x > right + 255 || y > h + 180) continue;
+          const s = scale(z) / 105;
+          if (i > 3) {
+            draw(x, y, s, () => {
+              rect(-34, -47, 68, 58, '#281f36', 11);
+              rect(-34, -52, 68, 54, '#a73146', 13);
+              rect(-35, -22, 70, 14, '#db484d', 7);
+              rect(-25, -48, 50, 20, '#be3751', 7);
+              star(0, -36, 8, gold);
+            });
+          }
+          if (i === 3) pine(x + side * 56, y, s * 2, true);
+          if (i === 3) gift(x + side * 17, y + 8, 1, red);
+        }
+        if (W > 780) {
+          lamp(300 + side * 344, back + 65, 1.06);
+          pine(300 + side * 423, back + 92, 2.25, true);
+          gift(300 + side * 426, back + 118, 1.06, '#237f76');
+        }
+      }
+    });
+    const top = (back - 20) / 2;
     for (let i = 0; i < 2; i++) {
       const x = 230 + 140 * i;
       const frame = alley.frames[i] || [];
@@ -499,7 +670,6 @@ export function snowPainter(canvas, id, lite) {
     }
     line('#85544d', 3, 300, top - 30, 300, top + 34);
     if (alley.frames[0][0] === 10) star(194, top + 13, 10, gold);
-    rect(0, back, W, h - back, '#453244');
     const depth = (x, z, d) => [X(x, z), Y(z) - d * scale(z)];
     for (let i = 0; i < 20; i++) {
       const x = -lane + lane * 0.1 * i;
@@ -512,7 +682,13 @@ export function snowPainter(canvas, id, lite) {
         ...depth(end, -4, 0),
       );
     }
-    rect(0, back, 600, h - back, gradient(back, h, '#a6603822', '#fff5bb50', '#90413231'));
+    poly(
+      gradient(back, h, '#a6603822', '#fff5bb50', '#90413231'),
+      ...depth(-lane, -4, 0),
+      ...depth(-lane, 14.85, 0),
+      ...depth(lane, 14.85, 0),
+      ...depth(lane, -4, 0),
+    );
     for (const s of [-1, 1]) {
       poly(
         '#243149',
@@ -534,6 +710,7 @@ export function snowPainter(canvas, id, lite) {
         glow(X(s * 2.55, z), Y(z), 18);
       }
       pine(300 + 253 * s, back + 72, 1.42, true);
+      gift(300 + 222 * s, back + 83, 0.82, s > 0 ? '#bd2e3d' : '#2c836a');
     }
     for (let k = -3; k <= 3; k++) {
       const z = 5 - Math.abs(k) * 0.43,
@@ -611,19 +788,27 @@ export function snowPainter(canvas, id, lite) {
     }
   }
   return (m, t) => {
-    const w = canvas.clientWidth,
-      height = canvas.clientHeight;
+    const w = cover ? canvas.width : canvas.clientWidth,
+      height = cover ? canvas.height : canvas.clientHeight;
     if (!w || !height) return;
-    const quality = lite ? 1 : Math.min(devicePixelRatio || 1, 2);
+    const quality = cover
+      ? 1
+      : Math.min(devicePixelRatio || 1, lite ? 1.5 : 2, Math.sqrt(3_200_000 / (w * height)));
     if (
       canvas.width !== Math.round(w * quality) ||
       canvas.height !== Math.round(height * quality)
     ) {
       canvas.width = Math.round(w * quality);
       canvas.height = Math.round(height * quality);
+      plate = null;
     }
-    h = Math.max(490, Math.min(1080, (600 * height) / w));
-    g.setTransform(canvas.width / 600, 0, 0, canvas.height / h, 0, 0);
+    // A wide screen reveals more scenery. All distances retain a uniform scale.
+    h = Math.max(560, (600 * canvas.height) / canvas.width);
+    const scale = canvas.height / h;
+    W = canvas.width / scale;
+    left = 300 - W / 2;
+    right = 300 + W / 2;
+    g.setTransform(scale, 0, 0, scale, -left * scale, 0);
     if (id === 'ski') ski(m, t);
     else if (id === 'bowling') bowl(m, t);
     else mole(m, t);

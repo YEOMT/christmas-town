@@ -1,3 +1,4 @@
+import { hallAuthority } from './dist/party-relay.js';
 import http from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream } from 'node:fs';
@@ -133,6 +134,17 @@ function saveRoom(room) {
 }
 function stateFrame(payload) {
   return 'data: ' + JSON.stringify(payload) + '\n\n';
+}
+function venue(room) {
+  if (!room.state.event) return null;
+  room.hall ??= hallAuthority(room.state, (target) => {
+    for (const [uid, session] of room.sessions) {
+      if (!session.stream || (target && target !== uid && uid !== room.state.event.creatorId))
+        continue;
+      writeEvent(session.stream, stateFrame({ hall: room.hall.snapshot(uid) }));
+    }
+  });
+  return room.hall;
 }
 function mark(room, id) {
   room.updatedAt = Date.now();
@@ -308,7 +320,7 @@ async function handleApi(req, res, name, operation) {
       'Cache-Control': 'no-cache, no-transform',
       'X-Accel-Buffering': 'no',
     });
-    res.write(stateFrame({ state: visibleState(room.state) }));
+    res.write(stateFrame({ state: visibleState(room.state), hall: venue(room)?.snapshot(id) }));
     res.on('close', () => {
       if (session.stream === res) {
         session.stream = null;
@@ -321,14 +333,24 @@ async function handleApi(req, res, name, operation) {
     leave(room, id);
     return reply(res, 200, { ok: true });
   }
-  if (operation !== 'action' || req.method !== 'POST') throw fail(404, '주소를 확인해 주세요.');
-  const { type, payload } = await bodyOf(req);
+  if (!['action', 'journey'].includes(operation) || req.method !== 'POST')
+    throw fail(404, '주소를 확인해 주세요.');
+  const request = await bodyOf(
+    req,
+    operation === 'journey' && room.state.event?.creatorId === id ? 262144 : 4096,
+  );
+  const { type, payload } = request;
   const now = Date.now();
   if (now - session.window >= 1000) {
     session.window = now;
     session.hits = 0;
   }
   if (++session.hits > 32) throw fail(429, '잠시 후 다시 시도해 주세요.');
+  if (operation === 'journey') {
+    const hall = venue(room);
+    if (!hall) throw fail(400, '모임을 먼저 열어 주세요.');
+    return reply(res, 200, hall.act(id, request));
+  }
   try {
     applyAction(room.state, id, type, payload);
   } catch (error) {
@@ -372,7 +394,9 @@ const server = http.createServer(async (req, res) => {
         origins: lanHosts().map((host) => 'http://' + host + ':' + server.address().port),
       });
     }
-    const api = /^\/api\/town\/([^/]{1,64})\/(join|events|action|leave|meta)$/.exec(pathname);
+    const api = /^\/api\/town\/([^/]{1,64})\/(join|events|action|journey|leave|meta)$/.exec(
+      pathname,
+    );
     if (api && /^[\p{L}\p{N}_-]{1,48}$/u.test(api[1]))
       return await handleApi(req, res, api[1], api[2]);
     if (req.method !== 'GET' && req.method !== 'HEAD') throw fail(405, '지원하지 않는 요청이에요.');

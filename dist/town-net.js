@@ -1,3 +1,4 @@
+import { hallClient } from './party-relay.js';
 import {
   applyAction,
   cleanText,
@@ -360,6 +361,13 @@ export async function connectTown({
     throw error;
   }
   const id = initial.id;
+  const party = initial.state.event
+    ? hallClient(async (request) => {
+        if (!connected) return failed(Error('마을과 다시 연결 중이에요.'));
+        const res = await post('journey', request, { signal: AbortSignal.timeout(8000) });
+        return res.json();
+      })
+    : null;
   if (!state.players?.some((p) => p.id === id) || (createEvent && state.hostId !== id)) {
     identity.close();
     throw Error('내 입장을 확인하지 못했어요. 같은 코드로 다시 시도해 주세요.');
@@ -398,6 +406,10 @@ export async function connectTown({
             buffered = buffered.slice(end + 2);
             if (!frame.startsWith('data: ')) continue;
             const message = JSON.parse(frame.slice(6));
+            if (message.hall) {
+              party?.receive(message.hall);
+              if (!message.state) continue;
+            }
             if (message.state) state = message.state;
             else if (message.changes) {
               const changed = new Map(message.changes.map((p) => [p.id, p]));
@@ -469,6 +481,7 @@ export async function connectTown({
   return {
     id,
     mode: 'server',
+    party,
     initialState: state,
     close() {
       shutdown(true);

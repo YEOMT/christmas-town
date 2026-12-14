@@ -888,7 +888,7 @@ export function drawCrane(g, m) {
   text(
     g,
     m.phase === 'aim'
-      ? '십자키로 이동 · 집게 내리기'
+      ? '황금 · 유향 · 몰약'
       : {
           lower: '집게 내려가는 중',
           close: '세 발이 닫혀요',
@@ -909,7 +909,7 @@ export function craneStation(ui) {
     primary = ui.button('집게 내리기', trigger, 'party-primary');
   const held = new Map(),
     dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-  const guide = '방향키로 이동 → 집게 내리기 · PC는 스페이스';
+  const guide = '방향키로 조준하고 집게를 내려요.';
   const updateGuide = makeGuide(ui, m);
   const glyph = ui.ctx.element('span', 'claw-icon');
   glyph.setAttribute('aria-hidden', 'true');
@@ -1034,9 +1034,9 @@ export function craneStation(ui) {
         ui.hint(toast);
         ui.tone(GIFT_NAMES[event.id] ? 83 : 72, 0.28);
       } else if (event.kind === 'aim' && delivered === m.deliveries.length) {
-        ui.hint('미끄러졌어요. 이번에는 예물의 가운데를 노려 보세요.');
+        ui.hint('예물 한가운데를 노려 봐요.');
       } else if (event.kind === 'lower') {
-        ui.hint('집게가 내려가요. 배출구에 떨어지면 성공이에요.');
+        ui.hint('배출구에 떨어지면 성공!');
       } else if (event.kind === 'lift') ui.tone(66, 0.12);
       else if (event.kind === 'close') ui.tone(52, 0.08);
       else if (event.kind === 'carry') ui.tone(62, 0.13);

@@ -94,6 +94,7 @@ const loops = [
   ],
 ];
 const label = { gift: '선물', bell: '종', gold: '황금별', star: '별빛' };
+const prizes = { gift: '6~18', bell: '12', gold: '20', star: '10' };
 const colors = {
   bell: '#268f81',
   gold: '#ef9f2f',
@@ -181,7 +182,9 @@ function tile(g, x, y, k, kind, selected = false) {
   gem(g, kind);
   g.restore();
 }
-function rail(g, pts, k, active = false) {
+function rail(g, pts, k, direction = 0) {
+  const active = direction !== 0;
+  const bend = (direction || 1) * 0.085;
   g.save();
   g.lineCap = 'round';
   g.lineJoin = 'round';
@@ -190,7 +193,7 @@ function rail(g, pts, k, active = false) {
   for (let i = 1; i < pts.length; i++) {
     const [x, y] = pts[i - 1],
       [u, v] = pts[i];
-    path.quadraticCurveTo((x + u) / 2 + (v - y) * 0.085, (y + v) / 2 + (x - u) * 0.085, u, v);
+    path.quadraticCurveTo((x + u) / 2 + (v - y) * bend, (y + v) / 2 + (x - u) * bend, u, v);
   }
   if (!active) {
     g.save();
@@ -202,9 +205,9 @@ function rail(g, pts, k, active = false) {
   }
   for (const [size, col] of active
     ? [
-        [22, '#f7ab29'],
-        [16, '#fff589'],
-        [10, '#ffcd41'],
+        [22, direction === 1 ? '#cd5543' : '#166677'],
+        [18, direction === 1 ? '#ffeb91' : '#d8fbf7'],
+        [12, direction === 1 ? '#ef9042' : '#3bbaba'],
       ]
     : [
         [30, '#754037'],
@@ -250,31 +253,71 @@ function boardChime(audio, kind) {
   });
 }
 const teamNumber = (team, i) => (/^t[0-3]$/.test(team.id) ? Number(team.id[1]) + 1 : i + 1);
-function numberedBase(g, x, y, k, color, number) {
+function numberedBase(g, x, y, k, color, number, own) {
   g.save();
   g.translate(x, y);
   g.scale(k, k);
+  if (own) {
+    glow(g, 0, 0, 47, '#ffdd67ee', '#ffd03400');
+    oval(g, 0, 1, 24, 12.5, '#ffef8b');
+    oval(g, 0, 1, 22, 11, '#ffa640');
+  }
   oval(g, 1, 4, 21, 9, '#30133868');
   oval(g, 0, 1, 18.5, 9, '#562c3c');
   oval(g, 0, -2, 18.5, 9, '#ffefb9');
   oval(g, 0, -2, 16, 7, color);
-  rect(g, -9, -1, 18, 15, 5, color, '#fff9de', 1.8);
-  g.lineWidth = 2.4;
+  rect(g, -11, -1, 22, 20, 6, '#161e37', '#fff5dc', 1.5);
+  g.lineWidth = 2;
   g.lineJoin = 'round';
   g.strokeStyle = '#38233ba0';
-  g.font = 'bold 13px sans-serif';
+  g.font = 'bold 17px sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.strokeText(number, 0, 6.5);
+  g.strokeText(number, 0, 10);
   g.fillStyle = '#fff';
-  g.fillText(number, 0, 6.5);
+  g.fillText(number, 0, 10);
   g.restore();
 }
+// The colour and number link each token with its die, even on a projector.
+// The compact plates fit all four teams on a 320px screen.
+function dieDock(w, h, k, i, count) {
+  const scale = Math.min((w * 0.94) / (146 * count), h / 455, Math.max(k, 0.95));
+  const compact = scale < 0.86;
+  const s = compact ? Math.min((w * 0.91) / (96 * count), h / 360, 0.95) : scale;
+  const slot = (compact ? 96 : 146) * s;
+  const x = w * 0.5 + (i - (count - 1) / 2) * slot;
+  const y = Math.max(35 * s, Math.min(0.092 * h, 47 * s));
+  return { x, y, s, compact, targetX: x + s * (compact ? 14 : 38) };
+}
+function dockPlate(g, dock, team, number, own, alpha) {
+  const { x, y, s, compact } = dock;
+  const w = compact ? 43 : 68;
+  const color = team.color || '#43718f';
+  g.save();
+  g.globalAlpha = alpha;
+  g.translate(x, y);
+  g.scale(s, s);
+  rect(g, -w, -25, w * 2, 54, 15, '#11142f62');
+  rect(g, -w, -26, w * 2, 50, 14, '#17243bed', own ? '#fff4b2' : color, own ? 4 : 2);
+  rect(g, -w + 7, compact ? -12 : -19, compact ? 22 : 56, compact ? 23 : 16, 7, color);
+  text(
+    g,
+    number + (compact ? '' : '팀'),
+    -w + (compact ? 18 : 35),
+    compact ? 0 : -10,
+    compact ? 16 : 14,
+    '#142036',
+  );
+  if (!compact) text(g, team.name || '', -w + 35, 10, 15, '#fff9ed');
+  g.restore();
+}
+
 export function mountBoard(container) {
   const holder = document.createElement('div');
   holder.className = 'journey-land';
   const canvas = document.createElement('canvas');
   const choices = document.createElement('div');
+  canvas.setAttribute('role', 'img');
   holder.append(canvas, choices);
   container.append(holder);
   const g = canvas.getContext('2d');
@@ -317,7 +360,14 @@ export function mountBoard(container) {
     if (!box.width || !box.height) return;
     w = Math.round(box.width);
     h = Math.round(box.height);
-    dpr = Math.min(window.devicePixelRatio || 1, 2, 2600 / Math.max(w, h));
+    // Antialias thin paths at 100% desktop zoom too. Bound backing-store
+    // memory on high-DPI tablets and large projectors.
+    dpr = Math.min(
+      Math.max(window.devicePixelRatio || 1, 1.5),
+      2.5,
+      3000 / Math.max(w, h),
+      Math.sqrt(3000000 / (w * h)),
+    );
     if (oldKey === backdropKey()) return;
     oldKey = backdropKey();
     canvas.width = backdrop.width = Math.round(w * dpr);
@@ -327,7 +377,7 @@ export function mountBoard(container) {
     // Use the extra width in a very wide layout for hills and miniature towns.
     const band = Math.min(w, 2.2 * h);
     const tall = Math.min(h, 1.025 * w);
-    k = Math.min(band / 720, tall / 493);
+    k = Math.min(band / 656, tall / 493);
     points = loops[model.round - 1].map(([x, y]) => [
       (x - 50) * band * 0.01 + w * 0.5,
       (y - 50) * tall * 0.01 + h * 0.5,
@@ -347,12 +397,37 @@ export function mountBoard(container) {
       const [x, y] = points[n];
       const b = document.createElement('button');
       b.className = 'journey-pick';
-      const r = Math.max(45, 78 * k);
+      const r = Math.max(46, 74 * k);
       b.type = 'button';
+      const kind = rewardKind(model.round, n);
+      const left = n <= 6;
+      const size = Math.min(28, Math.max(13, 15 * k));
+      const labelWidth = (kind === 'gift' ? 5.5 : 4.3) * size;
+      // A sign directly under a tile can cover another team on the steep
+      // sides of the loop. Tuck it inside the track on those two bends.
+      const steps = Math.min(n, 12 - n);
+      const direction = left ? 1 : -1;
+      const side = steps === 3 || steps === 4;
+      const offset = side
+        ? 37 * k + labelWidth / 2
+        : steps === 1
+          ? -Math.min(24, k * 21)
+          : steps === 5
+            ? -Math.min(12, 10 * k)
+            : 0;
+      const margin = labelWidth / 2 + 4;
+      const tx = clamp(x + direction * offset, margin, w - margin) - x;
+      const ty = side ? (steps === 4 ? 14 * k : 0) : Math.min(y + 36 * k + size, h - size - 3) - y;
       b.style.cssText = 'width:' + r + 'px;height:' + r + 'px;left:' + x + 'px;top:' + y + 'px';
+      const sign = document.createElement('span');
+      sign.className = 'journey-sign ' + (left ? 'left' : 'right');
+      sign.style.cssText =
+        'font-size:' + size + 'px;left:calc(50% + ' + tx + 'px);top:calc(50% + ' + ty + 'px)';
+      sign.textContent = (left ? '← ' : '') + '+' + prizes[kind] + (left ? '' : ' →');
+      b.append(sign);
       b.setAttribute(
         'aria-label',
-        (n <= 6 ? '왼쪽' : '오른쪽') + ' 길 · ' + label[rewardKind(model.round, n)],
+        (left ? '왼쪽' : '오른쪽') + ' 길 · ' + label[kind] + ' ' + prizes[kind] + '점',
       );
       b.onclick = () => {
         if (!disposed && candidates(model.paths?.[model.focus]).includes(n)) model.onChoose?.(n);
@@ -373,6 +448,26 @@ export function mountBoard(container) {
     }
     const teams = (next.teams || []).filter(Boolean);
     model = { ...next, round, teams, paths: next.paths || {} };
+    canvas.setAttribute(
+      'aria-label',
+      read
+        ? '말씀 풍경'
+        : '여정 ' +
+            round +
+            '. ' +
+            teams
+              .map((team, i) => {
+                const p = model.paths[team.id];
+                return (
+                  teamNumber(team, i) +
+                  '팀 ' +
+                  team.name +
+                  (p?.die ? ' ' + p.die + '칸' : '') +
+                  (p?.reward ? ' · ' + p.reward + '점' : '')
+                );
+              })
+              .join(', '),
+    );
     teams.forEach(({ id }, i) => {
       const current = model.paths[id] || {};
       let e = events.get(id);
@@ -402,7 +497,7 @@ export function mountBoard(container) {
     const life = t - start;
     if (document.hidden) return;
     const animate = !still && !read;
-    const intro = animate ? 1 - ease(clamp(life / 740)) : 0;
+    const intro = animate && !model.focus ? 1 - ease(clamp(life / 740)) : 0;
     g.save();
     g.translate(w * 0.5, h * 0.5);
     g.scale(1 + intro * 0.08, 1 + intro * 0.08);
@@ -411,17 +506,17 @@ export function mountBoard(container) {
     const { teams, paths, round, focus, sound } = model;
     let fast = !!intro;
     if (!read) {
-      const target = paths[focus];
+      const target = paths[focus || model.viewerTeam];
       const hot = candidates(target);
-      const waiting = hot.length ? hot : teams.flatMap((team) => candidates(paths[team.id]));
+      const waiting = target ? hot : teams.flatMap((team) => candidates(paths[team.id]));
       for (const n of new Set(waiting)) {
         const track = route(n);
-        if (hot.length)
+        if (hot.length || waiting.length === 2)
           rail(
             g,
             track.map((i) => points[i]),
             k,
-            true,
+            n <= 6 ? 1 : -1,
           );
       }
       for (const [n, [x, y]] of points.entries()) {
@@ -459,8 +554,8 @@ export function mountBoard(container) {
           r = ease(q);
         const [x, y] = points[track[j]],
           [u, v] = points[track[j + 1] ?? n];
-        const px = lerp(x, u, r) + 2 * r * (1 - r) * (v - y) * 0.085,
-          py = lerp(y, v, r) + 2 * r * (1 - r) * (x - u) * 0.085;
+        const px = lerp(x, u, r) + 2 * r * (1 - r) * (v - y) * (n > 6 ? -0.085 : 0.085),
+          py = lerp(y, v, r) + 2 * r * (1 - r) * (x - u) * (n > 6 ? -0.085 : 0.085);
         const moving = at > 0 && at < track.length - 1;
         if (
           n &&
@@ -498,7 +593,11 @@ export function mountBoard(container) {
         group.forEach((z, i) => {
           z.count = group.length;
           const offset = i - (group.length - 1) / 2;
-          z.px += offset * (z.at ? 34 : 46) * k;
+          const gap = (z.at ? 40 : 48) * k;
+          const margin = ((group.length - 1) * gap) / 2 + 25 * k;
+          z.px = clamp(z.px, margin, w - margin) + offset * gap;
+          if (hot.includes(z.n)) z.py -= 32 * k;
+          if (z.at) z.py = Math.max(z.py, 0.15 * h + 64 * k);
           if (z.at && group.length > 1) z.py += k * (Math.abs(offset) - 0.5) * 7;
         });
       poses.sort((a, b) => a.py - b.py);
@@ -513,6 +612,7 @@ export function mountBoard(container) {
           Math.max(s, Math.min(0.71, k * 1.19)),
           color,
           teamNumber(team, i),
+          team.id === (model.viewerTeam || focus),
         );
         const celebrate = e.reward && t >= e.prize && t < e.prize + 1000 && !still;
         drawAvatar(g, team.look || {}, px, py - bob - 4 * s, s * 0.84, {
@@ -549,7 +649,7 @@ export function mountBoard(container) {
             }
             const flight = ease(clamp((u - 0.2) * 1.28));
             if (flight > 0) {
-              const sx = lerp(px, w * 0.5 + k * (i - (teams.length - 1) * 0.5) * 94, flight);
+              const sx = lerp(px, dieDock(w, h, k, i, teams.length).x, flight);
               const sy =
                 lerp(py - 34 * k, points[6][1] * 0.285, flight) -
                 Math.sin(flight * Math.PI) * 50 * k;
@@ -600,27 +700,33 @@ export function mountBoard(container) {
         const spin = clamp(elapsed / 845),
           drift = ease(clamp((elapsed - 1040) / 355));
         const color = team.color || '#487e90';
-        const slot = i - (teams.length - 1) * 0.5;
-        const x = w * 0.5 + k * slot * lerp(130, 94, drift);
-        const y = lerp(h * 0.545, Math.max(31 * k, points[6][1] * 0.285), drift);
-        const r = k * lerp(37, Math.max(18, Math.min(23, 12 / k)), drift);
+        const dock = dieDock(w, h, k, i, teams.length);
+        const x = lerp(w * 0.5 + k * (i - (teams.length - 1) * 0.5) * 134, dock.targetX, drift);
+        const y = lerp(h * 0.575, dock.y - 1.2 * dock.s, drift);
+        const r = lerp(k * 37, 17 * dock.s, drift);
         if (drift < 1) fast = true;
-        rect(
-          g,
-          x - 1.71 * r,
-          y - 0.84 * r,
-          3.42 * r,
-          2.5 * r,
-          r * 0.69,
-          '#261c3b9c',
-          color,
-          r * 0.16,
-        );
-        paintDice(g, x, y, r, e.die, spin, color);
         const tag = teamNumber(team, i);
-        const badge = Math.max(7, r * 0.52);
-        oval(g, x - r * 1.14, y + r * 1.12, badge, badge, '#251d31');
-        text(g, tag, x - 1.14 * r, y + 1.12 * r, badge * 1.36, '#fff');
+        if (drift < 1) {
+          g.save();
+          g.globalAlpha = 1 - drift;
+          rect(
+            g,
+            x - 1.69 * r,
+            y - 0.84 * r,
+            3.38 * r,
+            2.58 * r,
+            r * 0.66,
+            '#201b35d9',
+            color,
+            r * 0.14,
+          );
+          oval(g, x - r * 1.14, y + r * 1.17, r * 0.56, r * 0.56, color);
+          text(g, tag, x - 1.14 * r, y + 1.17 * r, r * 0.76, '#152137');
+          g.restore();
+        }
+        if (drift > 0)
+          dockPlate(g, dock, team, tag, team.id === (model.viewerTeam || focus), drift);
+        paintDice(g, x, y, r, e.die, spin, color);
       }
     }
     if (!still && !read) {

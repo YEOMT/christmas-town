@@ -50,11 +50,21 @@ const atlas =
 
 function sky() {
   let out =
-    '<rect width="360" height="320" fill="url(#aa-sky)"/><path d="M0 112 43 78 75 92 126 57 167 84 223 48 271 78 317 55 360 74v85H0Z" fill="#546a7a"/><path d="m193 68 30-20 27 17-18-5-7 4-8-3Z" fill="#acb6b8"/><circle cx="294" cy="38" r="17" fill="#eee0b2"/>';
+    '<rect x="-600" width="1560" height="320" fill="url(#aa-sky)"/><path d="M-600 100 -470 65 -407 81 -322 57 -216 105 -134 73 -98 99 -67 77 0 112 43 78 75 92 126 57 167 84 223 48 271 78 317 55 360 74 398 48 480 89 541 61 612 87 710 69 856 90 960 66V167H-600Z" fill="#546a7a"/><path d="m193 68 30-20 27 17-18-5-7 4-8-3Z" fill="#acb6b8"/><circle cx="294" cy="38" r="17" fill="#eee0b2"/>';
   for (let i = 0; i < 39; i++)
     out += use('star', (i * 91 + 11) % 359, 7 + ((i * 41) % 78), i % 7 ? 0.13 : 0.35);
-  for (let i = 0; i < 24; i++)
-    out += use('pine', i * 17 - 9, 124 + ((i * 13) % 19), 0.74 + (i % 4) * 0.14);
+  for (let i = -8; i < 10; i++) {
+    if (i >= 0 && i < 4) continue;
+    for (let z = 0; z < 6; z++)
+      out += use(
+        'star',
+        i * 90 + z * 13,
+        9 + ((z * 13 + Math.abs(i) * 42) % 58),
+        z % 3 ? 0.13 : 0.32,
+      );
+  }
+  for (let i = -35; i < 58; i++)
+    out += use('pine', i * 17 - 9, 124 + (((i + 38) * 13) % 19), 0.74 + ((i + 36) % 4) * 0.14);
   return out;
 }
 function towerBackground(zone) {
@@ -66,9 +76,9 @@ function towerBackground(zone) {
     out +=
       '<path d="m221 83 14 0q5-2 5-7m-18 1q-2-6 2-10l6 3 6 2 2 2-4 3Z" fill="#d1aaa1"/><path d="m241 77 20-13m-2-1 4-4m-4 4 7 1" fill="none" stroke="#dfbf9e" stroke-width="1.6"/>';
   out +=
-    '<path d="M0 177q76-38 172-6 75 23 188-20v169H0Z" fill="' +
+    '<path d="M-600 149 Q-433 162 -265 142 T0 177q76-38 172-6 75 23 188-20Q476 183 624 150T960 182V320H-600Z" fill="' +
     (zone >= 2 ? '#718398' : '#91aaaa') +
-    '"/><path d="M0 211q105-38 208-5 81 24 152 7v107H0Z" fill="' +
+    '"/><path d="M-600 209 Q-364 222 -218 193T0 211q105-38 208-5 81 24 152 7Q455 176 568 194T960 172V320H-600Z" fill="' +
     (zone >= 2 ? '#9099ac' : '#c7d5cf') +
     '"/>';
   if (!zone) {
@@ -84,6 +94,14 @@ function towerBackground(zone) {
   } else
     for (let i = 0; i < 20; i++)
       out += use('pine', i * 20 - 7, 182 + ((i * 21) % 72), 0.92 + (i % 4) * 0.22);
+  for (const side of [-1, 1]) {
+    for (let i = 1; i < 8; i++) {
+      const x = 180 + (173 + i * 57) * side;
+      const y = 190 + Math.sin(i * 3.2 + side) * 30;
+      out += use(i % 3 === 1 ? 'house' : 'pine', x, y, 1 + 0.17 * (i % 4));
+      if (i % 3 === 2) out += use('lamp', x + 19 * side, y + 21, 1.25);
+    }
+  }
   return out + use('lamp', 25, 240, 0.9) + use('lamp', 330, 235, 1.1);
 }
 function stationView(ctx, id, height, background, limit) {

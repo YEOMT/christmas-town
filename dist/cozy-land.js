@@ -1,5 +1,5 @@
 import * as T from './assets/three.module.js';
-import { roads, riverX, buildings, pinewoods } from './winter-map.js';
+import { festivalVenues, roads, riverX, buildings, pinewoods } from './winter-map.js';
 import { board } from './cozy-kit.js';
 
 export const X = (x) => (x - 1800) / 48,
@@ -92,6 +92,10 @@ export function landscape(kit, rand) {
     }
     tiles.dispose();
     for (const [x, y, s] of pinewoods) pool(x + 20, y, 112 * s, '#445995', 0.76, 0.74);
+    for (const { x, y, w } of Object.values(festivalVenues)) {
+      pool(x, y - 37, w * 1.61, '#413f72', 0.87, 0.69);
+      pool(x, y + 22, w * 1.19, '#ffb452', 0.88, 0.65);
+    }
     for (const [id, x, y] of buildings) {
       const r = { church: 325, pine: 190, shop: 210, cafe: 220 }[id] || 175;
       pool(x, y - 32, r, '#414366', 0.91, 0.75);

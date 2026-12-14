@@ -128,6 +128,15 @@ try {
   assert.deepEqual(h.live.bank, bank);
   assert.deepEqual(b.live.state, first);
   assert.equal(b.live.bank, null);
+  await denied(data.set(path(b, 'party/visits/' + guests[1].uid), first.sessionId));
+  await denied(data.set(path(b, 'party/visits/' + b.uid), 'old-session'));
+  await b.party.enter(first);
+  await wait(
+    'own visit',
+    () => h.live.visits[b.uid] === first.sessionId && b.live.visits[b.uid] === first.sessionId,
+  );
+  await denied(data.get(path(b, 'party/visits')));
+  await denied(data.get(path(b, 'party/visits/' + guests[1].uid)));
   for (const name of [
     '',
     'party',

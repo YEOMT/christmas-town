@@ -6,7 +6,7 @@ import { heightAt } from './cozy-land.js';
 import { interiors } from './cozy-interiors.js';
 import { createFallback } from './cozy-fallback.js';
 import { dollStage } from './winter-doll.js';
-import { CHURCH_NAME } from './winter-map.js';
+import { festivalVenues, CHURCH_NAME } from './winter-map.js';
 import { drawMap } from './town-map.js';
 import { foldedNote } from './scene-ribbons.js';
 import { firstHint, RIBBON_LOCATIONS } from './ribbon-locations.js';
@@ -384,15 +384,24 @@ function perspective(canvas, area, renderer) {
       x,
       y,
       s,
-      frame.pressed === id || frame.target === id ? 'focus' : 'label',
+      frame.pressed === id || frame.target === id || (id === 'journey' && frame.journeyOpen)
+        ? 'focus'
+        : 'label',
       w < 570 ? 13 : 14,
     );
     hit.push({ id, x, y, dx: width / 2 + 2, dy: 22 });
   }
+  const booths = Object.entries(festivalVenues).map(([id, { title, x, y }]) => [
+    id,
+    x / 3600,
+    y / 2300,
+    title,
+  ]);
   function drawSigns() {
     const phone = w < 630;
     const candidates = outside
       ? [
+          ...booths,
           ['church', 1400 / 3600, 1202 / 2300, CHURCH_NAME],
           ['tree', 1980 / 3600, 1244 / 2300, '트리 꾸미기'],
           ['gifts', 2250 / 3600, 1389 / 2300, '예물 뽑기'],
@@ -411,11 +420,18 @@ function perspective(canvas, area, renderer) {
             ['games', 0.886, 0.639, '게임'],
           ];
     const local = project(world(frame.local));
+    const nearBooth = frame.nearVenue;
+    const maxLabel = project(world(frame.local, 2.84)).y - 50;
     let count = 0;
-    for (const [id, u, v, title] of candidates) {
+    for (const [id, u, v, name] of candidates) {
+      if (nearBooth && nearBooth !== id && Math.abs(u - frame.local.x) * W < 4.3) continue;
+      const title = id === 'journey' ? name + (frame.journeyOpen ? ' · 입장' : ' · 준비 중') : name;
       const loc = world({ x: u, y: v }),
         pt = project(loc);
-      if (outside && loc.distanceTo(world(frame.local)) > 16) continue;
+      const distance = loc.distanceTo(world(frame.local));
+      if (outside && distance > 16) continue;
+      if (outside && festivalVenues[id] && distance > 3 && occluded(world({ x: u, y: v }, 0.51)))
+        continue;
       if (
         outside &&
         id === 'tree' &&
@@ -439,8 +455,12 @@ function perspective(canvas, area, renderer) {
       if (!pt.visible || pt.y < h * 0.245 || pt.y > h - 57 || count >= (phone && outside ? 2 : 4))
         continue;
       const half = title.length * 7 + 13;
-      const x = clamp(pt.x, half + 6, w - half - 6),
-        y = pt.y + (id === 'drink' ? -58 : 16);
+      const x = clamp(pt.x, half + 6, w - half - 6);
+      let y = pt.y + (id === 'drink' ? -58 : 16);
+      if (outside && festivalVenues[id] && Math.abs(local.x - x) < half + 34) {
+        if (nearBooth && nearBooth === id) y = local.y + 59;
+        else if (y < local.y) y = Math.min(y, maxLabel);
+      }
       if (
         Math.abs(local.x - x) < half + 14 &&
         y < local.y + 22 &&
@@ -543,7 +563,8 @@ function perspective(canvas, area, renderer) {
       const margin = Math.min(w * 0.48, caption.length * 7 + 15);
       const nearTree =
         outside && !p.bubble && Math.hypot(p.x * 3600 - 1980, p.y * 2300 - 1166) < 135;
-      let y = nearTree ? project(world(p)).y + 19 : pt.y - 12;
+      const underAvatar = nearTree || (me && frame.nearVenue && !p.bubble);
+      let y = underAvatar ? project(world(p)).y + 19 : pt.y - 12;
       const left = clamp(pt.x, margin, w - margin);
       const overlap = () =>
         occupied.some((r) => Math.abs(left - r.x) < margin + r.margin && Math.abs(y - r.y) < 29);
@@ -560,7 +581,19 @@ function perspective(canvas, area, renderer) {
         x = w - width - 10,
         y = h - height - 12;
       minimap = { x, y, width, height };
-      drawMap(c, x, y, width, height, frame.local, frame.players, orientation.yaw, frame.collected);
+      drawMap(
+        c,
+        x,
+        y,
+        width,
+        height,
+        frame.local,
+        frame.players,
+        orientation.yaw,
+        frame.collected,
+        false,
+        frame.journeyOpen,
+      );
     }
   }
   function draw(f) {
