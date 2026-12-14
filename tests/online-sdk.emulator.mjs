@@ -113,6 +113,14 @@ try {
       b.state.chat.at(-1)?.text === '다음 경기를 준비해요' &&
       b.state.chat.at(-1)?.playerId === a.uid,
   );
+  await wait(
+    'same announced messages and server times',
+    () =>
+      a.state.chat.length === 2 &&
+      a.state.chat.every(
+        (item, i) => item.time === b.state.chat[i]?.time && item.id === b.state.chat[i]?.id,
+      ),
+  );
   await a.send('pauseChat', { paused: false });
   const note = RIBBON_LOCATIONS[0];
   await Promise.all(

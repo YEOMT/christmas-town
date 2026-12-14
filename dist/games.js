@@ -310,7 +310,10 @@ export function openGame(options) {
       ranked ? '기록을 저장하고 있어요.' : '연습을 마쳤어요. 개인 도전에서 기록을 남겨 보세요.',
     );
     receipt.setAttribute('role', 'status');
-    box.append(receipt, button('마을로 돌아가기', close, 'ctg-primary'));
+    box.append(
+      receipt,
+      button(options.party ? '여행으로 돌아가기' : '마을로 돌아가기', close, 'ctg-primary'),
+    );
     let retryRun = null;
     if (!official && options.onRetry) {
       retryRun = button(

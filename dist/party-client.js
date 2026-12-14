@@ -1,0 +1,470 @@
+import { sampleBank, sampleCSV, parseBank, csv } from './party-content.js';
+import { createParty, advance, boardPending } from './party-core.js';
+import { setupPage, btn, topbar, mainContent, footer } from './party-pages.js';
+import { gameRunner } from './party-runner.js';
+import { mountBoard } from './journey-board.js';
+import { rehearsalGateway } from './party-preview.js';
+
+function exportFile(name, text) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(
+    new Blob([text], {
+      type: name.endsWith('json') ? 'application/json' : 'text/csv;charset=utf-8',
+    }),
+  );
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+export function resultCSV(s) {
+  const rows = [
+    ['구분', '순위', '이름', '팀', '누적 별', '라운드', '퀴즈', '보드', '게임', '원기록', '상태'],
+  ];
+  const { people, teams } = s.finalResults;
+  const team = (id) => s.teams.find((t) => t.id === id).name;
+  for (const t of teams) rows.push(['팀', t.rank, t.names.join(' · '), t.name, t.points]);
+  for (const p of people) {
+    rows.push(['개인', p.rank, p.name, team(p.team), p.points]);
+    for (const r of s.ledger) {
+      const i = r.individual[p.id];
+      if (i)
+        rows.push([
+          r.gameId,
+          '',
+          p.name,
+          team(r.roster[p.id]),
+          '',
+          r.round,
+          i.quiz,
+          r.paths[p.team]?.reward || 0,
+          i.game,
+          i.result.rawScore,
+          r.void ? 'void' : i.result.status,
+        ]);
+    }
+  }
+  return csv(rows);
+}
+export function journeySession({
+  connection,
+  solo,
+  room,
+  getTown,
+  getProfile,
+  setScene,
+  setReading,
+  effects,
+  showError,
+}) {
+  const id = solo ? 'rehearsal' : connection.id;
+  const net = solo ? rehearsalGateway(id) : connection.party;
+  if (!net) return null;
+  const host = solo || getTown().hostId === id;
+  const modal = document.createElement('dialog');
+  modal.className = 'jy';
+  modal.setAttribute('aria-label', '약속의 여정');
+  document.body.appendChild(modal);
+  const players = () => (solo ? [{ ...getProfile(), id }] : getTown().players);
+  const draft = { teams: {}, bank: sampleBank(), sample: true, quizSeconds: 25 };
+  const runner = gameRunner(net, id, getProfile, notice);
+  let snap,
+    board,
+    view = '',
+    lastKey = '',
+    busy = false,
+    personal = false,
+    manage = false,
+    timer,
+    practiceKey = '',
+    sending = false,
+    lastPlayers = '',
+    closed = false,
+    notifyTimeout,
+    nextProcess = 0;
+  const q = (sel) => modal.querySelector(sel);
+  const active = () => snap?.state && snap.state.phase !== 'closed';
+  const msg = (e) => (typeof e === 'string' ? e : e?.message || '다시 시도해 주세요.');
+  function notice(e) {
+    const el = q('#jy-saving') || q('.jy-notice');
+    if (!modal.open || !el) {
+      showError(msg(e));
+      return;
+    }
+    el.textContent = msg(e);
+    clearTimeout(notifyTimeout);
+    notifyTimeout = setTimeout(() => {
+      el.textContent = '';
+    }, 4200);
+  }
+  function fillTeams(shuffle = false) {
+    const visitors = players().filter((p) => p.id !== id || solo);
+    if (shuffle)
+      for (let i = visitors.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [visitors[i], visitors[j]] = [visitors[j], visitors[i]];
+      }
+    visitors.forEach((p, i) => {
+      if (shuffle || !draft.teams[p.id]) draft.teams[p.id] = 't' + (i % 4);
+    });
+    draft.teams[id] ??= solo ? 't0' : 't4';
+  }
+  function context() {
+    return {
+      ...snap,
+      id,
+      host,
+      solo,
+      players: players(),
+      draft,
+      stored: snap?.state,
+      personal,
+      practiced: practiceKey === snap?.state?.phaseId,
+      authLimited: connection.persistentAuth === false,
+    };
+  }
+  function leave() {
+    clearInterval(timer);
+    clearTimeout(notifyTimeout);
+    lastKey = view = '';
+    runner.reset();
+    board?.destroy();
+    board = null;
+    modal.close();
+    modal.replaceChildren();
+    setReading(false);
+    setScene(false);
+  }
+  function show(which) {
+    if (view !== which) lastKey = '';
+    view = which;
+    if (!modal.open) {
+      setScene(true);
+      modal.showModal();
+      timer = setInterval(tick, 240);
+    }
+    render();
+  }
+  function render() {
+    if (!modal.open) return;
+    const ctx = context(),
+      s = snap?.state;
+    if (view === 'setup') {
+      fillTeams();
+      lastPlayers = ctx.players.map((p) => p.id + p.name).join('|');
+      modal.innerHTML = setupPage(ctx) + '<div class="jy-notice" role="status"></div>';
+    } else {
+      const reading = ['verse', 'prologue', 'epilogue'].includes(s.phase);
+      setReading(
+        reading ||
+          s.phase === 'awards' ||
+          s.phase === 'closed' ||
+          (!!s.roster[id] && s.phase === 'game') ||
+          !host,
+      );
+      const mode = reading ? 'reading' : s.phase === 'board' ? 'board' : 'panel';
+      if (lastKey !== s.phaseId) {
+        board?.destroy();
+        board = null;
+        manage = false;
+        lastKey = s.phaseId;
+        modal.innerHTML =
+          '<header></header><main class="jy-main jy-' +
+          mode +
+          '"><div class="jy-scene"></div><div class="jy-panel"></div></main><footer></footer><div class="jy-manage" hidden></div><div class="jy-notice" role="status"></div>';
+        if (mode !== 'panel' || s.phase === 'awards' || (s.phase === 'closed' && s.finalResults))
+          board = mountBoard(q('.jy-scene'));
+      }
+      q('header').innerHTML = topbar(s, ctx);
+      q('footer').innerHTML = footer(s, ctx);
+      const panel = q('.jy-panel');
+      const prevScroll = panel.scrollTop;
+      panel.innerHTML = mainContent(s, ctx);
+      panel.scrollTop = prevScroll;
+      const team = s.roster[id],
+        p = s.paths[team];
+      const ready = !!p?.die && !p.node && p.rep === id && !s.paused && !ctx.inputs.routes?.[id];
+      board?.update({
+        round: s.round || 1,
+        verseIndex: s.verseId,
+        teams: s.teams
+          .filter((t) => reading || s.paths[t.id])
+          .map((t) => ({
+            ...t,
+            look:
+              s.participants[s.paths[t.id]?.rep]?.look ||
+              Object.values(s.participants).find((v) => v.team === t.id)?.look ||
+              {},
+          })),
+        paths: s.paths,
+        focus: ready ? team : '',
+        scene: s.phase === 'board' ? 'board' : 'verse',
+        sound: !reading && effects(),
+        reduced:
+          document.documentElement.classList.contains('still') ||
+          matchMedia('(prefers-reduced-motion: reduce)').matches,
+        onChoose: (n) => {
+          if (ready && snap.state.phaseId === s.phaseId) submit('routes', { node: n });
+        },
+      });
+      const drawer = q('.jy-manage');
+      drawer.hidden = !manage || !ctx.control;
+      if (!drawer.hidden) drawer.innerHTML = managePanel(s);
+      if (s.paused)
+        panel.insertAdjacentHTML(
+          'afterbegin',
+          '<p class="jy-warn">잠시 쉬어 가요.' +
+            (s.phase === 'game' ? ' 시작한 경기는 그대로 마치세요.' : '') +
+            '</p>',
+        );
+      if (s.paused) panel.querySelectorAll('button,select').forEach((b) => (b.disabled = true));
+    }
+    if (window.lucide) window.lucide.createIcons({ attrs: { 'aria-hidden': 'true' }, root: modal });
+    updateTime();
+  }
+  function managePanel(s) {
+    return (
+      '<h2>진행 관리</h2><p>시작한 경기는 끝까지 기록하고 다음 단계에서 기다려요.</p>' +
+      btn(s.paused ? 'resume' : 'pause', s.paused ? '진행 재개' : '진행 일시정지') +
+      (s.paused
+        ? ''
+        : s.phase === 'result'
+          ? btn('rematch', '이 경기 무효 · 전원 재경기') +
+            btn('void', '기술 장애 · 이번 라운드 무효')
+          : ['game', 'board', 'ready', 'quiz'].includes(s.phase)
+            ? btn('skip', '현재 단계 마감')
+            : '') +
+      btn('abort', '여정 중단하기', 'danger') +
+      btn('manage', '관리 닫기', 'primary')
+    );
+  }
+  function updateTime() {
+    const s = snap?.state;
+    if (!s || view !== 'party') return;
+    const now = net.now(),
+      clock = q('[data-clock]');
+    if (clock) {
+      const frozen = s.paused && s.phase === 'quiz' ? s.pausedAt : now;
+      const left = Math.ceil((s.endsAt - frozen) / 1000);
+      clock.textContent =
+        now < s.startsAt
+          ? '시작까지 ' + Math.ceil((s.startsAt - now) / 1000) + '초'
+          : left > 0
+            ? left + '초'
+            : s.phase === 'game' && left >= -15
+              ? '마지막 기록 확인 중'
+              : '입력 마감';
+      if (left <= 0 && s.phase === 'quiz')
+        modal.querySelectorAll('[data-do^=answer-]').forEach((b) => (b.disabled = true));
+      if (s.phase === 'game' && left < -15) {
+        const b = q('[data-do=next]');
+        if (b) b.disabled = false;
+      }
+    }
+    modal.querySelectorAll('.proxy').forEach((b) => {
+      const seconds = Math.ceil((s.paths[b.dataset.do.slice(6)].since + 10000 - now) / 1000);
+      b.disabled = seconds > 0;
+      b.textContent = seconds > 0 ? seconds + '초 후 대리' : '대신 선택';
+    });
+  }
+  function tick() {
+    if (
+      view === 'setup' &&
+      lastPlayers !==
+        players()
+          .map((p) => p.id + p.name)
+          .join('|')
+    )
+      render();
+    updateTime();
+    const s = snap?.state;
+    if (view !== 'party' || !s) return;
+    if (s.phase === 'game' && !busy) runner.sync(snap);
+    if (
+      s.phase === 'board' &&
+      snap.control &&
+      !s.paused &&
+      !busy &&
+      boardPending(s, snap.inputs) &&
+      Date.now() > nextProcess
+    ) {
+      nextProcess = Date.now() + 450;
+      command({ type: 'process' });
+    }
+  }
+  async function command(cmd) {
+    if (busy || !snap?.control) return;
+    const { state, bank, inputs } = snap;
+    busy = true;
+    try {
+      const next = advance(state, cmd, {
+        bank,
+        inputs,
+        now: net.now(),
+        players: players(),
+        hostId: id,
+      });
+      manage = false;
+      await net.commit(state, next, inputs);
+    } catch (e) {
+      if (cmd.type !== 'process' || cmd.team) notice(e);
+    } finally {
+      busy = false;
+    }
+  }
+  async function submit(type, value) {
+    if (sending || !active()) return;
+    sending = true;
+    try {
+      await net.submit(snap.state, type, value);
+    } catch (e) {
+      notice(e);
+    } finally {
+      sending = false;
+    }
+  }
+  async function click(action) {
+    const s = snap?.state;
+    if (action === 'claim') {
+      if (confirm('이 창에서 행사를 진행할까요? 다른 진행 창은 보기만 할 수 있어요.'))
+        await net.claim();
+      return;
+    }
+    if (action === 'dismiss' && !active()) return leave();
+    if (action === 'last') return show('archive');
+    if (action === 'begin') {
+      if (busy) return;
+      if (!solo && draft.sample && !confirm('연습용 공개 문제로 진행할까요?')) return;
+      busy = true;
+      try {
+        const state = createParty(players(), draft.teams, draft.bank, { ...draft, solo });
+        await net.create(state, draft.bank);
+      } finally {
+        busy = false;
+      }
+      return;
+    }
+    if (action === 'shuffle') {
+      fillTeams(true);
+      return render();
+    }
+    if (action === 'template')
+      return exportFile('Christmas-Town-quiz.csv', sampleCSV(draft.bank.length / 6));
+    if (action.startsWith('sample')) {
+      draft.bank = sampleBank(Number(action.at(-1)));
+      draft.sample = true;
+      return render();
+    }
+    if (!s) return;
+    if (action === 'json')
+      return exportFile('journey-' + s.sessionId + '.json', JSON.stringify(s, null, 2));
+    if (action === 'csv') return exportFile('journey-' + s.sessionId + '.csv', resultCSV(s));
+    if (action === 'teams' || action === 'individual') {
+      personal = action === 'individual';
+      return render();
+    }
+    if (action === 'manage') {
+      manage = !manage;
+      return render();
+    }
+    if (action === 'practice')
+      return runner.practice(s, () => {
+        if (snap.state.phaseId === s.phaseId) {
+          practiceKey = s.phaseId;
+          render();
+        }
+      });
+    if (action === 'roll') return submit('rolls', { ok: true });
+    if (action === 'ready') return submit('ready', { ok: true });
+    if (action.startsWith('path-')) return submit('routes', { node: +action.slice(5) });
+    if (action.startsWith('box-')) return submit('boxes', { box: +action.slice(4) });
+    if (action.startsWith('answer-')) return submit('answers', { answer: +action.slice(7) });
+    if (action.startsWith('proxy-')) return command({ type: 'process', team: action.slice(6) });
+    const warning = {
+      skip: '지금 마감할까요? 아직 받지 못한 기록은 0점으로 처리해요.',
+      rematch: '이번 종목의 모든 기록을 무효로 하고 전원이 다시 할까요?',
+      void: '이번 라운드의 퀴즈, 보드, 게임을 모두 0점으로 처리할까요?',
+      abort: '시상 없이 모두 마을로 돌아갈까요? 지금 진행 중인 경기는 복구할 수 없어요.',
+    };
+    if (warning[action] && !confirm(warning[action])) return;
+    if (
+      action === 'next' &&
+      s.phase === 'ready' &&
+      Object.keys(snap.inputs.ready || {}).length < Object.keys(s.roster).length
+    ) {
+      if (s.gameId === 'reaction' && solo) throw Error('한 번 연습한 뒤 준비를 눌러 주세요.');
+      if (
+        !confirm(
+          '아직 준비하지 않은 분이 있어요.' +
+            (s.gameId === 'reaction' ? ' 준비하지 않은 분의 이번 기록은 0점이에요.' : '') +
+            ' 지금 시작할까요?',
+        )
+      )
+        return;
+    }
+    return command({ type: action });
+  }
+  modal.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-do]');
+    if (b && !b.disabled) click(b.dataset.do).catch(notice);
+  });
+  modal.addEventListener('change', async (e) => {
+    const el = e.target;
+    if (el.dataset.player) {
+      draft.teams[el.dataset.player] = el.value;
+      return;
+    }
+    if (el.dataset.rep && el.value)
+      return command({ type: 'rep', team: el.dataset.rep, id: el.value });
+    if (el.id === 'jy-duration') draft.quizSeconds = Number(el.value);
+    if (el.id !== 'jy-upload' || !el.files.length) return;
+    try {
+      const file = el.files[0];
+      if (file.size > 131072) throw Error('128KB 이하만 불러올 수 있어요.');
+      const bank = parseBank(await file.text());
+      draft.bank = bank;
+      draft.sample = false;
+      render();
+      q('details').open = true;
+    } catch (e) {
+      el.value = '';
+      notice(e);
+    }
+  });
+  modal.oncancel = (e) => {
+    e.preventDefault();
+    if (!active()) leave();
+    else if (manage) {
+      manage = false;
+      render();
+    }
+  };
+  const stop = net.subscribe((next) => {
+    if (closed) return;
+    if (next.error) {
+      notice(next.error);
+      return;
+    }
+    snap = next;
+    if (!active()) {
+      if (view === 'party') leave();
+      else if (view === 'setup') render();
+      return;
+    }
+    show('party');
+    runner.sync(next);
+  });
+  return {
+    open() {
+      if (!snap) return showError('행사 연결을 확인하고 있어요. 잠시 후 다시 눌러 주세요.');
+      if (!active() && !host) return;
+      show(active() ? 'party' : 'setup');
+    },
+    close() {
+      closed = true;
+      stop();
+      leave();
+    },
+  };
+}

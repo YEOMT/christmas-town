@@ -14,8 +14,7 @@ async function jarFile() {
     .filter((f) => /^firebase-database-emulator-.*\.jar$/.test(f))
     .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
   return (
-    process.env.FIREBASE_DATABASE_EMULATOR_JAR ||
-    (jars.length ? join(cache, jars.at(-1)) : '')
+    process.env.FIREBASE_DATABASE_EMULATOR_JAR || (jars.length ? join(cache, jars.at(-1)) : '')
   );
 }
 async function start() {
@@ -82,10 +81,14 @@ async function start() {
 }
 const emulator = await start();
 try {
-  await import('./host-ribbons-rules.emulator.mjs');
-  await import('./tree-rules.emulator.mjs');
-  await import('./firebase-rules.emulator.mjs');
-  await import('./online-sdk.emulator.mjs');
+  if (process.env.PARTY_BROWSER_ONLY === '1') await import('./party-browser.mjs');
+  else {
+    await import('./host-ribbons-rules.emulator.mjs');
+    await import('./tree-rules.emulator.mjs');
+    await import('./firebase-rules.emulator.mjs');
+    await import('./online-sdk.emulator.mjs');
+    await import('./party-net.emulator.mjs');
+  }
 } finally {
   emulator?.kill();
 }

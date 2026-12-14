@@ -1,6 +1,6 @@
 {
   "name": "christmas-town",
-  "version": "3.5.0",
+  "version": "4.0.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -19,6 +19,10 @@
     "test:star": "node tests/star-landing-browser.mjs",
     "test:peer": "node tests/peer-room.mjs",
     "test:entry": "node tests/entry-ui.mjs --portable",
+    "test:party-tour": "node tests/party-tour.mjs",
+    "test:journey-board": "node tests/journey-board.mjs",
+    "test:snow-screens": "node tests/snow-screens.mjs",
+    "test:snow-record": "node tests/snow-record.mjs",
     "test:reentry": "node tests/reentry.mjs",
     "test:world-camera": "node tests/world-camera.mjs",
     "test:accessibility": "node tests/accessibility.mjs",
