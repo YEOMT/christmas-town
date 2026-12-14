@@ -58,6 +58,7 @@ export function invitationURL(address, room, origin) {
   url.pathname = here.pathname.replace(/\/index\.html?$/i, '/');
   url.search = url.hash = '';
   url.searchParams.set('room', room);
+  if (here.searchParams.get('via') === 'firebase') url.searchParams.set('via', 'firebase');
   return url.href;
 }
 export async function inviteTargets(room, address, getLan) {
@@ -132,6 +133,16 @@ export function chooseRoom({
       resolve({ room: 'solo-preview', solo: true, createEvent: null });
     };
     body.append(solo);
+    const preview = document.createElement('button');
+    preview.type = 'button';
+    preview.className = 'jy-preview';
+    preview.textContent = '약속의 여정 리허설';
+    preview.onclick = () => {
+      dialog.close();
+      dialog.remove();
+      resolve({ room: 'solo-preview', solo: true, journey: true, createEvent: null });
+    };
+    body.append(preview);
     const note = document.createElement('p');
     note.className = 'event-preview-note';
     note.textContent = '혼자 둘러보기의 기록은 이 브라우저에만 저장돼요.';

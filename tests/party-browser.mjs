@@ -1,0 +1,263 @@
+// Play two clients through the actual Pages modules. Only replace the CDN
+// SDK loader and public config. Local RTDB and simulated Auth identities only.
+import { WebSocket } from 'ws';
+import { build } from 'esbuild';
+import { readFile, mkdir } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { PNG } from 'pngjs';
+import jsQR from 'jsqr';
+import assert from 'node:assert/strict';
+
+const addr = process.env.FIREBASE_DATABASE_EMULATOR_HOST || '';
+assert.match(addr, /^(127\.0\.0\.1|localhost):\d+$/);
+const [, port] = addr.split(':');
+const ns = 'demo-party-browser-v4';
+const response = await fetch('http://' + addr + '/.settings/rules.json?ns=' + ns, {
+  method: 'PUT',
+  headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+  body: await readFile(new URL('../database.rules.json', import.meta.url), 'utf8'),
+});
+assert.equal(response.status, 200, await response.text());
+const home = 'http://party.test/christmas-town/';
+const root = new URL('../dist/', import.meta.url);
+const sdk = (
+  await build({
+    stdin: {
+      resolveDir: process.cwd(),
+      contents: `
+ import * as db from 'firebase/database';
+ export * from 'firebase/database';
+ export {getApps,initializeApp} from 'firebase/app';
+ db.forceWebSockets();
+ const uid=window.testUID;
+ const auth={currentUser:{uid},authStateReady:async()=>{}};
+ export function getAuth(){return auth}
+ export async function setPersistence(){}
+ let cached;
+ export function getDatabase(app){
+  if(cached)return cached;
+  cached=db.getDatabase(app);
+  db.connectDatabaseEmulator(cached,'party.test',${Number(port)},{mockUserToken:{sub:uid,user_id:uid}});
+  return cached;
+ }
+ `,
+    },
+    format: 'esm',
+    platform: 'browser',
+    bundle: true,
+    write: false,
+  })
+).outputFiles[0].text;
+const browser = await chromium.launch({
+  channel: 'chrome',
+  args: ['--no-proxy-server', '--disable-webgl', '--disable-background-networking'],
+});
+const errors = [],
+  external = [];
+const screen = async (p, label) => {
+  await p.waitForTimeout(450);
+  await p.screenshot({ path: 'evidence/v4/net-' + label + '.jpg', quality: 91 });
+};
+const openPage = async (uid, width, height) => {
+  const p = await browser.newPage({
+    viewport: { width, height },
+    isMobile: width < 800,
+    hasTouch: true,
+    serviceWorkers: 'block',
+    reducedMotion: 'reduce',
+  });
+  p.setDefaultTimeout(30000);
+  await p.addInitScript((u) => {
+    window.testUID = u;
+  }, uid);
+  p.on('pageerror', (e) => {
+    console.error(e.message);
+    errors.push(e.message);
+  });
+  p.on('dialog', (d) => d.accept());
+  p.on('console', (m) => {
+    if (['error', 'warning'].includes(m.type())) console.warn(uid, m.text().slice(0, 180));
+  });
+  await p.routeWebSocket('**/*', (ws) => {
+    const url = new URL(ws.url());
+    if (url.host !== 'party.test:' + port || url.pathname !== '/.ws') {
+      external.push(ws.url());
+      ws.close();
+      return;
+    }
+    const socket = new WebSocket('ws://' + addr + '/.ws' + url.search);
+    const queued = [];
+    socket.on('open', () => {
+      for (const packet of queued) socket.send(packet);
+    });
+    socket.on('error', () => ws.close());
+    socket.on('message', (data) => ws.send(data.toString()));
+    socket.on('close', () => ws.close());
+    ws.onMessage((packet) => {
+      if (socket.readyState === WebSocket.OPEN) socket.send(packet);
+      else queued.push(packet);
+    });
+    ws.onClose(() => socket.terminate());
+  });
+  await p.route('**/*', async (r) => {
+    const url = new URL(r.request().url());
+    if (!url.href.startsWith(home)) {
+      external.push(url.href);
+      return r.abort();
+    }
+    const rel = url.pathname.slice(new URL(home).pathname.length) || 'index.html';
+    const file = new URL(rel, root);
+    if (!file.href.startsWith(root.href)) return r.abort();
+    const js = (body) => r.fulfill({ body, contentType: 'text/javascript' });
+    if (rel === 'mock-sdk.js') return js(sdk);
+    if (rel === 'firebase-config.js') {
+      const source = await readFile(file, 'utf8');
+      return js(
+        source
+          .replace(/(apiKey|authDomain|projectId|appId):\s*''/g, "$1:'" + ns + "'")
+          .replace(/databaseURL:\s*''/, "databaseURL:'https://" + ns + ".firebaseio.com'"),
+      );
+    }
+    if (rel === 'firebase-net.js') {
+      const source = await readFile(file, 'utf8');
+      return js(
+        source.replace(
+          /function loadSDK\(\)\s*\{[\s\S]*?\n\}/,
+          "function loadSDK(){return import('./mock-sdk.js')}",
+        ),
+      );
+    }
+    try {
+      return await r.fulfill({ path: fileURLToPath(file) });
+    } catch {
+      return r.fulfill({ status: 404, body: '' });
+    }
+  });
+  return p;
+};
+const click = (p, action) => p.locator('dialog.jy[open] [data-do="' + action + '"]').tap();
+const text = (p, match) => p.locator('dialog.jy[open]').filter({ hasText: match }).waitFor();
+const enter = async (p, name) => {
+  await p.locator('.wardrobe-name input').fill(name);
+  await p.locator('.wardrobe-submit').tap();
+  await p.waitForFunction(() => performance.getEntriesByName('town:sceneReady').length);
+};
+try {
+  await mkdir('evidence/v4', { recursive: true });
+  const h = await openPage('partyHost', 1366, 768);
+  await h.goto(home + '?via=firebase');
+  await h.locator('[data-view=create]').tap();
+  await h.locator('#event-entry-value').fill('약속의 여정 리허설');
+  await h.locator('.event-entry-form [type=submit]').tap();
+  await enter(h, '진행자');
+  await h.locator('#host-btn').tap();
+  const image = PNG.sync.read(await h.locator('.event-qr-card canvas').screenshot());
+  const invitation = jsQR(new Uint8ClampedArray(image.data), image.width, image.height)?.data;
+  assert.equal(invitation, await h.locator('.event-url').inputValue());
+  assert.equal(new URL(invitation).searchParams.get('via'), 'firebase');
+  const g = await openPage('partyGuest', 390, 844);
+  await g.goto(invitation);
+  await enter(g, '은하별');
+  await h.locator('#online').filter({ hasText: '2명' }).waitFor({ state: 'attached' });
+  await h.locator('#host-party').tap();
+  await text(h, '은하별');
+  assert.equal(await h.locator('[data-player=partyGuest]').inputValue(), 't0');
+  await screen(h, 'teams');
+  await click(h, 'begin');
+  await text(g, '프롤로그');
+  console.log('QR, host and guest OK');
+  await screen(g, 'prologue');
+  await click(h, 'next');
+  await text(g, '창세기 22');
+  assert.equal(
+    await h.locator('section.jy-reading').innerText(),
+    await g.locator('section.jy-reading').innerText(),
+  );
+  await click(h, 'next');
+  await click(g, 'answer-0');
+  await text(h, '1 / 1명 응답');
+  await screen(h, 'quiz-host');
+  await screen(g, 'quiz-guest');
+  await g.reload();
+  await text(g, '내 답을 보냈어요');
+  assert.ok(await g.locator('[data-do=answer-0]').isDisabled());
+  await h.reload();
+  await text(h, '1 / 1명 응답');
+  console.log('Guest and host reload OK');
+  await click(h, 'next');
+  await text(g, '맞혔어요');
+  await click(h, 'next');
+  await click(g, 'answer-1');
+  await text(h, '1 / 1명 응답');
+  await click(h, 'next');
+  await text(g, '맞혔어요');
+  await click(h, 'next');
+  await click(g, 'roll');
+  await h.locator('.jy-num').waitFor();
+  const die = await h.locator('.jy-num').innerText();
+  assert.match(die, /[1-6]/);
+  await screen(h, 'board-host');
+  await screen(g, 'board-guest');
+  await h.reload();
+  await h.locator('.jy-num').waitFor();
+  assert.equal(await h.locator('.jy-num').innerText(), die);
+  await g.reload();
+  await g.locator('.jy-num').waitFor();
+  assert.equal(await g.locator('.jy-num').innerText(), die);
+  assert.equal(await g.locator('[data-do=roll]').count(), 0);
+  if (await g.locator('[data-do^=path-]').count())
+    await g.locator('[data-do^=path-]').first().tap();
+  await g
+    .locator('[data-do^=box-],.jy-teamline strong')
+    .filter({ hasText: /★|선물|상자|[123]/ })
+    .first()
+    .waitFor();
+  if (await g.locator('[data-do^=box-]').count()) await g.locator('[data-do^=box-]').first().tap();
+  await h.locator('.jy-teamline strong').filter({ hasText: '★' }).waitFor();
+  await click(h, 'next');
+  await click(g, 'ready');
+  await text(h, '1 / 1명 준비됨');
+  await screen(h, 'ready');
+  await click(h, 'next');
+  await g.locator('.ct-game-dialog[open] .sf-angle-slider').waitFor({ state: 'attached' });
+  await g.locator('.ct-game-dialog[open] .ob-action').tap();
+  await screen(g, 'starlight');
+  // After reload the previous physics state is unavailable. Only a technical
+  // result may be persisted; a new game must not be launched from the receipt.
+  await g.reload();
+  await text(h, '1 / 1명 제출');
+  await text(g, '접수 완료 · 기술 무효');
+  assert.equal(await g.locator('.ct-game-dialog').count(), 0);
+  await g.reload();
+  await text(g, '접수 완료 · 기술 무효');
+  assert.equal(await g.locator('.ct-game-dialog').count(), 0);
+  await click(h, 'next');
+  await text(g, '나의 기록 · 기술 무효');
+  await screen(g, 'interruption');
+  await click(h, 'manage');
+  await click(h, 'abort');
+  await g.locator('dialog.jy[open]').waitFor({ state: 'detached' });
+  await h.locator('dialog.jy[open]').waitFor({ state: 'detached' });
+  await g.locator('#town-menu').tap();
+  await g.locator('#town-dialog[open]').waitFor();
+  assert.deepEqual(external, []);
+  assert.deepEqual(errors, []);
+  console.log(
+    'PASS party-browser: actual QR, two Chrome contexts, shared text, quiz answers + reload, saved die + reload, route, in-play refresh, technical result, no second attempt, village return',
+  );
+} catch (error) {
+  for (const c of browser.contexts())
+    for (const p of c.pages())
+      console.error(
+        (
+          await p
+            .locator('body')
+            .innerText()
+            .catch(() => '')
+        ).slice(-700),
+      );
+  throw error;
+} finally {
+  await browser.close();
+}

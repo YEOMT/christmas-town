@@ -143,6 +143,7 @@ try {
     for (const game of ['starlight', 'tower', 'gifts']) {
       await tap('#game-list');
       assert.equal(await p.locator('[data-cafe-game]').count(), 3);
+      assert.equal(await p.locator('[data-snow]').count(), 3);
       await tap('[data-cafe-game="' + game + '"]');
       await tap('#practice');
       await until(game === 'tower' ? '.arc-field svg' : '.ct-game-dialog canvas');

@@ -1,0 +1,223 @@
+.snow-game {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  max-width: 100vw;
+  max-height: none;
+  width: min(536px, calc(100vw - 12px));
+  height: min(940px, calc(100vh - 16px));
+  height: min(940px, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px));
+  border: 1px solid #69728b;
+  padding: 0;
+  overflow: hidden;
+  color: #fff8ed;
+  background: #1e2a42;
+  border-radius: 24px;
+  box-shadow: 0 24px 75px #02081670;
+  font:
+    700 1rem/1.4 Pretendard,
+    'Malgun Gothic',
+    sans-serif;
+}
+.snow-game::backdrop {
+  background: #071328cf;
+  backdrop-filter: blur(6px);
+}
+.snow-game :is(button, canvas) {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.snow-game button {
+  cursor: pointer;
+  min-width: 44px;
+  min-height: 44px;
+  background: #33435c;
+  border-radius: 15px;
+  border: 1px solid #64718b;
+  padding: 4px 11px;
+  font: inherit;
+  color: inherit;
+}
+.snow-game button:focus-visible {
+  outline: 3px solid #ffe196;
+  outline-offset: 1px;
+}
+.snow-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 12px;
+}
+.snow-head strong {
+  margin-right: auto;
+  font-size: 1.17rem;
+}
+.snow-head button {
+  font-size: 0.9rem;
+}
+.snow-head button:first-of-type {
+  font-size: 0.83rem;
+}
+.snow-head small {
+  display: block;
+  font-size: 0.75rem;
+  color: #f8d18b;
+}
+.snow-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 15px;
+  color: #1c2c42;
+  background: #ffe1a5;
+  font-size: 1.08rem;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.snow-stage {
+  position: relative;
+  overflow: hidden;
+  flex: 1;
+  min-height: 0;
+  background: #193450;
+}
+.snow-stage canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.snow-game .snow-note {
+  position: absolute;
+  left: 50%;
+  bottom: 14%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 95%;
+  text-align: center;
+  background: #14253cea;
+  border: 1px solid #efc47285;
+  border-radius: 16px;
+  padding: 12px 17px;
+  font-size: 1.2rem;
+  font-weight: 900;
+  pointer-events: none;
+  color: #fff1d1;
+}
+.snow-note small {
+  display: block;
+  font-weight: 650;
+  font-size: 0.99rem;
+  margin-top: 3px;
+  color: #fff;
+}
+.snow-game .snow-note:empty {
+  display: none;
+}
+.snow-game .snow-end {
+  bottom: 50%;
+  transform: translate(-50%, 50%);
+  padding: 22px;
+  min-width: 80%;
+  font-size: 1.7rem;
+}
+.snow-game .snow-end small {
+  line-height: 1.6;
+}
+.snow-foot {
+  display: block;
+  margin: 0;
+  border: 0;
+  padding: 10px 16px 16px;
+  text-align: center;
+}
+.snow-tip {
+  min-height: 1.4em;
+  margin-bottom: 7px;
+  font-size: 1.03rem;
+}
+.snow-game button.snow-tap {
+  display: block;
+  width: 100%;
+  padding: 11px 8px;
+  font-size: 1.36rem;
+  font-weight: 900;
+  border-radius: 22px;
+  min-height: 68px;
+  color: #39251f;
+  border: 1px solid #ffecb9;
+  background: linear-gradient(#ffe2a1, #fac365);
+  box-shadow: 0 5px 0 #ac6a3c;
+}
+.snow-game button.snow-tap:active {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 #ac6a3c;
+}
+.snow-game button.snow-tap[aria-disabled='true'] {
+  background: #39485b;
+  color: #efe3cb;
+  border-color: #606c81;
+  box-shadow: none;
+  transform: none;
+}
+@media (max-height: 700px) {
+  .snow-head {
+    padding: 5px 9px;
+  }
+  .snow-head small {
+    display: inline-block;
+    margin-right: 6px;
+  }
+  .snow-head strong {
+    font-size: 1rem;
+  }
+  .snow-foot {
+    padding: 6px 9px 12px;
+  }
+  .snow-game button.snow-tap {
+    min-height: 56px;
+    padding: 7px;
+  }
+  .snow-tip {
+    margin-bottom: 5px;
+    font-size: 0.95rem;
+  }
+}
+@media (orientation: landscape) and (max-height: 570px) {
+  .snow-game {
+    display: grid;
+    width: min(860px, 98vw);
+    grid-template-columns: 1fr clamp(205px, 36%, 290px);
+    grid-template-rows: auto auto 1fr;
+  }
+  .snow-stage {
+    grid-column: 1;
+    grid-row: 1/4;
+  }
+  .snow-head {
+    flex-wrap: wrap;
+    grid-column: 2;
+  }
+  .snow-hud {
+    grid-column: 2;
+    padding: 6px;
+    font-size: 0.95rem;
+    flex-wrap: wrap;
+  }
+  .snow-foot {
+    grid-column: 2;
+    align-self: center;
+  }
+  .snow-head small {
+    display: none;
+  }
+  .snow-head button {
+    padding: 3px 7px;
+  }
+}

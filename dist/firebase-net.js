@@ -1,3 +1,4 @@
+import { firebaseParty } from './party-net.js';
 import { firebaseConfig, firebaseConfigured, PROTOCOL_VERSION } from './firebase-config.js';
 import {
   applyAction,
@@ -68,9 +69,11 @@ async function session(room, injectedSDK) {
     sdk.getApps().find((item) => item.name === 'christmas-town') ||
     sdk.initializeApp(firebaseConfig, 'christmas-town');
   const auth = sdk.getAuth(app);
+  let persistentAuth = true;
   try {
     await sdk.setPersistence(auth, sdk.browserLocalPersistence);
   } catch {
+    persistentAuth = false;
     await sdk.setPersistence(auth, sdk.inMemoryPersistence);
   }
   await auth.authStateReady();
@@ -84,7 +87,7 @@ async function session(room, injectedSDK) {
     const suffix = key.replace(/^control(?=\/|$)/, 'controlV4');
     return sdk.ref(db, suffix ? `${path}/${suffix}` : path);
   };
-  return { sdk, db, at, id };
+  return { sdk, db, at, id, persistentAuth };
 }
 async function readMeta(sdk, at) {
   const [result, ended] = await Promise.all([sdk.get(at('meta')), sdk.get(at('control/closed'))]);
@@ -134,13 +137,14 @@ async function enter(
   injectedSDK,
   guard,
 ) {
-  const { sdk, at, db, id } = await session(room, injectedSDK);
+  const { sdk, at, db, id, persistentAuth } = await session(room, injectedSDK);
   guard.throwIfAborted();
   const playerRef = at(`players/${id}`);
   const recordRef = at(`records/${id}`);
   const connectionId = makeKey();
   const presenceRef = at(`presence/${id}/${connectionId}`);
-  let clockOffset = 0;
+  let clockOffset = 0,
+    party;
   const now = () => Date.now() + clockOffset;
   let closed = false,
     ready = false,
@@ -310,13 +314,31 @@ async function enter(
     if (!closed && !online) onStatus('reconnecting');
     return failure(error);
   }
-  async function writePlayer(next) {
+  async function writePlayer(next, release = []) {
     const started = epoch;
     const patch = changes(localPlayer, next);
     // Area/seat/attempt changes become authoritative only after persistence.
     // Movement uses its own explicitly optimistic, coalesced path below.
-    if (Object.keys(patch).length) await sdk.update(playerRef, patch);
+    const owned = release.filter(([kind, index]) => index != null && cache[kind][index] === id);
+    if (owned.length) {
+      // Publish the move and free this visitor's seat and admission together.
+      // Another device must never see the plaza arrival while the church is full.
+      const fields = Object.fromEntries(
+        Object.entries(patch).map(([field, value]) => [`players/${id}/${field}`, value]),
+      );
+      for (const [kind, index] of owned) fields[`${kind}/${index}`] = null;
+      await sdk.update(at(), fields);
+    } else if (Object.keys(patch).length) await sdk.update(playerRef, patch);
     checkConnection(started);
+    for (const [kind, index] of owned) {
+      const key = `${kind}/${index}`;
+      claims
+        .get(key)
+        ?.cancel()
+        .catch(() => {});
+      claims.delete(key);
+      if (cache[kind][index] === id) delete cache[kind][index];
+    }
     localPlayer = plain(next);
     cache.players[id] = plain(localPlayer);
     emit();
@@ -597,8 +619,14 @@ async function enter(
       const item = state[key].at(-1);
       const ref = sdk.push(at(key));
       item.id = ref.key;
-      await sdk.set(ref, plain(item));
-      cache[key][ref.key] = item;
+      // Order messages by receipt on the same clock. A slow handshake can
+      // skew each client's .info/serverTimeOffset in opposite directions.
+      // Keep the resolved timestamp delivered by onValue in the local cache.
+      if (type === 'chat') await sdk.set(ref, { ...plain(item), time: sdk.serverTimestamp() });
+      else {
+        await sdk.set(ref, plain(item));
+        cache[key][ref.key] = item;
+      }
       emit();
       return;
     }
@@ -620,11 +648,11 @@ async function enter(
       emit();
       return;
     }
-    await writePlayer(next);
-    if (type === 'stand' || (type === 'enterArea' && payload.area !== 'church'))
-      await releaseClaim('seats', before.seat);
-    if (type === 'enterArea' && payload.area !== 'church')
-      await releaseClaim('churchSlots', before.churchSlot);
+    const release = [];
+    const leaving = type === 'enterArea' && payload.area !== 'church';
+    if (type === 'stand' || leaving) release.push(['seats', before.seat]);
+    if (leaving) release.push(['churchSlots', before.churchSlot]);
+    await writePlayer(next, release);
   }
 
   for (const key of initialKeys) {
@@ -728,6 +756,7 @@ async function enter(
     clearTimeout(moveTimer);
     clearTimeout(initialTimer);
     clearTimeout(emitTimer);
+    party?.close();
     for (const stop of unsubscribers) stop();
     window.removeEventListener('pagehide', pageHide);
     if (localPlayer) sdk.remove(presenceRef).catch(() => {});
@@ -744,6 +773,7 @@ async function enter(
   const initialState = visibleState(currentState(), now());
   if (!initialState.players.some((p) => p.id === id) || (createEvent && initialState.hostId !== id))
     throw Error('입장 상태를 확인할 수 없어요. 다시 시도해 주세요.');
+  party = firebaseParty({ sdk, at, id, connectionId, host: meta.creatorId === id, now });
   // App obtains the returned id before its first state render.
   initialTimer = setTimeout(() => {
     ready = true;
@@ -753,6 +783,8 @@ async function enter(
     id,
     mode: 'firebase',
     initialState,
+    persistentAuth,
+    party,
     close,
     async send(type, payload = {}) {
       if (closed || !online) return failure(Error('마을에 다시 연결 중이에요.'));

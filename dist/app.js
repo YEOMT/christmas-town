@@ -1,3 +1,9 @@
+import { journeySession } from './party-client.js';
+import { GAMES4 } from './party-core.js';
+import { openSnowGame } from './snow-games.js';
+let partyBridge,
+  inJourney = false,
+  readingOnly = false;
 import { giftPreview } from './party-crane.js';
 import { asset } from './local-assets.js';
 import { createWorld } from './walk-world.js';
@@ -317,7 +323,7 @@ function dismissHint() {
 }
 function learnWalk() {
   const tip = $('move-tip');
-  if (read('town-hint-35', false) || gameSession || dialog.open) return;
+  if (inJourney || read('town-hint-35', false) || gameSession || dialog.open) return;
   tip.hidden = false;
   tip.textContent = navigator.maxTouchPoints
     ? '왼쪽 원으로 걷기 · 길을 톡 · 밀어 보기  ×'
@@ -448,8 +454,9 @@ function makeScene(area) {
     openMap: showMap,
     interact: dismissHint,
     profile: { ...profile, id: getId() },
-    isPaused: () => !connection || blocksWalk() || !!gameSession || wardrobeOpen || areaPending,
-    isPlaying: () => !!gameSession,
+    isPaused: () =>
+      inJourney || !connection || blocksWalk() || !!gameSession || wardrobeOpen || areaPending,
+    isPlaying: () => inJourney || !!gameSession,
     getState: () => state,
     onStatus: (label) => {
       const status = $('walk-status');
@@ -1039,7 +1046,7 @@ function showCafeGames() {
   };
   show(
     'cafe-games',
-    '성탄 게임 세 가지',
+    '성탄 게임 여섯 가지',
     'gamepad-2',
     '<p class="modal-note">마을 곳곳에서도 만날 수 있어요. 연습하거나 내 기록에 도전해 보세요.</p><div class="town-cafe-games">' +
       RANKED_GAMES.map(
@@ -1054,9 +1061,40 @@ function showCafeGames() {
           esc(game.category) +
           '</small></button>',
       ).join('') +
+      '</div><h3>약속의 여정 · 연습</h3><div class="jy-rehearse">' +
+      GAMES4.filter((g) => !gamesById[g.id])
+        .map(
+          (g) =>
+            '<button data-snow="' +
+            g.id +
+            '">' +
+            icon(g.icon) +
+            '<strong>' +
+            g.name +
+            '</strong><small>' +
+            g.tip +
+            '</small></button>',
+        )
+        .join('') +
       '</div>',
   );
-
+  for (const b of dialog.querySelectorAll('[data-snow]'))
+    b.onclick = () => {
+      dismiss();
+      world.cancel();
+      const session = (gameSession = { mode: 'practice', id: b.dataset.snow });
+      pauseMusic();
+      session.controller = openSnowGame({
+        id: session.id,
+        mode: 'practice',
+        seed: 1,
+        now: roomNow,
+        onClose: () => {
+          if (gameSession === session) gameSession = null;
+          pauseMusic();
+        },
+      });
+    };
   dialog
     .querySelectorAll('[data-cafe-game]')
     .forEach((b) => (b.onclick = () => gameInfo(b.dataset.cafeGame)));
@@ -1103,6 +1141,8 @@ function showTownMenu() {
     ]);
   if (inChurch())
     items.push(['예배 좌석', 'armchair', showSeats], ['악기 연주', 'music-2', showInstruments]);
+  if (partyBridge && (host() || soloPreview))
+    items.unshift([soloPreview ? '약속의 여정 · 리허설' : '약속의 여정', 'compass', openJourney]);
   if (host() || localOnly())
     items.push([localOnly() ? '행사 진행 연습' : '진행자 메뉴', 'crown', showHost]);
   if (!localOnly()) items.push(['친구 초대', 'qr-code', showInvite]);
@@ -1430,7 +1470,9 @@ async function mountInvite(card, large = false) {
     warning.setAttribute('role', 'status');
     card.querySelector('.event-qr-image').before(warning);
   }
-  invitePromise ??= inviteTargets(room, location.href, async () => {
+  const inviteAddress = new URL(location.href);
+  if (connection.mode === 'firebase') inviteAddress.searchParams.set('via', 'firebase');
+  invitePromise ??= inviteTargets(room, inviteAddress.href, async () => {
     const res = await fetch('./api/lan', { cache: 'no-store' });
     if (!res.ok) throw Error();
     return (await res.json()).origins || [];
@@ -1787,6 +1829,10 @@ function areaCounts() {
     .map(([k, v]) => v + ' ' + state.players.filter((p) => (p.area || 'plaza') === k).length + '명')
     .join(' · ');
 }
+function openJourney() {
+  if (state.round) return toast('먼저 진행 중인 본경기를 마쳐 주세요.');
+  partyBridge?.open();
+}
 function showHost() {
   if (!host() && !localOnly()) return showPeople();
   const r = state.round;
@@ -1852,6 +1898,13 @@ function showHost() {
     'crown',
     (online ? inviteContents(true) : '') +
       roster +
+      (partyBridge
+        ? '<button class="btn gold jy-open" id="host-party">' +
+          icon('compass') +
+          '약속의 여정 · ' +
+          (soloPreview ? '혼자 리허설' : '팀 편성 및 시작') +
+          '</button>'
+        : '<p class="modal-note">약속의 여정은 Firebase 행사 방에서 진행해요. 혼자 둘러보기에서 리허설할 수 있어요.</p>') +
       '<div class="town-host-controls">' +
       round +
       travel +
@@ -1872,6 +1925,7 @@ function showHost() {
         ? ''
         : '<p class="modal-note">다른 휴대폰을 초대하려면 온라인 행사방에서 진행하세요.</p>'),
   );
+  if ($('host-party')) $('host-party').onclick = openJourney;
   if (online) {
     $('chat-pause').onclick = () => send('pauseChat', { paused: !state.chatPaused });
     $('event-end').disabled = !!state.closed;
@@ -2362,6 +2416,7 @@ function onState(next) {
     if (currentModal === 'ranking') rankRows();
     rankSignature = rs;
   }
+  if (inJourney) return;
   gameSession?.controller?.update(next);
   if (gameSession?.mode === 'official' && gameSession.roundId !== next.round?.id) {
     gameSession.controller?.close();
@@ -2450,7 +2505,7 @@ const music = createCarolAudio({
   onChange: soundUI,
 });
 function pauseMusic() {
-  music.pause(document.hidden || !!gameSession);
+  music.pause(document.hidden || !!gameSession || (inJourney && readingOnly));
 }
 document.addEventListener('visibilitychange', pauseMusic);
 window.addEventListener('pageshow', pauseMusic);
@@ -2607,14 +2662,48 @@ while (!connection) {
       url.search = '';
       url.hash = '';
       url.searchParams.set(soloPreview ? 'solo' : 'room', soloPreview ? '1' : room);
+      if (connection.mode === 'firebase') url.searchParams.set('via', 'firebase');
       history.replaceState(null, '', url);
     } catch {}
     refreshProfile();
     onState(result.initialState || first || state);
+    partyBridge = journeySession({
+      connection,
+      solo: soloPreview,
+      room,
+      getTown: () => state,
+      getProfile: () => profile,
+      effects: () => !effectsMuted(),
+      showError: toast,
+      setReading(v) {
+        if (v !== readingOnly) {
+          readingOnly = v;
+          pauseMusic();
+        }
+      },
+      setScene(active) {
+        inJourney = active;
+        if (active) {
+          journey = null;
+          dismissHint();
+          world?.cancel();
+          world?.resetInput?.();
+          if (photoMode) photo(false);
+          gameSession?.controller?.close();
+          document.querySelector('.event-projector[open]')?.close();
+          document.querySelector('.wardrobe-dialog .wardrobe-edit')?.click();
+          dismiss();
+        }
+        pauseMusic();
+      },
+    });
+    if (connection.persistentAuth === false)
+      toast('이 창에서는 새로고침하면 참여 정보가 끊겨요. 일반 브라우저로 입장해 주세요.');
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     loadingStep('');
     performance.mark('town:sceneReady');
-    learnWalk();
+    if (choice.journey) partyBridge?.open();
+    else learnWalk();
     if (choice.createEvent && host()) toast('오른쪽 진행자 메뉴에서 초대 QR을 열 수 있어요.');
     else if (memoryOnly) toast('이번 실행에서만 저장돼요.');
   } catch (error) {
