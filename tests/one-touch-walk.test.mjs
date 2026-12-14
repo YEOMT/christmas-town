@@ -13,7 +13,8 @@ import {
 import { SANCTUARY_SEATS } from '../dist/sanctuary-layout.js';
 import { RIBBON_LOCATIONS } from '../dist/ribbon-locations.js';
 import { arrivalSpot } from '../dist/arrival.js';
-import { clear, norm } from '../dist/winter-map.js';
+import { places } from '../dist/town-map.js';
+import { clear, norm, festivalVenues } from '../dist/winter-map.js';
 
 test('landmarks, games, seats and notes all have distinct ids and accessible approach points', () => {
   for (const [area, targets] of Object.entries(goals)) {
@@ -101,6 +102,7 @@ function fixture(t, area = 'plaza') {
   let nextFrame = 0,
     clock = 0,
     paused = false,
+    gate = false,
     frame,
     target,
     panCount = 0;
@@ -158,6 +160,7 @@ function fixture(t, area = 'plaza') {
     canvas,
     {
       profile: me,
+      isJourneyOpen: () => gate,
       onInteract: (kind, value) => {
         if (kind !== 'region') actions.push({ kind, value });
       },
@@ -210,6 +213,9 @@ function fixture(t, area = 'plaza') {
     win,
     frame: () => frame,
     panCount: () => panCount,
+    setGate: (open) => {
+      gate = open;
+    },
     pause: (v) => {
       paused = v;
     },
@@ -363,4 +369,29 @@ test('occupied seats do not release the old chair, a note waits for stand acknow
   f.ticks(180);
   assert.equal(f.actions.at(-1).kind, 'ribbon');
   assert.equal(f.actions.length, 4);
+});
+
+test('the hall reflects host changes and all four festival lots route from one tap', async (t) => {
+  const f = fixture(t);
+  assert.equal(f.frame().journeyOpen, false);
+  f.setGate(true);
+  f.ticks();
+  assert.equal(f.frame().journeyOpen, true);
+  let total = 0;
+  for (const id of ['journey', 'reaction', 'bowling', 'ski']) {
+    const v = festivalVenues[id];
+    assert.equal(places.find((row) => row[0] === id)[2], v.title);
+    assert.equal(clear(v.x, v.y - 10), false);
+    assert.equal(clear(v.x, v.approach), true);
+    f.tap(id);
+    f.ticks(450);
+    await Promise.resolve();
+    assert.equal(f.actions.at(-1).kind, id);
+    assert.equal(f.actions.length, ++total);
+    assert.equal(f.frame().nearVenue, id);
+    assert.ok(distance('plaza', f.frame().local, goals.plaza.get(id).at) < 0.12);
+  }
+  f.setGate(false);
+  f.ticks();
+  assert.equal(f.frame().journeyOpen, false);
 });

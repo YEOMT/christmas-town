@@ -863,7 +863,7 @@ body:has(#toast.show) .town-walk-tip {
   display: none;
 }
 @media (min-width: 621px) and (min-height: 491px) {
-  #stage .town-host-button:not([hidden]) + .camera-tool {
+  #stage .town-host-button:not([hidden]) ~ .camera-tool {
     top: max(133px, calc(env(safe-area-inset-top) + 119px));
   }
 }
@@ -889,7 +889,7 @@ body:has(#toast.show) .town-walk-tip {
   }
 }
 @media (max-width: 620px) and (min-height: 491px) {
-  #stage .town-host-button:not([hidden]) + .camera-tool {
+  #stage .town-host-button:not([hidden]) ~ .camera-tool {
     left: max(9px, env(safe-area-inset-left));
     transform: none;
     gap: 4px;
@@ -1223,6 +1223,53 @@ body:has(#town-dialog.host-docked[open]) #plaza {
   display: block;
   margin-bottom: 14px;
   cursor: pointer;
+}
+@media (min-width: 740px) {
+  #town-dialog:has(#atlas) {
+    width: min(1120px, 95vw);
+    max-height: 94dvh;
+  }
+  #town-dialog:has(#atlas) .dialog-head {
+    margin-bottom: 6px;
+  }
+  #dialog-body:has(#atlas) {
+    display: grid;
+    gap: 8px 20px;
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 34%);
+    grid-template-rows: auto 1fr;
+    align-items: center;
+  }
+  #dialog-body:has(#atlas) .modal-note {
+    grid-column: 1 / -1;
+    margin: 0 0 5px;
+  }
+  #atlas {
+    margin: 0;
+  }
+  #atlas + .town-modal-grid > :first-child {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+}
+#atlas + .town-modal-grid :is(button, .btn):not(:first-child):not(:last-child) svg {
+  display: none;
+}
+#atlas + .town-modal-grid > :nth-child(2) {
+  background: #493d32;
+  border-color: #f3ca80;
+  color: #ffe9b5;
+}
+@media (max-width: 739px) {
+  #town-dialog:has(#atlas) {
+    width: min(530px, calc(100vw - 20px));
+    max-height: 92dvh;
+  }
+  #town-dialog:has(#atlas) .dialog-wrap {
+    padding: 13px;
+  }
+  #atlas + .town-modal-grid .btn {
+    padding-inline: 9px;
+  }
 }
 .large-text #town-dialog :is(p, button, label, select, input, .modal-note, .modal-desc),
 .large-text .wardrobe-dialog :is(button, label, legend),

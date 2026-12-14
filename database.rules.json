@@ -907,6 +907,13 @@
           }
         },
         "party": {
+          "visits": {
+            ".read": "auth != null && root.child('towns').child($room).child('meta/creatorId').val() === auth.uid",
+            "$uid": {
+              ".read": "auth != null && root.child('towns').child($room).child('controlV4/closed').val() !== true && root.child('towns').child($room).child('members').child(auth.uid).val() === true && auth.uid === $uid",
+              ".write": "auth != null && root.child('towns').child($room).child('controlV4/closed').val() !== true && root.child('towns').child($room).child('members').child(auth.uid).val() === true && auth.uid === $uid && newData.isString() && newData.val() === root.child('towns').child($room).child('party/live/state/sessionId').val() && root.child('towns').child($room).child('party/live/state/phase').val().matches(/^(lobby|prologue|verse|quiz|reveal|board|ready|game|result)$/)"
+            }
+          },
           "control": {
             ".read": "auth != null && root.child('towns').child($room).child('controlV4/closed').val() !== true && root.child('towns').child($room).child('meta/creatorId').val() === auth.uid",
             ".write": "auth != null && root.child('towns').child($room).child('controlV4/closed').val() !== true && root.child('towns').child($room).child('meta/creatorId').val() === auth.uid && root.child('towns').child($room).child('presence').child(auth.uid).child(newData.val()).exists()",
@@ -925,7 +932,7 @@
                 ".validate": "newData.isString() && newData.val().matches(/^[a-zA-Z0-9_-]{1,96}$/)"
               },
               "phase": {
-                ".validate": "newData.isString() && newData.val().matches(/^(prologue|verse|quiz|reveal|board|ready|game|result|epilogue|awards|closed)$/)"
+                ".validate": "newData.isString() && newData.val().matches(/^(lobby|prologue|verse|quiz|reveal|board|ready|game|result|epilogue|awards|closed)$/)"
               },
               "revision": {
                 ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val()%1 === 0 && newData.val() <= 100000 && newData.val() >= 1"

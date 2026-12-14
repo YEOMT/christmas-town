@@ -700,7 +700,7 @@ export function starFlightStation(ctx) {
   controls.append(ctx.element('summary', '', '정밀 각도 설정'), angleLabel);
   ctx.footer.append(controls);
   const note = ctx.footer.querySelector('.ob-control-note');
-  note.textContent = '화면이나 큰 버튼을 누르세요. 키보드는 스페이스 또는 Enter';
+  note.textContent = 'Space 또는 화면 누르기';
   let phase = 'angle',
     angle = 42,
     manualAngle = false,
@@ -727,7 +727,7 @@ export function starFlightStation(ctx) {
     angle = clamp(Number(slider.value), 12, 78);
     manualAngle = true;
     angleValue.textContent = angle.toFixed(1) + '°';
-    k.setHint('조준 각도 ' + angle.toFixed(1) + '° · 준비되면 큰 버튼을 누르세요.');
+    k.setHint('조준 각도 ' + angle.toFixed(1) + '° · 누르면 고정돼요.');
   }
   slider.addEventListener('input', chooseAngle);
   ctx.onCleanup(() => {
@@ -738,7 +738,7 @@ export function starFlightStation(ctx) {
   });
   k.onStart = () => {
     k.setStage('1 · 각도 고르기');
-    k.setHint('① 점선 각도에서 한 번  ② 힘이 금빛 별에 닿을 때 한 번 더!');
+    k.setHint('각도를 고르고 금빛 별에서 한 번 더!');
   };
   function fire() {
     phase = 'flight';
@@ -1139,7 +1139,7 @@ export function starFlightStation(ctx) {
     }
   }
   function hud() {
-    if (body?.stopped) return;
+    if (body?.stopped || phase === 'angle') return;
     box(g, 16, 14, 164, 50, '#18283fdd', 10, '#ffffff20');
     text(
       g,
@@ -1160,18 +1160,6 @@ export function starFlightStation(ctx) {
       '#bbccda',
       'left',
     );
-    if (phase === 'angle' && k.started) {
-      box(g, 190, 15, 432, 49, '#233c53ee', 10);
-      text(g, '① 각도 선택', 211, 39, 19, '#fff1ad', 'left');
-      text(g, '→  ②', 322, 39, 19, '#bdd3cf', 'left');
-      box(g, 383, 32, 88, 14, '#80c7c0', 4);
-      box(g, 471, 32, 17, 14, '#fcd665');
-      box(g, 488, 32, 22, 14, '#e97f82', 2);
-      drawStar(g, 480, 39, 12, '#fff9be');
-      const cursor = reduced ? 480 : 383 + Math.abs(Math.sin(phaseTime * 1.8)) * 115;
-      box(g, cursor - 2, 28, 4, 22, '#ffffff', 2);
-      text(g, '힘 맞추기', 522, 39, 19, '#f6e9cb', 'left');
-    }
     if (phase === 'power') {
       const ready = power >= 0.96 && power <= 1.04;
       box(g, 158, 71, 460, 103, '#18283ff2', 13, ready ? '#ffe28e' : '#f1dba455');

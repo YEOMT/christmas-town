@@ -4,9 +4,9 @@ import { snowPainter } from './snow-art.js';
 
 const labels = { ski: '눈길 스키', bowling: '스노우 볼링', reaction: '번개 두더지' };
 const tips = {
-  ski: '누르면 방향이 바뀌어요.',
-  bowling: '한 번은 조준, 한 번 더 눌러 굴려요.',
-  reaction: '나타나면 한 번!',
+  ski: '방향을 바꿔 깃발 사이로!',
+  bowling: '조준하고, 힘을 보고 굴려요.',
+  reaction: '두더지가 나타나면 한 번!',
 };
 const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
 function readEffects() {
@@ -145,6 +145,27 @@ export function reactionTrial(wait) {
   };
 }
 
+// Share the live renderer with the arcade cards. Draw once on first visit.
+const thumbnails = new Map();
+export function snowThumbnail(id) {
+  if (!Object.hasOwn(labels, id)) return '';
+  if (!thumbnails.has(id)) {
+    const c = document.createElement('canvas');
+    c.width = 640;
+    c.height = 360;
+    let m;
+    if (id === 'ski') {
+      m = createSlalom(7, true);
+      m.step(0.75);
+    } else if (id === 'bowling') {
+      m = { alley: createAlley({ practice: false }), aim: 0.25, power: null };
+    } else m = { visible: true, time: 2 };
+    snowPainter(c, id, false, true)(m, 1.25);
+    thumbnails.set(id, '<img alt="" width="640" height="360" src="' + c.toDataURL() + '">');
+  }
+  return thumbnails.get(id);
+}
+
 export function openSnowGame(options) {
   const { id, onFinish, onClose, mode, seed = 1, now = Date.now } = options;
   if (!Object.hasOwn(labels, id)) throw Error('종목을 다시 선택해 주세요.');
@@ -160,10 +181,15 @@ export function openSnowGame(options) {
   const dialog = document.createElement('dialog');
   dialog.className = 'snow-game';
   dialog.setAttribute('aria-label', labels[id]);
-  dialog.innerHTML = `<header class="snow-head"><strong><small>${practice ? '연습' : '본경기'}</small>${labels[id]}</strong><button type="button" class="snow-mute"></button><button type="button" class="snow-close">닫기</button></header>
- <div class="snow-hud"><span></span><span></span></div>
- <div class="snow-stage"><canvas role="img" aria-label="${labels[id]} 경기장"></canvas><div class="snow-note" aria-live="polite"></div></div>
- <div class="snow-foot"><div class="snow-tip"></div><button type="button" class="snow-tap"></button></div>`;
+  dialog.dataset.game = id;
+  dialog.innerHTML = `<header class="snow-head"><strong><small>${practice ? '연습' : '본경기'}</small>${labels[id]}</strong>
+  <button type="button" class="snow-mute" aria-label="효과음">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="snow-loud" d="M16 8Q19 12 16 16M19 5Q25 12 19 19"/><path class="snow-silent" d="M16 9l6 6M16 15l6-6"/></svg><span>효과음</span>
+  </button>
+  <button type="button" class="snow-close">닫기</button></header>
+  <div class="snow-hud"><span></span><span></span></div>
+  <div class="snow-stage"><canvas role="img" aria-label="${labels[id]} 경기장"></canvas><div class="snow-note" aria-live="polite"></div></div>
+  <div class="snow-foot"><div class="snow-tip"></div><button type="button" class="snow-tap"></button><div class="snow-key" aria-hidden="true"><kbd>Space</kbd> 또는 화면 누르기</div></div>`;
   const $ = (s) => dialog.querySelector(s),
     canvas = $('canvas'),
     button = $('.snow-tap'),
@@ -179,20 +205,22 @@ export function openSnowGame(options) {
   };
   function volume() {
     mute.setAttribute('aria-pressed', String(sound.enabled));
-    text(mute, '효과음 ' + (sound.enabled ? '켜짐' : '꺼짐'));
+    mute.title = '효과음 ' + (sound.enabled ? '켜짐' : '꺼짐');
   }
   volume();
   on(mute, 'click', () => {
     sound.toggle();
     volume();
+    button.focus({ preventScroll: true });
   });
   const prior = document.activeElement;
   document.body.append(dialog);
   dialog.showModal();
   button.focus({ preventScroll: true });
   const opened = performance.now();
-  let start = practice ? now() + 2600 : (options.startsAt ?? now()),
-    end = practice ? start + duration * 1000 : (options.endsAt ?? start + duration * 1000);
+  // A visitor starts at their own pace. Only the host starts a timed game.
+  let start = practice ? Infinity : (options.startsAt ?? now()),
+    end = practice ? Infinity : (options.endsAt ?? start + duration * 1000);
   let active = false,
     closed = false,
     done = false,
@@ -205,11 +233,13 @@ export function openSnowGame(options) {
     pressed,
     finishedAt = 0,
     lastHit = -100;
-  const demo = ski
-    ? createSlalom(seed, true)
-    : bowl
-      ? { alley: createAlley({ practice: true }), aim: 0, power: null }
-      : {};
+  const newDemo = () =>
+    ski
+      ? createSlalom(seed, true)
+      : bowl
+        ? { alley: createAlley({ practice: true }), aim: 0, power: null }
+        : {};
+  let demo = newDemo();
   const held = new Set();
   function close() {
     if (closed) return;
@@ -248,7 +278,8 @@ export function openSnowGame(options) {
   }
   function setButton(str, disabled = false) {
     text(button, str);
-    button.setAttribute('aria-disabled', String(disabled));
+    if (button.getAttribute('aria-disabled') !== String(disabled))
+      button.setAttribute('aria-disabled', String(disabled));
   }
   function finish(rawScore, status, detail) {
     if (closed || done) return;
@@ -267,18 +298,20 @@ export function openSnowGame(options) {
           : rawScore + '점';
     if (status === 'ok') sound.success();
     else sound.miss();
-    hud(labels[id], practice ? '연습 끝' : '경기 끝');
+    hud(practice ? '연습 끝' : '경기 끝', score);
     note.classList.add('snow-end');
     show(score, detail);
-    text(tip, practice ? '준비되면 돌아가세요.' : '이번 기회를 사용했어요.');
-    setButton('돌아가기');
+    text(tip, '');
+    setButton(practice && !options.party ? '한 번 더' : '돌아가기');
     finishedAt = performance.now();
     onFinish?.({ rawScore, seconds: Math.max(0, Math.round(elapsed * 100) / 100), status, detail });
   }
   const invalid = () => finish(0, 'technical', '화면 전환 · 측정 무효');
   function begin() {
     active = true;
+    note.classList.remove('snow-end');
     text(note, '');
+    canvas.setAttribute('aria-label', labels[id] + ' 경기장');
     text(tip, tips[id]);
     if (ski) model = createSlalom(seed, practice);
     if (bowl)
@@ -302,10 +335,14 @@ export function openSnowGame(options) {
     const stamp = now(),
       mono = performance.now();
     if (stamp < start && !active) {
-      const t = (mono - opened) / 1000;
+      const t = ((mono - opened) / 1000) % 3.9;
+      if (t < elapsed) {
+        demo = newDemo();
+        elapsed = 0;
+      }
       if (ski) {
+        demo.dir = t < 1 ? 1 : t < 3 ? -1 : 1;
         demo.step(Math.max(0, t - demo.time));
-        demo.dir = t < 0.85 ? 1 : -1;
       }
       if (bowl) {
         demo.aim = t < 0.82 ? 1.3 * Math.sin(3 * t) : 0.4;
@@ -314,13 +351,14 @@ export function openSnowGame(options) {
         demo.alley.step(Math.min(0.05, t - elapsed));
       }
       if (reaction) {
-        demo.visible = t > 1.24;
+        demo.demo = true;
+        demo.visible = practice && t > 1.24 && t < 3.1;
         demo.time = t;
       }
       elapsed = t;
       paint(demo, t);
       hud(
-        '시범',
+        practice ? '시범' : '준비',
         practice
           ? ski
             ? '16초'
@@ -330,21 +368,9 @@ export function openSnowGame(options) {
           : Math.ceil((start - stamp) / 1000) + '초 후 시작',
       );
       text(tip, tips[id]);
-      const message = ski
-        ? demo.dir > 0
-          ? '탭 → 왼쪽'
-          : '탭 → 오른쪽'
-        : bowl
-          ? t < 0.82
-            ? '한 번 눌러 조준'
-            : t < 1.65
-              ? '다시 눌러 굴리기'
-              : '공이 굴러가요'
-          : t > 1.24
-            ? '이때 한 번!'
-            : '기다려요';
+      const message = ski ? '통과 +60점' : '';
       if (note.textContent !== message) show(message);
-      setButton(practice ? '연습 시작' : '잠시만요', !practice);
+      setButton(practice ? '연습 시작' : '곧 시작해요', !practice);
       return;
     }
     if (!active) {
@@ -369,7 +395,7 @@ export function openSnowGame(options) {
         canvas.setAttribute('aria-label', '두더지가 나타났어요');
       }
       if (trial.expire(mono) || stamp >= end) return finish(0, 'miss', '시간이 지났어요');
-      hud(practice ? '연습 기회' : '단 한 번의 기회', '두더지를 보세요');
+      hud('기회 1번', '두더지 찾기');
       setButton('한 번 치기');
     } else if (ski) {
       const event = model.event;
@@ -387,7 +413,7 @@ export function openSnowGame(options) {
       setButton(model.dir > 0 ? '← 왼쪽으로' : '오른쪽으로 →');
       hud(
         remaining + '초 · ' + Math.round(model.z) + 'm',
-        model.gates + '개   ' + model.score + '점',
+        '깃발 ' + model.gates + '개 · ' + model.score + '점',
       );
     } else {
       const a = model.alley;
@@ -416,7 +442,7 @@ export function openSnowGame(options) {
         return finish(a.score, 'ok', msg);
       }
       hud(
-        (a.expired ? '정산 중' : remaining + '초') + ' · ' + a.frames.length + '프레임',
+        (a.expired ? '마지막 공' : remaining + '초') + ' · ' + a.frames.length + '프레임',
         a.score + '점',
       );
       setButton(
@@ -432,10 +458,12 @@ export function openSnowGame(options) {
       text(
         tip,
         a.rolling
-          ? '핀이 멈출 때까지 기다려요.'
-          : model.power == null
-            ? '화살표가 핀을 향할 때 한 번!'
-            : '힘을 보고 한 번 더!',
+          ? '핀을 확인해요.'
+          : model.delay
+            ? '다음 공을 준비해요.'
+            : model.power == null
+              ? '화살표가 핀을 향할 때!'
+              : '힘을 보고 한 번 더!',
       );
     }
     paint(model, elapsed);
@@ -451,7 +479,14 @@ export function openSnowGame(options) {
     if (closed || t - lastHit < 72) return;
     lastHit = t;
     if (done) {
-      if (t - finishedAt > 460) close();
+      if (t - finishedAt < 460) return;
+      if (practice && !options.party) {
+        done = active = false;
+        elapsed = 0;
+        start = now();
+        end = start + duration * 1000;
+        loop();
+      } else close();
       return;
     }
     if (!active) {
@@ -494,17 +529,31 @@ export function openSnowGame(options) {
   function release() {
     pressed = null;
   }
-  on(button, 'pointerdown', (e) => {
-    if (!e.isPrimary || e.button !== 0 || pressed || held.size) return;
-    e.preventDefault();
-    pressed = e.pointerId;
-    button.setPointerCapture(e.pointerId);
-    input();
-  });
-  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
-    on(button, name, (e) => {
-      if (pressed === e.pointerId) release();
+  for (const target of [button, canvas]) {
+    // Finish a return gesture on its click, after the finger has lifted.
+    // Closing on pointerdown can deliver that same tap to the next-stage button below.
+    let returning = false;
+    on(target, 'click', () => {
+      if (returning && done) input();
+      returning = false;
     });
+    on(target, 'pointerdown', (e) => {
+      returning = done && (!practice || !!options.party) && e.isPrimary && e.button === 0;
+      if (returning) return;
+      if (!e.isPrimary || e.button !== 0 || pressed || held.size) return;
+      e.preventDefault();
+      pressed = e.pointerId;
+      target.setPointerCapture(e.pointerId);
+      input();
+    });
+    for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      on(target, name, (e) => {
+        if (pressed === e.pointerId) release();
+      });
+  }
+  on(window, 'resize', () => {
+    if (done && model) paint(model, elapsed);
+  });
   on(button, 'click', (e) => {
     if (!e.detail && !e.pointerType) input();
   });
@@ -513,7 +562,7 @@ export function openSnowGame(options) {
     'keydown',
     (e) => {
       if (e.code !== 'Space' && e.code !== 'Enter') return;
-      if (e.code === 'Enter' && e.target !== button) return;
+      if (e.target !== button && (e.code === 'Enter' || dialog.contains(e.target))) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       if (e.repeat || held.size || pressed) return;

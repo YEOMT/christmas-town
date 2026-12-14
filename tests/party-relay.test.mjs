@@ -1,0 +1,267 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { hallAuthority, hallClient } from '../dist/party-relay.js';
+import { GAMES4, pendingAction, routeNodes } from '../dist/party-core.js';
+import { sampleBank } from '../dist/party-content.js';
+
+// Match the relay transports: the host receives each change, a visitor sees
+// only their own submissions, and no client owns references to room state.
+function room(t) {
+  let now = 1_900_000_000_000;
+  t.mock.method(Date, 'now', () => now);
+  const teams = { a: 't0', b: 't1', c: 't2', d: 't3' };
+  const town = {
+    event: { creatorId: 'host' },
+    players: ['host', ...Object.keys(teams), 'late', 'outside'].map((id) => ({ id, name: id })),
+  };
+  const clients = {},
+    packets = {};
+  const authority = hallAuthority(town, (to) => {
+    for (const [id, client] of Object.entries(clients))
+      if (!to || id === 'host' || id === to)
+        client.receive(structuredClone(authority.snapshot(id)));
+  });
+  function connect(id) {
+    clients[id]?.close();
+    const client = hallClient(async (req) => authority.act(id, structuredClone(req)));
+    client.receive(structuredClone(authority.snapshot(id)));
+    client.subscribe((packet) => {
+      packets[id] = packet;
+    });
+    clients[id] = client;
+  }
+  for (const { id } of town.players) connect(id);
+  const state = () => packets.host.state;
+  const move = (type = 'next', extra = {}) =>
+    clients.host.commit(state(), null, null, { type, ...extra });
+  const submit = (id, type, value, expected = state()) => clients[id].submit(expected, type, value);
+  const bank = sampleBank();
+  const open = () => clients.host.create({ config: { quizSeconds: 15, sample: false } }, bank);
+  return {
+    authority,
+    town,
+    clients,
+    packets,
+    teams,
+    state,
+    move,
+    submit,
+    bank,
+    open,
+    connect,
+    advanceClock: (ms) => {
+      now += ms;
+    },
+  };
+}
+
+test('the hall opens only for the host, admits visitors explicitly and keeps the quiz bank private', async (t) => {
+  const { town, authority, clients, packets, open, bank, move, state, submit } = room(t);
+  await assert.rejects(clients.a.create({ config: { quizSeconds: 15 } }, bank));
+  await assert.rejects(clients.host.create({ config: { quizSeconds: 15 } }, bank.slice(1)));
+  town.round = { id: 'town-game' };
+  await assert.rejects(open());
+  town.round = null;
+  await open();
+  const lobby = state();
+  assert.equal(lobby.phase, 'lobby');
+  assert.ok(packets.host.control);
+  assert.deepEqual(packets.host.bank, bank);
+  assert.equal(packets.a.bank, null);
+  assert.equal(packets.a.control, false);
+  await assert.rejects(open());
+  await assert.rejects(clients.host.enter(lobby));
+  await assert.rejects(move());
+  await assert.rejects(clients.a.commit(lobby, null, null, { type: 'abort' }));
+  const serial = packets.host.serial;
+  await clients.a.enter(lobby);
+  assert.deepEqual(packets.host.visits, { a: lobby.sessionId });
+  assert.deepEqual(packets.b.visits, { b: null });
+  const stale = authority.act('host', { ...lobby, serial, op: 'commit', cmd: { type: 'abort' } });
+  assert.equal(stale.ok, false);
+  await assert.rejects(move('next', { teams: { a: 't8' } }));
+  await move('next', { teams: { a: 't1', b: 't2', host: 't3' } });
+  assert.deepEqual(Object.keys(state().participants), ['a']);
+  await move();
+  await move();
+  assert.deepEqual(state().roster, { a: 't1' });
+  await assert.rejects(submit('outside', 'answers', { answer: 0 }));
+  await assert.rejects(submit('host', 'answers', { answer: 0 }));
+  await move('abort');
+  await assert.rejects(clients.a.enter(state()));
+  await open();
+  assert.notEqual(state().sessionId, lobby.sessionId);
+  assert.deepEqual(packets.host.visits, {});
+  await assert.rejects(clients.b.enter(lobby));
+  town.closed = true;
+  await assert.rejects(clients.a.enter(state()));
+});
+
+test('six hall rounds freeze membership, accept one attempt, score once and preserve awards', async (t) => {
+  const { clients, packets, teams, state, move, submit, bank, open, connect, advanceClock } =
+    room(t);
+  await open();
+  for (const id of Object.keys(teams)) await clients[id].enter(state());
+  await move('next', { teams });
+  await move();
+  for (const [i, g] of GAMES4.entries()) {
+    assert.equal(state().round, i + 1);
+    const ids = Object.keys(state().roster);
+    assert.deepEqual(ids.sort(), i ? [...Object.keys(teams), 'late'] : Object.keys(teams));
+    while (state().phase === 'verse') await move();
+    for (let j = 0; j < 2; j++) {
+      const q = bank[i * 2 + j];
+      const s = state();
+      assert.equal(s.phase, 'quiz');
+      assert.deepEqual(packets.b.state.question, { prompt: q.prompt, choices: q.choices });
+      const correct = { answer: q.answer };
+      const wrong = { answer: (q.answer + 1) % q.choices.length };
+      if (!i && !j) {
+        await clients.late.enter(s);
+        await assert.rejects(submit('late', 'answers', correct));
+        await move('pause');
+        advanceClock(2700);
+        await assert.rejects(submit('a', 'answers', correct));
+        await move('resume');
+        assert.equal(state().endsAt, s.endsAt + 2700);
+        await assert.rejects(submit('a', 'answers', { answer: q.choices.length }));
+        await assert.rejects(submit('a', 'answers', { ...correct, score: 400 }));
+      }
+      for (const id of ids) await submit(id, 'answers', id === 'b' ? wrong : correct);
+      const submitted = packets.host.serial;
+      await submit('a', 'answers', correct);
+      assert.equal(packets.host.serial, submitted);
+      await assert.rejects(submit('a', 'answers', wrong));
+      assert.deepEqual(Object.keys(packets.host.inputs.answers).sort(), ids);
+      assert.deepEqual(packets.b.inputs.answers, { b: wrong });
+      assert.equal(packets.outside.inputs.answers, undefined);
+      await move();
+      assert.equal(packets.b.state.phase, 'reveal');
+      assert.equal(packets.b.state.quiz.at(-1).correct, q.answer);
+      await assert.rejects(submit('a', 'answers', correct, s));
+      await move();
+    }
+    assert.equal(state().phase, 'board');
+    await assert.rejects(move());
+    await assert.rejects(submit('outside', 'rolls', { ok: true }));
+    if (i) {
+      const nonRep = state().paths.t0.rep === 'a' ? 'late' : 'a';
+      await assert.rejects(submit(nonRep, 'rolls', { ok: true }));
+    }
+    for (let turn = 0; turn < 3; turn++) {
+      const pending = Object.values(state().paths).filter(pendingAction);
+      if (!pending.length) break;
+      for (const p of pending) {
+        const kind = pendingAction(p);
+        if (kind === 'routes') await assert.rejects(submit(p.rep, kind, { node: 0 }));
+        if (kind === 'boxes') await assert.rejects(submit(p.rep, kind, { box: 3 }));
+        const pick =
+          kind === 'rolls'
+            ? { ok: true }
+            : kind === 'routes'
+              ? { node: routeNodes(p.die).at(-1) }
+              : { box: 1 };
+        await submit(p.rep, kind, pick);
+      }
+      await move('process');
+    }
+    for (const p of Object.values(state().paths)) {
+      assert.ok(routeNodes(p.die).includes(p.node));
+      assert.ok([6, 10, 12, 18, 20].includes(p.reward));
+    }
+    await move();
+    assert.equal(state().phase, 'ready');
+    const reaction = g.id === 'reaction';
+    for (const id of ids) if (!reaction || id !== 'late') await submit(id, 'ready', { ok: true });
+    await move();
+    const game = state();
+    assert.equal(game.gameId, g.id);
+    const attempt = (id) => ({ attemptId: game.attempts[id] });
+    const result = (id) => ({
+      ...attempt(id),
+      gameId: g.id,
+      rulesVersion: g.version,
+      status: 'ok',
+      rawScore: reaction ? 150 : g.target,
+      seconds: 1,
+      detail: '기록',
+    });
+    await assert.rejects(submit('a', 'starts', attempt('b')));
+    await submit('a', 'starts', attempt('a'));
+    connect('a');
+    assert.deepEqual(packets.a.inputs.starts.a, attempt('a'));
+    await assert.rejects(submit('a', 'starts', attempt('a')));
+    await assert.rejects(submit('a', 'results', result('a')));
+    advanceClock(5000);
+    await assert.rejects(submit('b', 'results', result('b')));
+    for (const patch of [
+      { attemptId: 'old' },
+      { rawScore: g.max + 1 },
+      { gameId: 'old' },
+      { rulesVersion: 0 },
+      { status: 'technical' },
+      { seconds: g.seconds + 1 },
+    ])
+      await assert.rejects(submit('a', 'results', { ...result('a'), ...patch }));
+    for (const id of ids) {
+      if (reaction && id === 'late') {
+        await assert.rejects(submit(id, 'starts', attempt(id)));
+        continue;
+      }
+      if (id !== 'a') await submit(id, 'starts', attempt(id));
+      await submit(id, 'results', result(id));
+    }
+    const serial = packets.host.serial;
+    await submit('a', 'results', result('a'));
+    assert.equal(packets.host.serial, serial);
+    await assert.rejects(submit('a', 'results', { ...result('a'), rawScore: 0 }));
+    assert.deepEqual(Object.keys(packets.a.inputs.results), ['a']);
+    if (reaction) {
+      await assert.rejects(move());
+      advanceClock(g.seconds * 1000 + 15000);
+    }
+    await move();
+    assert.equal(state().phase, 'result');
+    assert.equal(state().ledger.length, i + 1);
+    const row = state().ledger.at(-1);
+    assert.equal(row.individual.a.quiz, 40);
+    assert.equal(row.individual.a.game, 40);
+    assert.equal(row.individual.b.quiz, 0);
+    if (reaction) assert.equal(row.individual.late.result.status, 'missing');
+    await assert.rejects(submit('a', 'results', result('a'), game));
+    await move();
+  }
+  assert.equal(state().phase, 'epilogue');
+  await assert.rejects(clients.outside.enter(state()));
+  await move();
+  const awards = state().finalResults;
+  const scores = Object.fromEntries(awards.people.map((p) => [p.id, p.points]));
+  assert.deepEqual(scores, { a: 480, b: 240, c: 480, d: 480, late: 360 });
+  const boardTotal = state().ledger.reduce((sum, r) => sum + r.paths.t0.reward, 0);
+  assert.equal(awards.teams.find((t) => t.id === 't0').points, boardTotal + 460);
+  assert.deepEqual(packets.a.state.finalResults, awards);
+  await move();
+  assert.equal(state().phase, 'closed');
+  assert.deepEqual(state().finalResults, awards);
+});
+
+test('hall clients ignore stale frames and detach subscribers', (t) => {
+  t.mock.method(Date, 'now', () => 5000);
+  const client = hallClient(async () => ({ ok: true }));
+  const seen = [];
+  const sub = () => client.subscribe((p) => seen.push(p.serial));
+  client.receive({ serial: 1, serverTime: 5200 });
+  const off = sub();
+  assert.equal(client.now(), 5200);
+  client.receive({ serial: 3, serverTime: 5201 });
+  client.receive({ serial: 2, serverTime: 99999 });
+  assert.equal(client.now(), 5200);
+  off();
+  client.receive({ serial: 4, serverTime: 11000 });
+  assert.equal(client.now(), 11000);
+  assert.deepEqual(seen, [1, 3]);
+  sub();
+  client.close();
+  client.receive({ serial: 5, serverTime: 11000 });
+  assert.deepEqual(seen, [1, 3, 4]);
+});

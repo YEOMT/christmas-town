@@ -12,8 +12,15 @@ export function createOneButtonKit(ctx, config) {
   top.append(stage, score, combo);
   const instruction = el('p', 'ob-instruction', config.instruction);
   const canvas = el('canvas', 'ob-canvas');
-  canvas.width = 640;
-  canvas.height = 360;
+  const scale = Math.min(
+    2.5,
+    Math.max(
+      1,
+      (Math.min(globalThis.innerWidth || 640, 1400) * (globalThis.devicePixelRatio || 1)) / 640,
+    ),
+  );
+  canvas.width = Math.round(640 * scale);
+  canvas.height = Math.round(360 * scale);
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', config.title + '. ' + config.instruction);
   const hint = el('p', 'ob-hint', '준비됐을 때 아래 버튼을 누르세요.');
@@ -42,6 +49,7 @@ export function createOneButtonKit(ctx, config) {
     onPress: null,
     onStart: null,
   };
+  k.g.scale(scale, scale);
   let label = config.buttonLabel || '누르기',
     disposed = false,
     audio,

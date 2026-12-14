@@ -40,6 +40,61 @@ relay.on('connection', (socket, req) => {
   socket.send(JSON.stringify({ type: 'OPEN' }));
 });
 
+// Reuse the two real WebRTC browser contexts, without coupling this protocol
+// check to host drawer labels or to timing of animated transitions.
+async function exerciseHall(host, guest) {
+  const connect = (page, isHost) =>
+    page.evaluate(async (isHost) => {
+      const { connectPeerTown } = await import('./peer-net.js');
+      const connection = await connectPeerTown({
+        room: 'CT-KMNR-WXYZ',
+        profile: { name: isHost ? '진행자' : '아기별', species: 'cat' },
+        identity: { set() {}, close() {} },
+        createEvent: isHost ? { name: '별빛 마을' } : null,
+        onState() {},
+        onStatus() {},
+      });
+      window.roomTest = connection;
+      connection.party.subscribe((packet) => {
+        window.hallPacket = packet;
+      });
+      return connection.id;
+    }, isHost);
+  await connect(host, true);
+  const visitor = await connect(guest, false);
+  await host.evaluate(async () => {
+    const { sampleBank } = await import('./party-content.js');
+    await roomTest.party.create({ config: { quizSeconds: 40, sample: true } }, sampleBank());
+  });
+  await guest.waitForFunction(() => hallPacket?.state?.phase === 'lobby');
+  assert.equal(await guest.evaluate(() => hallPacket.bank), null);
+  await guest.evaluate(() => roomTest.party.enter(hallPacket.state));
+  await host.waitForFunction((id) => hallPacket.visits[id] === hallPacket.state.sessionId, visitor);
+  await host.evaluate(async (id) => {
+    for (const cmd of [{ type: 'next', teams: { [id]: 't2' } }, { type: 'next' }, { type: 'next' }])
+      await roomTest.party.commit(hallPacket.state, null, null, cmd);
+  }, visitor);
+  await guest.waitForFunction(() => hallPacket.state.phase === 'quiz');
+  assert.deepEqual(await guest.evaluate(() => hallPacket.state.roster), { [visitor]: 't2' });
+  assert.equal(
+    await guest.evaluate(() => Object.hasOwn(hallPacket.state.question, 'answer')),
+    false,
+  );
+  const answer = (n) =>
+    guest.evaluate((n) => roomTest.party.submit(hallPacket.state, 'answers', { answer: n }), n);
+  await answer(0);
+  await assert.rejects(answer(1));
+  await host.waitForFunction((id) => hallPacket.inputs.answers?.[id]?.answer === 0, visitor);
+  await host.evaluate(() => roomTest.party.commit(hallPacket.state, null, null, { type: 'next' }));
+  await guest.waitForFunction(() => hallPacket.state.phase === 'reveal');
+  assert.deepEqual(await guest.evaluate(() => hallPacket.state.quiz[0]), {
+    correct: 0,
+    answers: { [visitor]: 0 },
+  });
+  await guest.evaluate(() => roomTest.close());
+  await host.evaluate(() => roomTest.close());
+}
+
 let browser;
 try {
   const options = {
@@ -167,10 +222,11 @@ try {
   await other.locator('#town-dialog').filter({ hasText: '모임을 찾지 못했어요' }).waitFor();
   assert.equal(await other.locator('.wardrobe-dialog').count(), 0);
   assert.equal(await other.locator('.event-qr-card').count(), 0);
+  await exerciseHall(host, guest);
   assert.deepEqual(outside, []);
   assert.deepEqual(errors, []);
   console.log(
-    'Pages + real WebRTC passed: actual QR, two contexts, chat, dropped channel recovery, reload, unknown room rejected. Local signalling only.',
+    'Pages + real WebRTC passed: actual QR, two contexts, chat, dropped channel recovery, reload, unknown room rejected, private hall entry, quiz and reveal. Local signalling only.',
   );
 } catch (e) {
   if (browser)

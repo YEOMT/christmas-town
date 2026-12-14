@@ -3,7 +3,17 @@ import { asset } from './local-assets.js';
 // Canvas route for browsers without WebGL. Draw and pick the same silhouettes;
 // positions, walking, keyboard control and all room actions use the main model.
 import { drawAvatar } from './avatar.js';
-import { roads, buildings, pinewoods, riverX, norm, spots, WIDTH, HEIGHT } from './winter-map.js';
+import {
+  festivalVenues,
+  roads,
+  buildings,
+  pinewoods,
+  riverX,
+  norm,
+  spots,
+  WIDTH,
+  HEIGHT,
+} from './winter-map.js';
 import { SANCTUARY_EXHIBITS } from './sanctuary-nav.js';
 import { SANCTUARY_SEATS } from './sanctuary-layout.js';
 import { interior, chapelLight } from './sanctuary-architecture.js';
@@ -55,6 +65,124 @@ function star(c, x, y, r) {
     '#ffe479',
   );
   oval(c, x, y, r * 0.27, r * 0.25, '#fffde4');
+}
+// Festival silhouettes use the same southern approach as the 3D lots.
+function festivalBooth(c, id, open, t) {
+  const { w, title } = festivalVenues[id];
+  const walnut = '#643946',
+    trim = '#f3b66e',
+    white = '#fff6e0',
+    ink = '#253961',
+    red = '#a53247';
+  oval(c, 0, -2, w * 1.15, 16, '#43496b69');
+  pool(c, 0, -12, w * 1.2, '#ffc6528a');
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.font = 'bold 18px ' + font;
+  if (id === 'journey') {
+    block(c, -150, -155, 300, 155, 11, walnut);
+    block(c, -143, -147, 286, 127, 6, '#b7664d');
+    for (const s of [-1, 1]) {
+      block(c, s * 111 - 22, -110, 44, 68, 20, white);
+      block(c, s * 111 - 17, -104, 34, 59, 15, '#ffcf78');
+      block(c, s * 111 - 2, -107, 4, 63, 2, walnut);
+      block(c, s * 111 - 19, -79, 38, 4, 2, walnut);
+      pool(c, s * 111, -84, 52, '#ffc652bf');
+    }
+    oval(c, 0, -153, 94, 88, ink);
+    for (let i = -2; i <= 2; i++) {
+      c.lineWidth = 2.8;
+      c.strokeStyle = trim;
+      c.beginPath();
+      c.ellipse(0, -153, Math.abs(i) * 39 + 1, 86, 0, Math.PI, Math.PI * 2);
+      c.stroke();
+    }
+    star(c, 0, -259, 27);
+    block(c, -161, -161, 322, 25, 7, '#114a4d');
+    block(c, -165, -166, 330, 12, 5, '#eff5ff');
+    for (let i = -8; i <= 8; i++) oval(c, i * 18, -146, 4, 4, '#ffe792');
+    for (const [r, color] of [
+      [85, walnut],
+      [78, trim],
+      [74, ink],
+      [54, open ? '#fff1ae' : '#682f43'],
+    ]) {
+      oval(c, 0, -100, r, r, color);
+      block(c, -r, -100, 2 * r, 95, 3, color);
+    }
+    for (const s of [-1, 1]) {
+      block(c, s * (open ? 50 : 26) - (open ? 8 : 24), -103, open ? 16 : 48, 98, 4, red);
+      if (!open) star(c, 26 * s, -65, 10);
+      block(c, s * 66 - 6, -86, 12, 24, 4, '#fff0ab');
+      pool(c, s * 66, -76, 32, '#ffd86fa0');
+    }
+    block(c, -77, -8, 154, 12, 4, trim);
+    block(c, -82, -147, 164, 36, 5, trim);
+    block(c, -79, -145, 158, 31, 4, ink);
+    c.fillStyle = white;
+    c.fillText(title, 0, -129);
+    if (open) pool(c, 0, -46, 93, '#fff5bcca');
+    return;
+  }
+  const color = id === 'ski' ? '#176471' : id === 'bowling' ? '#664989' : red;
+  block(c, -84, -112, 168, 108, 4, walnut);
+  block(c, -75, -108, 150, 79, 3, ink);
+  block(c, -88, -41, 176, 41, 3, color);
+  block(c, -92, -47, 184, 8, 2, trim);
+  block(c, -91, -126, 182, 17, 5, color);
+  for (let i = -4; i <= 4; i++) {
+    block(c, i * 20 - 10, -119, 20, 21, 7, i % 2 ? white : color);
+    oval(c, i * 20, -98, 2, 2, '#ffdf8a');
+  }
+  block(c, -93, -132, 186, 13, 6, '#f4f8ff');
+  c.fillStyle = white;
+  c.fillText(title, 0, -20);
+  if (id === 'ski') {
+    for (const s of [-1, 1]) {
+      c.save();
+      c.translate(0, -104);
+      c.rotate(s * 0.58);
+      block(c, -8, -64, 16, 127, 8, trim);
+      block(c, -6, -61, 12, 122, 7, s === 1 ? red : '#279fae');
+      block(c, -8, -49, 16, 5, 1, white);
+      block(c, -8, -40, 16, 5, 1, white);
+      block(c, -7, 15, 14, 12, 1, ink);
+      c.restore();
+    }
+  } else if (id === 'reaction') {
+    for (const u of [-49, 0, 49]) oval(c, u, -48, 17, 5, trim);
+    c.save();
+    c.translate(0, Math.min(0, Math.cos(t * 2) * 4));
+    oval(c, 0, -64, 20, 19, '#be7a54');
+    for (const s of [-1, 1]) oval(c, 8 * s, -67, 2.5, 3, walnut);
+    oval(c, 0, -57, 12, 7, white);
+    oval(c, 0, -60, 5, 3, walnut);
+    block(c, -17, -88, 34, 12, 4, red);
+    block(c, -19, -79, 38, 5, 2, white);
+    c.restore();
+    c.save();
+    c.translate(1, -137);
+    c.rotate(0.57);
+    block(c, -4, -10, 8, 38, 4, trim);
+    block(c, -18, -19, 36, 25, 6, red);
+    block(c, -11, -18, 5, 23, 2, trim);
+    block(c, 7, -18, 5, 23, 2, trim);
+    c.restore();
+  } else {
+    star(c, 0, -136, 20);
+    for (const x of [-5, 18, 41]) {
+      block(c, x - 9, -72, 18, 26, 10, white);
+      block(c, x - 5, -91, 10, 23, 6, white);
+      block(c, x - 6, -80, 12, 6, 2, red);
+    }
+    oval(c, -38, -66, 21, 21, '#6488d1');
+    for (const [x, y] of [
+      [-42, -76],
+      [-35, -72],
+      [-43, -67],
+    ])
+      oval(c, x, y, 2, 2, ink);
+  }
 }
 function pine(c, x, y, k, tree) {
   c.save();
@@ -445,12 +573,18 @@ export function createFallback(canvas, area) {
       oval(ctx, 0, -128, 5, 13, '#fff6bf');
       ctx.restore();
     }
-    for (let i = 0; i <= 18; i++) {
-      const [u, v, k] = project(1605 + (255 * i) / 18, 1050 - (20 * i) / 18);
-      const y = v - k * (140 - 42 * Math.sin((i * Math.PI) / 18));
-      if (u >= 0 && u <= W && y > 0 && y < H) {
-        pool(ctx, u, y, 14 * k, '#ffdf6acb');
-        oval(ctx, u, y, 3 * k, 4.4 * k, i % 3 ? '#fff1a6' : '#ff806d');
+    for (const [sx, sy, ex] of [
+      [1605, 1050, 1599],
+      [1860, 1030, 1888],
+    ]) {
+      for (let i = 0; i <= 12; i++) {
+        const part = i / 12;
+        const [u, v, k] = project(sx + (ex - sx) * part, sy + (885 - sy) * part);
+        const y = v - k * (140 - 32 * Math.sin(part * Math.PI));
+        if (u >= 0 && u <= W && y > 0 && y < H) {
+          pool(ctx, u, y, 14 * k, '#ffdf6acb');
+          oval(ctx, u, y, 3 * k, 4.4 * k, i % 3 ? '#fff1a6' : '#ff806d');
+        }
       }
     }
     for (const [x, y, k] of pinewoods) objects.push([null, x, y, k * 0.5]);
@@ -458,7 +592,8 @@ export function createFallback(canvas, area) {
       objects.push([type === 'pine' ? 'tree' : type === 'shop' ? 'tower' : type, x, y, 1]);
     objects.push(['gifts', 2250, 1329, 1]);
     for (const [id, , x, y, , , , ay] of spots) {
-      if (!['church', 'tree', 'gifts', 'cafe', 'tower', 'bridge', 'pond'].includes(id))
+      if (festivalVenues[id]) objects.push([id, x, festivalVenues[id].y, 1]);
+      else if (!['church', 'tree', 'gifts', 'cafe', 'tower', 'bridge', 'pond'].includes(id))
         objects.push([id, x, (y + ay) / 2, 1]);
     }
     for (const [id, x, y, s] of objects.sort((a, b) => a[2] - b[2])) {
@@ -501,6 +636,14 @@ export function createFallback(canvas, area) {
           ]);
           sign(id, u, v + 16);
         }
+      } else if (festivalVenues[id]) {
+        const { w } = festivalVenues[id];
+        const hall = id === 'journey',
+          height = hall ? 164 : 131;
+        festivalBooth(ctx, id, scene.journeyOpen, still ? 0 : scene.time / 1000);
+        box(id, u, v - (k * height) / 2, 2 * w * k, height * k);
+        if (hall) box(id, u, v - 204 * k, 136 * k, 100 * k);
+        sign(id, u, v + 18);
       } else if (id === 'gifts') {
         gifts(ctx);
         box(id, u, v, 164 * k, 44 * k);
@@ -549,6 +692,7 @@ export function createFallback(canvas, area) {
     }
     function sign(id, x, y) {
       if (x < 0 || x > W || y < 93) return;
+      if (scene.nearVenue && scene.nearVenue !== id && Math.abs(x - W / 2) < 88) return;
       if (
         !['church', 'tower', 'cafe', 'tree', 'gifts'].includes(id) &&
         Math.abs(cy - goals.plaza.get(id).at.y * HEIGHT) > 700
@@ -556,7 +700,16 @@ export function createFallback(canvas, area) {
         return;
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      tag(id, goals[area].get(id).label, x, y);
+      const suffix = id === 'journey' ? (scene.journeyOpen ? ' · 입장' : ' · 준비 중') : '';
+      if (festivalVenues[id] && Math.abs(x - W / 2) < 85 && y > H * 0.6 - 127 && y <= H * 0.6 + 28)
+        y = H * 0.6 + (scene.nearVenue === id ? 56 : 36);
+      tag(
+        id,
+        goals[area].get(id).label + suffix,
+        x,
+        y,
+        id === 'journey' && scene.journeyOpen ? '#176156' : undefined,
+      );
       ctx.restore();
     }
   }
@@ -668,7 +821,7 @@ export function createFallback(canvas, area) {
       const label = p.bubble || p.name || '마을 친구';
       ctx.font = 'bold 12px ' + font;
       const max = Math.min(158, ctx.measureText(label).width) + 16;
-      const captionY = y - 88 * s - 11;
+      const captionY = p === scene.local && scene.nearVenue && !p.bubble ? y + 17 : y - 88 * s - 11;
       block(
         ctx,
         x - max / 2,
@@ -722,7 +875,19 @@ export function createFallback(canvas, area) {
           h = W < 600 ? 84 : 106,
           x = W - size - 10,
           y = H - h - 12;
-        drawMap(ctx, x, y, size, h, scene.local, scene.players, 0, scene.collected);
+        drawMap(
+          ctx,
+          x,
+          y,
+          size,
+          h,
+          scene.local,
+          scene.players,
+          0,
+          scene.collected,
+          false,
+          scene.journeyOpen,
+        );
         hits.push(['map', (a, b) => a >= x && a <= x + size && b >= y && b <= y + h]);
       }
     } else if (!document.getElementById('outdoors')) sign('exit', W / 2, H - 40);

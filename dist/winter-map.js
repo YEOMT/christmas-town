@@ -6,6 +6,23 @@ export const START = { x: 0.477, y: 0.575 };
 export const CHURCH_NAME = '행복한제자교회';
 export const norm = (x, y) => ({ x: x / WIDTH, y: y / HEIGHT });
 export const pixels = (p) => ({ x: p.x * WIDTH, y: p.y * HEIGHT });
+// Venue bases are the front edge. Their titles, landings and physical
+// footprints drive both renderers and the same navigation graph.
+export const festivalVenues = {
+  journey: { title: '약속의 여정', x: 1744, y: 875, w: 151, d: 163, approach: 961 },
+  ski: { title: '눈길 스키', x: 986, y: 766, w: 88, d: 69, approach: 842 },
+  reaction: { title: '번개 두더지', x: 2455, y: 793, w: 95, d: 77, approach: 868 },
+  bowling: { title: '스노우 볼링', x: 2340, y: 1628, w: 94, d: 90, approach: 1704 },
+};
+const venueList = Object.values(festivalVenues);
+const venueEntries = Object.entries(festivalVenues);
+export function nearbyVenue({ x, y }) {
+  for (const [id, v] of venueEntries) {
+    const dy = y * HEIGHT - v.y;
+    if (dy > 0 && dy < 255 && Math.abs(x * WIDTH - v.x) < v.w + 17) return id;
+  }
+  return null;
+}
 export const travelStops = [
   ['tree-pine', '트리 광장', 1717, 1323],
   ['mountain-snow', '베들레헴 언덕', 1840, 444],
@@ -17,6 +34,9 @@ export const travelStops = [
   ['coffee', '카페 앞길', 2860, 1385],
 ];
 export function region(x, y) {
+  for (const venue of venueList)
+    if (Math.abs(x - venue.x) < venue.w + 20 && y >= venue.y - venue.d && y < venue.approach + 48)
+      return venue.title;
   if (y < 590 && x > 1210 && x < 2490) return '베들레헴 언덕';
   if (y > 1740) return '눈꽃다리';
   if (y < 980 && x < 1020) return '동방박사 캠프';
@@ -67,8 +87,12 @@ export const roads = [
     [1800, 1845],
     [1630, 1550],
     [1717, 1323],
-    [1680, 985],
-    [1770, 775],
+    [1744, 972],
+    [1744, 875],
+  ],
+  [
+    [1460, 782],
+    [1550, 627],
     [1840, 444],
   ],
   [
@@ -87,10 +111,22 @@ export const roads = [
   [
     [2275, 1125],
     [2135, 878],
-    [1770, 775],
+    [1940, 945],
+    [1744, 967],
+    [1533, 868],
     [1430, 780],
-    [1120, 820],
+    [1030, 856],
     [966, 1230],
+  ],
+  [
+    [1940, 945],
+    [2004, 728],
+    [1840, 444],
+  ],
+  [
+    [2340, 1628],
+    [2340, 1704],
+    [2195, 1845],
   ],
   [
     [765, 1488],
@@ -168,6 +204,8 @@ const blockers = buildings
     const [w, d] = footprints[type];
     return [x, y - d * 24, w * 24 + 12, d * 24 + 12];
   });
+for (const { x, y, w, d } of Object.values(festivalVenues))
+  blockers.push([x, y - d / 2, w + 12, d / 2 + 12]);
 blockers.push(
   [533, 652, 128, 60],
   [652, 713, 63, 26],
@@ -295,6 +333,16 @@ export function route(a, b) {
 }
 export const spots = [
   // key, label, centre of artwork, touch radii, approach
+  ...Object.entries(festivalVenues).map(([id, { title, x, y, w, d, approach }]) => [
+    id,
+    title,
+    x,
+    y - d / 2,
+    w,
+    d,
+    x,
+    approach,
+  ]),
   ['church', CHURCH_NAME, 1380, 1000, 204, 168, 1400, 1218],
   ['tree', '트리 꾸미기', 1980, 979, 114, 131, 1930, 1318],
   ['gifts', '예물 뽑기', 2250, 1273, 84, 94, 2250, 1390],

@@ -11,7 +11,7 @@ import {
 } from './scene-navigation.js';
 import { SANCTUARY_SEATS } from './sanctuary-layout.js';
 import { arrivalSpot } from './arrival.js';
-import { region, norm, pixels } from './winter-map.js';
+import { region, norm, pixels, nearbyVenue } from './winter-map.js';
 
 function facing(dx, dy) {
   return Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'back' : 'front';
@@ -393,6 +393,8 @@ export function createController(canvas, config, area, view) {
       scene.time = time;
       scene.dt = dt;
       scene.state = config.getState?.();
+      scene.nearVenue = area === 'plaza' && nearbyVenue(local);
+      scene.journeyOpen = !!config.isJourneyOpen?.();
       view.draw(scene);
     }
     if (live) raf = requestAnimationFrame(tick);

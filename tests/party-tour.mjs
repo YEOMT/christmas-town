@@ -32,7 +32,7 @@ const phase = (f) =>
   );
 const shot = async (name) => {
   await wait(350);
-  await p.screenshot({ path: 'evidence/v4/' + name + '.jpg', quality: 87 });
+  await p.screenshot({ path: 'evidence/v4-polish/' + name + '.jpg', quality: 87 });
 };
 const menu = async () => {
   await tap('#town-menu');
@@ -44,12 +44,13 @@ const move = async (f) => {
 };
 const space = () => p.keyboard.press('Space');
 try {
-  await mkdir('evidence/v4', { recursive: true });
+  await mkdir('evidence/v4-polish', { recursive: true });
   await p.goto(new URL('../release/Christmas-Town-' + BUILD_ID + '.html', import.meta.url).href);
   await shot('welcome');
-  await tap('.jy-preview');
+  await tap('.event-solo');
   await tap('.wardrobe-submit');
   await p.waitForFunction(() => performance.getEntriesByName('town:sceneReady').length);
+  await menu();
   await shot('setup');
   await p
     .locator('#jy-upload')
@@ -157,6 +158,7 @@ try {
       await wait(750);
       await tap('.snow-tap');
     } else await tap('.ctg-close');
+    assert.equal((await snap()).state.phase, 'game', 'return tap must not advance the host stage');
     await move('result');
     if (n === 2) await shot('result');
     await move(n === 6 ? 'epilogue' : 'verse');

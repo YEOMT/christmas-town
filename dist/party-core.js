@@ -99,7 +99,7 @@ export function createParty(
   players,
   assignments,
   bank,
-  { sample = true, quizSeconds = 25, solo = false } = {},
+  { sample = true, quizSeconds = 25, solo = false, gated = false } = {},
 ) {
   check([12, 18].includes(bank.length));
   check([15, 25, 40].includes(quizSeconds));
@@ -110,13 +110,13 @@ export function createParty(
     if (teams.some((t) => t.id === team))
       participants[p.id] = { name: p.name, look: normalizeLook(p), team };
   }
-  check(Object.keys(participants).length, '참가자를 한 명 이상 선택해 주세요.');
+  check(gated || Object.keys(participants).length, '참가자를 한 명 이상 선택해 주세요.');
   return {
     sessionId: key(),
     phaseId: key(),
     spectators: players.filter((p) => !participants[p.id]).map((p) => p.id),
     revision: 1,
-    phase: 'prologue',
+    phase: gated ? 'lobby' : 'prologue',
     verseId: 0,
     round: 0,
     paused: false,
@@ -124,7 +124,7 @@ export function createParty(
     participants,
     ledger: [],
     audit: [],
-    config: { per: bank.length / 6, sample, quizSeconds, solo, games: GAMES4, edition: 4 },
+    config: { per: bank.length / 6, sample, quizSeconds, solo, gated, games: GAMES4, edition: 4 },
     roster: {},
     paths: {},
     attempts: {},
@@ -322,6 +322,28 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
   check(cmd.type === 'next' || cmd.type === 'skip');
   if (cmd.type === 'skip') audit('단계 건너뛰기 · ' + phase);
   switch (phase) {
+    case 'lobby': {
+      // Only players who entered the hall are included. The PC stays on the shared stage.
+      const present = players.filter((v) => v.id !== hostId);
+      check(present.length > 0, '첫 참가자를 기다리고 있어요.');
+      check(
+        present.every((v) => s.teams.some((t) => t.id === cmd.teams?.[v.id])),
+        '팀을 확인해 주세요.',
+      );
+      s.participants = Object.fromEntries(
+        present.map((v) => [
+          v.id,
+          {
+            name: v.name,
+            look: normalizeLook(v),
+            team: cmd.teams[v.id],
+          },
+        ]),
+      );
+      s.spectators = [hostId];
+      change(s, 'prologue');
+      break;
+    }
     case 'prologue':
       era(s, players, hostId);
       break;

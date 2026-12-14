@@ -53,11 +53,12 @@ const browser = await chromium.launch({
   channel: 'chrome',
   args: ['--no-proxy-server', '--disable-webgl', '--disable-background-networking'],
 });
+const sockets = new Set();
 const errors = [],
   external = [];
 const screen = async (p, label) => {
   await p.waitForTimeout(450);
-  await p.screenshot({ path: 'evidence/v4/net-' + label + '.jpg', quality: 91 });
+  await p.screenshot({ path: 'evidence/v4-polish/net-' + label + '.jpg', quality: 91 });
 };
 const openPage = async (uid, width, height) => {
   const p = await browser.newPage({
@@ -87,6 +88,8 @@ const openPage = async (uid, width, height) => {
       return;
     }
     const socket = new WebSocket('ws://' + addr + '/.ws' + url.search);
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
     const queued = [];
     socket.on('open', () => {
       for (const packet of queued) socket.send(packet);
@@ -144,7 +147,7 @@ const enter = async (p, name) => {
   await p.waitForFunction(() => performance.getEntriesByName('town:sceneReady').length);
 };
 try {
-  await mkdir('evidence/v4', { recursive: true });
+  await mkdir('evidence/v4-polish', { recursive: true });
   const h = await openPage('partyHost', 1366, 768);
   await h.goto(home + '?via=firebase');
   await h.locator('[data-view=create]').tap();
@@ -161,10 +164,17 @@ try {
   await enter(g, '은하별');
   await h.locator('#online').filter({ hasText: '2명' }).waitFor({ state: 'attached' });
   await h.locator('#host-party').tap();
+  await screen(h, 'setup');
+  await click(h, 'begin');
+  await g.locator('#journey-invite').waitFor();
+  assert.equal(await g.locator('dialog.jy[open]').count(), 0);
+  await g.locator('#journey-invite').tap();
+  await text(g, '입장 완료');
   await text(h, '은하별');
   assert.equal(await h.locator('[data-player=partyGuest]').inputValue(), 't0');
   await screen(h, 'teams');
-  await click(h, 'begin');
+  await screen(g, 'lobby-guest');
+  await click(h, 'next');
   await text(g, '프롤로그');
   console.log('QR, host and guest OK');
   await screen(g, 'prologue');
@@ -260,4 +270,5 @@ try {
   throw error;
 } finally {
   await browser.close();
+  for (const s of sockets) s.terminate();
 }

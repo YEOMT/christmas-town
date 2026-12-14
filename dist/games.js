@@ -74,6 +74,7 @@ export function openGame(options) {
     noticeEl,
     timerEl;
   const modal = element('dialog', 'ct-game-dialog');
+  modal.dataset.game = id;
   let effectsOn = true;
   try {
     effectsOn = localStorage.getItem('christmas-town:effects') !== 'off';
@@ -210,7 +211,7 @@ export function openGame(options) {
     if (stage === 'intro' || now() > round.endsAt + ROUND_RESULT_GRACE_MS) return timeOut();
     if (stage === 'playing') {
       stage = 'settle';
-      eventClock.textContent = '조작 마감 · 마지막 기록 확정 중';
+      eventClock.textContent = '마지막 동작 확인 중';
       if (!updateStation?.settle?.()) timeOut();
     }
   }
@@ -229,8 +230,8 @@ export function openGame(options) {
     const box = element('div', 'ctg-intro');
     box.append(
       element('h3', 'ctg-result-title', '제한 시간이 끝났어요.'),
-      element('p', 'ctg-how', '시간 안에 마친 경기의 기록이 실시간 랭킹에 반영돼요.'),
-      button('마을로 돌아가기', close, 'ctg-primary'),
+      element('p', 'ctg-how', '경기 시간이 끝났어요.'),
+      button(options.party ? '돌아가기' : '마을로 돌아가기', close, 'ctg-primary'),
     );
     content.replaceChildren(box);
   }
@@ -244,7 +245,7 @@ export function openGame(options) {
       if (stage === 'intro') start();
       const seconds = Math.ceil((round.endsAt - Math.max(stamp, round.startsAt)) / 1000);
       eventClock.textContent =
-        '공식 마감까지 ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+        '남은 시간 ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
     }
   }
 
@@ -294,7 +295,7 @@ export function openGame(options) {
         id === 'starlight' ? '멈춘 거리' : ranked ? '획득 점수' : '연습 점수',
         formatRecord(rawScore ?? score, id),
       ],
-      ...(rawScore === undefined ? [] : [['종합 숙련점', score + ' / 100점']]),
+      ...(rawScore === undefined ? [] : [['환산 점수', score + ' / 100점']]),
 
       ['플레이 시간', seconds + '초'],
     ]) {
@@ -304,15 +305,11 @@ export function openGame(options) {
     }
     box.append(summaryRow);
     if (recap) box.append(recap);
-    const receipt = element(
-      'p',
-      'ctg-how',
-      ranked ? '기록을 저장하고 있어요.' : '연습을 마쳤어요. 개인 도전에서 기록을 남겨 보세요.',
-    );
+    const receipt = element('p', 'ctg-how', ranked ? '기록을 저장하고 있어요.' : '');
     receipt.setAttribute('role', 'status');
     box.append(
       receipt,
-      button(options.party ? '여행으로 돌아가기' : '마을로 돌아가기', close, 'ctg-primary'),
+      button(options.party ? '돌아가기' : '마을로 돌아가기', close, 'ctg-primary'),
     );
     let retryRun = null;
     if (!official && options.onRetry) {

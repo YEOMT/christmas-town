@@ -277,7 +277,7 @@ function hut(g, x, y, s, tier = 0, roof = true) {
     rect(g, -14, -2, 10, 2, 1, gold);
   });
 }
-function sky(g, w, h, i, rand) {
+function sky(g, w, h, i, rand, reading) {
   const [top, sky, lit, ground, base] = night[i];
   g.fillStyle = grad(g, 0, 0, 0, h * 0.39, [top, sky, lit]);
   g.fillRect(0, 0, w, h);
@@ -288,16 +288,19 @@ function sky(g, w, h, i, rand) {
     if (n % 12 === 0) star(g, x, y, s * 3, '#ffe5a6');
     else oval(g, x, y, s, s, '#ffeac899');
   }
-  const x = w * 0.8,
-    y = h * 0.138;
-  glow(g, x, y, h * 0.2, lit + '98', lit + '00');
-  if (i === 5 || i === 0) {
-    star(g, x, y, h * 0.064, '#fff9d9');
-    star(g, x, y, h * 0.031, gold, 4, 0.785);
-  } else if (i !== 1) {
-    oval(g, x, y, h * 0.055, h * 0.055, '#fff0bc');
-  } else {
-    at(g, x, y, h * 0.001, () => path(g, 'M16 -42 A45 45 0 1 0 43 10 Q-12 25 16 -42', '#ffeda7'));
+  const x = w * (reading ? 0.842 : 0.94),
+    y = h * (reading ? 0.138 : 0.17);
+  const moon = Math.min(h, w * (reading ? 1.34 : 0.67));
+  glow(g, x, y, moon * 0.2, lit + '98', lit + '00');
+  if (i === 0 || (i === 5 && !reading)) {
+    star(g, x, y, moon * 0.064, '#fff9d9');
+    star(g, x, y, moon * 0.031, gold, 4, 0.785);
+  } else if (i === 1) {
+    at(g, x, y, moon * 0.001, () =>
+      path(g, 'M16 -42 A45 45 0 1 0 43 10 Q-12 25 16 -42', '#ffeda7'),
+    );
+  } else if (i !== 5) {
+    oval(g, x, y, moon * 0.055, moon * 0.055, '#fff0bc');
   }
   for (let j = 0; j < 3; j++) {
     const col = [sky, base, shade(base, 0.86)][j];
@@ -721,6 +724,69 @@ function garden(g) {
     for (const dx of [-16, 5]) oval(g, x + dx, y + 3, 4, 5, '#e89655');
   }
 }
+// A lantern-lit courtyard for Luke 1. The following page moves from
+// Nazareth to the manger, with a distinct silhouette for each reading.
+function courtyard(g) {
+  shadow(g, 4, 5, 94, 13);
+  cypress(g, -72, -12, 1.14);
+  hut(g, 39, -9, 1, 0, false);
+  rect(g, -58, -70, 78, 77, 3, grad(g, -52, -70, -30, 7, ['#ffd9a1', '#cb7456']));
+  face(
+    g,
+    [
+      [20, -70],
+      [46, -78],
+      [46, -9],
+      [20, 7],
+    ],
+    '#82435a',
+  );
+  rect(g, -62, -76, 86, 10, 2, wall);
+  face(
+    g,
+    [
+      [24, -76],
+      [48, -84],
+      [48, -74],
+      [24, -66],
+    ],
+    '#c47558',
+  );
+  face(
+    g,
+    [
+      [-62, -76],
+      [-35, -84],
+      [48, -84],
+      [24, -76],
+    ],
+    '#fff2c9',
+  );
+  for (const x of [-48, -14, 17]) {
+    oval(g, x, -81, 6, 10, '#b35a47');
+    rect(g, x - 4, -92, 8, 5, 2, '#ca7f54');
+    leaf(g, x, -91, 0.5, '#487656', 0.6);
+    leaf(g, x, -91, 0.64, '#7d9857', -0.4);
+  }
+  rect(g, -42, -55, 44, 62, [23, 23, 0, 0], dark);
+  rect(
+    g,
+    -38,
+    -51,
+    36,
+    58,
+    [19, 19, 0, 0],
+    grad(g, 0, -48, 0, 4, ['#e27836', '#ffdd7d', '#fff8d2']),
+  );
+  for (let j = 0; j < 3; j++) {
+    rect(g, -48 - 4 * j, 4 + j * 5, 56 + 8 * j, 6, 1, '#ac5946');
+    rect(g, -48 - 4 * j, 3 + j * 5, 56 + 8 * j, 3, 1, wall);
+  }
+  glow(g, -20, -18, 52, '#fff5bcbd', '#fff5bc00');
+  lantern(g, 61, 8, 0.76);
+  shrub(g, -62, 11, 0.83, '#39715b', true);
+  shrub(g, 45, 10, 0.67);
+}
 function scene(g, i, x, y, k) {
   at(g, x, y, k, () => {
     if (i === 0) garden(g);
@@ -803,13 +869,103 @@ function lanternIcon(g) {
   rect(g, -25, -3, 50, 5, 2, '#814241');
   flame(g, 0, -20, 2);
 }
+function pictureBook(g, i, page, w, h, rand) {
+  // Preserve the silhouette when switching between a narrow desktop
+  // illustration and the short panoramic strip above a phone reading.
+  const s = Math.min(h / 253, w / 303);
+  const floor = h * 0.78;
+  const [, , light, ground, base] = night[i];
+  // Terrace and winding path into the foreground, outlined by fields.
+  g.save();
+  g.scale(w / 512, h / 400);
+  path(g, 'M-2 229Q110 123 306 197Q441 245 514 155V402H-2Z', light + '55');
+  path(
+    g,
+    'M-2 238Q106 146 312 207Q441 251 514 161V402H-2Z',
+    grad(g, 0, 169, 0, 400, [ground, base, shade(base, 0.64)]),
+  );
+  path(
+    g,
+    'M-2 335Q57 283 170 338T514 298V402H-2Z',
+    grad(g, 0, 290, 0, 400, [base, shade(base, 0.61)]),
+  );
+  path(
+    g,
+    'M237 310Q330 335 196 353Q128 365 108 405H278Q245 391 316 373Q397 344 258 310Z',
+    grad(g, 0, 308, 0, 400, [light, ground, shade(ground, 0.77)]),
+  );
+  path(g, 'M237 311Q337 335 196 353Q128 365 108 405', null, light + '80', 3);
+  for (let n = 0; n < 75; n++) {
+    const x = n % 2 ? rand() * 148 : 364 + rand() * 149;
+    const y = 240 + rand() * 155;
+    oval(g, x, y, rand() * 9 + 1, rand() * 2 + 0.5, n % 4 ? '#fecc9930' : '#17253d33');
+  }
+  g.restore();
+  const x = w / 2;
+  if (page === 5 || i === 5 || i === 7) {
+    const point = page === 5 ? x - 18 * s : x;
+    const high = h * 0.15;
+    const ray = grad(g, 0, high, 0, floor, ['#fff7bcad', '#fff7bc03']);
+    face(
+      g,
+      [
+        [point, high],
+        [x + 60 * s, floor],
+        [x - 72 * s, floor],
+      ],
+      ray,
+    );
+    glow(g, point, high, 53 * s, '#fffedddf', '#fff2af00');
+    star(g, point, high, 20 * s, '#ffffe9');
+    star(g, point, high, 10 * s, gold, 4, Math.PI / 4);
+  }
+  at(g, x, floor, s, () => {
+    oval(g, 0, -5, 132, 20, base + '70');
+    oval(g, 0, -9, 122, 21, light + '66');
+    for (const side of [-1, 1]) {
+      const u = side * 106;
+      if (i === 1 || i === 5) palm(g, u, -8, 0.9, side > 0);
+      else if (i !== 7) {
+        cypress(g, u, -7, 1.02);
+        cypress(g, u * 1.17, -1, 0.68);
+      }
+      shrub(g, u, 3, 0.82, '#375c54', true);
+      for (let j = 0; j < 6; j++)
+        oval(g, u + rand() * 36 - 19, 6 + rand() * 8, rand() * 4 + 1, 1.6, '#ffdb9a76');
+    }
+  });
+  if (page === 5) at(g, x, floor, s, () => courtyard(g));
+  else scene(g, i, x, floor, s);
+  for (const side of [-1, 1]) {
+    at(
+      g,
+      side < 0 ? 0 : w,
+      h,
+      s,
+      () => {
+        cypress(g, 5, -17, 1.3);
+        lantern(g, 45, -18, 0.89);
+        for (let j = 0; j < 7; j++)
+          shrub(
+            g,
+            14 * j,
+            -17 + 2 * j + rand() * 11,
+            1.1 + rand() * 0.4,
+            j % 2 ? '#345163' : '#326056',
+            j % 3 === 1,
+          );
+      },
+      side > 0,
+    );
+  }
+}
 export function landscape(g, w, h, round, page) {
   const reading = page != null;
   const i = reading ? ([0, 1, 2, 3, 4, 4, 5, 6, 7][page] ?? round) : round;
   const rand = rng(1771 + i);
   const k = Math.min(w / 790, h / 515);
   g.lineCap = g.lineJoin = 'round';
-  sky(g, w, h, i, rand);
+  sky(g, w, h, i, rand, reading);
   const [, , lit, , base] = night[i];
   // A road crosses the horizon into the previous and next parts of the story.
   const p =
@@ -860,29 +1016,7 @@ export function landscape(g, w, h, round, page) {
   }
   const green = '#37695b';
   if (reading) {
-    for (const side of [-1, 1]) {
-      const x = side < 0 ? w * 0.12 : w * 0.88,
-        y = h * 0.91;
-      at(
-        g,
-        x,
-        y,
-        Math.min(h / 500, w / 430),
-        () => {
-          if (i === 1 || i === 5) palm(g, 0, -15, 1.8);
-          else cypress(g, 0, -6, 1.6);
-          lantern(g, 36, -3, 1.16);
-          shrub(g, 14, 0, 1.14, green, true);
-        },
-        side > 0,
-      );
-    }
-    const s = Math.min(h / 332, w / 292);
-    scene(g, i, w * 0.5, h * 0.905, s);
-    if (page === 5) {
-      glow(g, w * 0.5, h * 0.63, h * 0.17, '#fff4d966', '#ffe38400');
-      star(g, w * 0.5, h * 0.63, h * 0.064, '#fff8cc');
-    }
+    pictureBook(g, i, page, w, h, rand);
   } else {
     const cap = Math.min(w / 560, h / 485);
     at(g, w * 0.5, h * 0.639, cap, () => {

@@ -1,3 +1,4 @@
+import { drawPortrait } from './avatar.js';
 import { sampleBank, sampleCSV, parseBank, csv } from './party-content.js';
 import { createParty, advance, boardPending } from './party-core.js';
 import { setupPage, btn, topbar, mainContent, footer } from './party-pages.js';
@@ -54,6 +55,8 @@ export function journeySession({
   getTown,
   getProfile,
   setScene,
+  setGate,
+  invite,
   setReading,
   effects,
   showError,
@@ -85,6 +88,15 @@ export function journeySession({
     nextProcess = 0;
   const q = (sel) => modal.querySelector(sel);
   const active = () => snap?.state && snap.state.phase !== 'closed';
+  const canEnter = () => !!active() && !['epilogue', 'awards'].includes(snap.state.phase);
+  const present = () =>
+    players().filter(
+      (p) => !snap?.state?.config.gated || snap.visits?.[p.id] === snap.state.sessionId,
+    );
+  const rosterTag = () =>
+    present()
+      .map((p) => p.id + p.name)
+      .join('|');
   const msg = (e) => (typeof e === 'string' ? e : e?.message || '다시 시도해 주세요.');
   function notice(e) {
     const el = q('#jy-saving') || q('.jy-notice');
@@ -98,16 +110,37 @@ export function journeySession({
       el.textContent = '';
     }, 4200);
   }
+  // Keep edits on the PC while people are still arriving. Once the host
+  // starts, the authoritative party snapshot contains the assignments.
+  const lobbyKey = 'christmas-town:seating:' + room;
+  function rememberTeams() {
+    if (!host || solo || snap?.state?.phase !== 'lobby') return;
+    try {
+      sessionStorage.setItem(
+        lobbyKey,
+        JSON.stringify({ session: snap.state.sessionId, teams: draft.teams }),
+      );
+    } catch {}
+  }
   function fillTeams(shuffle = false) {
-    const visitors = players().filter((p) => p.id !== id || solo);
+    const visitors = present().filter((p) => p.id !== id || solo);
     if (shuffle)
       for (let i = visitors.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [visitors[i], visitors[j]] = [visitors[j], visitors[i]];
       }
-    visitors.forEach((p, i) => {
-      if (shuffle || !draft.teams[p.id]) draft.teams[p.id] = 't' + (i % 4);
-    });
+    const counts = Array(4).fill(0);
+    if (!shuffle)
+      for (const p of visitors) {
+        const team = draft.teams[p.id];
+        if (/^t[0-3]$/.test(team)) counts[Number(team[1])]++;
+      }
+    for (const p of visitors) {
+      if (!shuffle && /^t[0-3]$/.test(draft.teams[p.id])) continue;
+      const slot = counts.indexOf(Math.min(...counts));
+      draft.teams[p.id] = 't' + slot;
+      counts[slot]++;
+    }
     draft.teams[id] ??= solo ? 't0' : 't4';
   }
   function context() {
@@ -116,7 +149,8 @@ export function journeySession({
       id,
       host,
       solo,
-      players: players(),
+      room,
+      players: present(),
       draft,
       stored: snap?.state,
       personal,
@@ -148,11 +182,17 @@ export function journeySession({
   }
   function render() {
     if (!modal.open) return;
-    const ctx = context(),
-      s = snap?.state;
-    if (view === 'setup') {
+    const s = snap?.state;
+    modal.dataset.phase = view === 'setup' ? 'setup' : s.phase;
+    modal.dataset.role = solo ? 'solo' : host ? 'host' : 'player';
+    if (s?.phase === 'lobby') {
       fillTeams();
-      lastPlayers = ctx.players.map((p) => p.id + p.name).join('|');
+      rememberTeams();
+      lastPlayers = rosterTag();
+    }
+    const ctx = context();
+    if (view === 'setup') {
+      lastPlayers = '';
       modal.innerHTML = setupPage(ctx) + '<div class="jy-notice" role="status"></div>';
     } else {
       const reading = ['verse', 'prologue', 'epilogue'].includes(s.phase);
@@ -163,7 +203,7 @@ export function journeySession({
           (!!s.roster[id] && s.phase === 'game') ||
           !host,
       );
-      const mode = reading ? 'reading' : s.phase === 'board' ? 'board' : 'panel';
+      const mode = reading ? 'reading' : s.phase === 'board' ? 'board' : 'stage';
       if (lastKey !== s.phaseId) {
         board?.destroy();
         board = null;
@@ -173,14 +213,23 @@ export function journeySession({
           '<header></header><main class="jy-main jy-' +
           mode +
           '"><div class="jy-scene"></div><div class="jy-panel"></div></main><footer></footer><div class="jy-manage" hidden></div><div class="jy-notice" role="status"></div>';
-        if (mode !== 'panel' || s.phase === 'awards' || (s.phase === 'closed' && s.finalResults))
+        if (mode !== 'stage' || s.phase === 'awards' || (s.phase === 'closed' && s.finalResults))
           board = mountBoard(q('.jy-scene'));
       }
       q('header').innerHTML = topbar(s, ctx);
       q('footer').innerHTML = footer(s, ctx);
       const panel = q('.jy-panel');
       const prevScroll = panel.scrollTop;
+      const qr = q('.jy-code');
+      const wasOpen = q('.jy-panel details[open]');
+      const savedScroll = q('.jy-seats')?.scrollTop;
       panel.innerHTML = mainContent(s, ctx);
+      if (q('.jy-seats')) q('.jy-seats').scrollTop = savedScroll || 0;
+      if (wasOpen && q('.jy-panel details')) q('.jy-panel details').open = true;
+      if (q('.jy-code')) {
+        if (qr) q('.jy-code').replaceWith(qr);
+        else invite(q('.jy-code')).catch(() => {});
+      }
       panel.scrollTop = prevScroll;
       const team = s.roster[id],
         p = s.paths[team];
@@ -188,6 +237,7 @@ export function journeySession({
       board?.update({
         round: s.round || 1,
         verseIndex: s.verseId,
+        viewerTeam: team,
         teams: s.teams
           .filter((t) => reading || s.paths[t.id])
           .map((t) => ({
@@ -210,6 +260,7 @@ export function journeySession({
       });
       const drawer = q('.jy-manage');
       drawer.hidden = !manage || !ctx.control;
+      q('main').inert = q('footer').inert = !drawer.hidden;
       if (!drawer.hidden) drawer.innerHTML = managePanel(s);
       if (s.paused)
         panel.insertAdjacentHTML(
@@ -220,12 +271,16 @@ export function journeySession({
         );
       if (s.paused) panel.querySelectorAll('button,select').forEach((b) => (b.disabled = true));
     }
+    for (const canvas of modal.querySelectorAll('[data-face]')) {
+      const p = ctx.players.find((p) => p.id === canvas.dataset.face);
+      if (p) drawPortrait(canvas, p);
+    }
     if (window.lucide) window.lucide.createIcons({ attrs: { 'aria-hidden': 'true' }, root: modal });
     updateTime();
   }
   function managePanel(s) {
     return (
-      '<h2>진행 관리</h2><p>시작한 경기는 끝까지 기록하고 다음 단계에서 기다려요.</p>' +
+      '<h2>진행 관리</h2>' +
       btn(s.paused ? 'resume' : 'pause', s.paused ? '진행 재개' : '진행 일시정지') +
       (s.paused
         ? ''
@@ -235,7 +290,7 @@ export function journeySession({
           : ['game', 'board', 'ready', 'quiz'].includes(s.phase)
             ? btn('skip', '현재 단계 마감')
             : '') +
-      btn('abort', '여정 중단하기', 'danger') +
+      btn('abort', s.phase === 'lobby' ? '여정관 닫기' : '여정 중단하기', 'danger') +
       btn('manage', '관리 닫기', 'primary')
     );
   }
@@ -255,10 +310,18 @@ export function journeySession({
             : s.phase === 'game' && left >= -15
               ? '마지막 기록 확인 중'
               : '입력 마감';
+      const gauge = q('.jy-clock');
+      gauge?.style.setProperty(
+        '--fraction',
+        String(Math.max(0, Math.min(1, (s.endsAt - frozen) / Math.max(1, s.endsAt - s.startsAt)))),
+      );
+      gauge?.classList.toggle('urgent', left > 0 && left <= 5);
+      if (s.phase === 'quiz' && left <= 0 && !s.paused && q('[data-do=next]'))
+        q('[data-do=next]').disabled = false;
       if (left <= 0 && s.phase === 'quiz')
         modal.querySelectorAll('[data-do^=answer-]').forEach((b) => (b.disabled = true));
       if (s.phase === 'game' && left < -15) {
-        const b = q('[data-do=next]');
+        const b = !s.paused && q('[data-do=next]');
         if (b) b.disabled = false;
       }
     }
@@ -269,14 +332,7 @@ export function journeySession({
     });
   }
   function tick() {
-    if (
-      view === 'setup' &&
-      lastPlayers !==
-        players()
-          .map((p) => p.id + p.name)
-          .join('|')
-    )
-      render();
+    if (view === 'party' && snap?.state?.phase === 'lobby' && lastPlayers !== rosterTag()) render();
     updateTime();
     const s = snap?.state;
     if (view !== 'party' || !s) return;
@@ -302,11 +358,11 @@ export function journeySession({
         bank,
         inputs,
         now: net.now(),
-        players: players(),
+        players: present(),
         hostId: id,
       });
       manage = false;
-      await net.commit(state, next, inputs);
+      await net.commit(state, next, inputs, cmd);
     } catch (e) {
       if (cmd.type !== 'process' || cmd.team) notice(e);
     } finally {
@@ -335,16 +391,23 @@ export function journeySession({
     if (action === 'last') return show('archive');
     if (action === 'begin') {
       if (busy) return;
-      if (!solo && draft.sample && !confirm('연습용 공개 문제로 진행할까요?')) return;
+      draft.teams = {};
+      if (solo) fillTeams();
       busy = true;
       try {
-        const state = createParty(players(), draft.teams, draft.bank, { ...draft, solo });
+        const state = createParty(solo ? players() : [], draft.teams, draft.bank, {
+          ...draft,
+          solo,
+          gated: !solo,
+        });
         await net.create(state, draft.bank);
       } finally {
         busy = false;
       }
       return;
     }
+    if (action === 'next' && s?.phase === 'lobby')
+      return command({ type: 'next', teams: { ...draft.teams } });
     if (action === 'shuffle') {
       fillTeams(true);
       return render();
@@ -413,6 +476,7 @@ export function journeySession({
     const el = e.target;
     if (el.dataset.player) {
       draft.teams[el.dataset.player] = el.value;
+      render();
       return;
     }
     if (el.dataset.rep && el.value)
@@ -426,7 +490,7 @@ export function journeySession({
       draft.bank = bank;
       draft.sample = false;
       render();
-      q('details').open = true;
+      q('details').open = false;
     } catch (e) {
       el.value = '';
       notice(e);
@@ -446,19 +510,46 @@ export function journeySession({
       notice(next.error);
       return;
     }
+    if (
+      host &&
+      !solo &&
+      next.state?.phase === 'lobby' &&
+      snap?.state?.sessionId !== next.state.sessionId
+    ) {
+      draft.teams = {};
+      try {
+        const cached = JSON.parse(sessionStorage.getItem(lobbyKey));
+        if (cached?.session === next.state.sessionId && cached.teams) draft.teams = cached.teams;
+      } catch {}
+    }
     snap = next;
+    setGate(canEnter());
     if (!active()) {
       if (view === 'party') leave();
       else if (view === 'setup') render();
       return;
     }
+    if (
+      !host &&
+      snap.state.config.gated &&
+      snap.visits?.[id] !== snap.state.sessionId &&
+      !snap.state.participants[id]
+    )
+      return;
     show('party');
     runner.sync(next);
   });
   return {
+    isOpen: canEnter,
     open() {
       if (!snap) return showError('행사 연결을 확인하고 있어요. 잠시 후 다시 눌러 주세요.');
-      if (!active() && !host) return;
+      if (!host) {
+        if (!canEnter()) return showError('다음 여정을 기다려 주세요.');
+        if (snap.state.config.gated && snap.visits?.[id] !== snap.state.sessionId) {
+          net.enter(snap.state).catch(notice);
+          return;
+        }
+      }
       show(active() ? 'party' : 'setup');
     },
     close() {
