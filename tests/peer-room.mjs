@@ -94,7 +94,8 @@ async function exerciseHall(host, guest) {
   });
   // Continue across the same WebRTC channels to check that all later
   // scenes, serialized movements, receipts and closing steps survive relay.
-  const phases = [],
+  const rollTurns = new Set(),
+    phases = [],
     games = [],
     closing = [];
   for (let step = 0; step < 130; step++) {
@@ -113,6 +114,9 @@ async function exerciseHall(host, guest) {
     if (s.phase === 'board') {
       const p = s.paths.t2;
       if (!p.die) {
+        assert.equal(s.boardTurnIndex, 1);
+        assert.ok(!rollTurns.has(s.boardTurnId));
+        rollTurns.add(s.boardTurnId);
         await submit(
           'rolls',
           s.teams[2].shortcutReady ? { ok: true, route: 'shortcut' } : { ok: true },
@@ -148,9 +152,10 @@ async function exerciseHall(host, guest) {
   }
   assert.equal(phases.filter((k) => k === 'reveal').length, 20);
   assert.deepEqual(games, ['reaction', 'ski', 'bowling', 'starlight', 'gifts', 'tower']);
-  assert.deepEqual(closing, ['verse', 'invitation', 'prayer', 'farewell']);
+  assert.equal(rollTurns.size, 5);
+  assert.deepEqual(closing, ['verse', 'prayer', 'farewell']);
   assert.equal(await guest.evaluate(() => hallPacket.state.phase), 'closed');
-  console.log('PASS WebRTC 20 reveals, six game receipts, four closing steps');
+  console.log('PASS WebRTC 20 reveals, five boards, six game receipts, three closing steps');
   await guest.evaluate(() => roomTest.close());
   await host.evaluate(() => roomTest.close());
 }

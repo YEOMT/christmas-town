@@ -141,6 +141,10 @@ test('five chapters + bonus freeze membership, accept one attempt, score once an
         assert.equal(packets.b.state.quiz.at(-1).correct, q.answer);
         await assert.rejects(submit('a', 'answers', correct, s));
         await move();
+        if (i === 1 || (i === 4 && j > 0)) {
+          assert.equal(state().phase, 'verse');
+          await move();
+        }
       }
       assert.equal(state().phase, 'board');
       await assert.rejects(move());
@@ -150,10 +154,8 @@ test('five chapters + bonus freeze membership, accept one attempt, score once an
         await assert.rejects(submit(nonRep, 'rolls', { ok: true }));
       }
       const first = state();
-      for (let roll = 1; roll <= 2; roll++) {
-        assert.equal(state().boardTurnIndex, roll);
-        if (roll === 2)
-          await assert.rejects(submit(first.paths.t0.rep, 'rolls', { ok: true }, first));
+      {
+        assert.equal(state().boardTurnIndex, 1);
         for (let turn = 0; turn < 3; turn++) {
           const pending = Object.values(state().paths).filter(pendingAction);
           if (!pending.length) break;
@@ -180,6 +182,7 @@ test('five chapters + bonus freeze membership, accept one attempt, score once an
           assert.ok(Number.isInteger(p.reward) && p.reward >= -10 && p.reward <= 35);
         }
         await move();
+        await assert.rejects(submit(first.paths.t0.rep, 'rolls', { ok: true }, first));
       }
     }
     assert.equal(state().phase, 'ready');
@@ -248,7 +251,7 @@ test('five chapters + bonus freeze membership, accept one attempt, score once an
   const boardTotal = state().ledger.reduce((sum, r) => sum + (r.paths.t0?.reward || 0), 0);
   assert.equal(awards.teams.find((t) => t.id === 't0').points, boardTotal + 420);
   assert.deepEqual(packets.a.state.finalResults, awards);
-  for (const step of ['verse', 'invitation', 'prayer', 'farewell']) {
+  for (const step of ['verse', 'prayer', 'farewell']) {
     await move();
     assert.equal(packets.b.state.closingStep, step);
   }

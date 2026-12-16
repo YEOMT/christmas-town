@@ -1,5 +1,5 @@
 import { ROUND_RESULT_GRACE_MS } from './round-policy.js';
-import { giftPreview } from './party-crane.js';
+import { startLabel, showCountdown } from './arcade-start.js';
 import { asset } from './local-assets.js';
 import { arcadeStations, ARCADE_GAMES } from './arcade-games.js';
 import { gameRulesVersion, formatRecord } from './score-rules.js';
@@ -128,6 +128,49 @@ export function openGame(options) {
   shell.append(content);
   const eventClock = timed ? element('p', 'ctg-event-countdown') : null;
   if (eventClock) header.after(eventClock);
+  const gate = element('div', 'arcade-gate');
+  const countdown = element('strong', 'arcade-count');
+  countdown.setAttribute('role', 'status');
+  gate.append(countdown);
+  shell.append(gate);
+  let launching = false;
+  function start() {
+    if (stage !== 'intro' || closed) return;
+    stage = 'playing';
+    modal.dataset.stage = stage;
+    gate.remove();
+    content.inert = false;
+    updateStation?.startClock?.();
+    initAudio();
+    const fieldTarget = content.querySelector('canvas, svg');
+    fieldTarget?.setAttribute('tabindex', '-1');
+    fieldTarget?.focus({ preventScroll: true });
+    frame = requestAnimationFrame(tick);
+  }
+  function arm() {
+    countdown.hidden = true;
+    const go = button(
+      '시작',
+      async () => {
+        if (launching || closed || stage !== 'intro') return;
+        launching = true;
+        go.disabled = true;
+        try {
+          if ((await options.onStart?.()) !== false) {
+            start();
+            return;
+          }
+        } catch {}
+        launching = false;
+        go.disabled = false;
+        go.textContent = '다시 시작';
+        go.focus();
+      },
+      'arcade-start',
+    );
+    gate.append(go);
+    go.focus({ preventScroll: true });
+  }
   let eventTimer;
   modal.addEventListener('cancel', (e) => {
     e.preventDefault();
@@ -194,16 +237,6 @@ export function openGame(options) {
     onClose?.();
   }
 
-  function showIntro() {
-    const box = element('div', 'ctg-intro');
-    if (id === 'gifts') box.append(giftPreview());
-    box.append(
-      element('p', 'ctg-source', game.ref),
-      element('p', 'ctg-story', game.story),
-      element('p', 'ctg-how', game.description),
-    );
-    content.replaceChildren(box);
-  }
   const canInput = () =>
     !closed && !hasFinished && stage === 'playing' && (!timed || now() < round.endsAt);
   function settle() {
@@ -262,8 +295,10 @@ export function openGame(options) {
     const stamp = now();
     if (stamp >= round.endsAt) return settle();
     if (stage === 'intro' && stamp < round.startsAt) {
-      eventClock.textContent = '곧 시작 · ' + Math.ceil((round.startsAt - stamp) / 1000) + '초';
+      eventClock.hidden = true;
+      showCountdown(countdown, startLabel(round.startsAt, stamp, game.title));
     } else {
+      eventClock.hidden = false;
       if (stage === 'intro') start();
       const seconds = Math.ceil((round.endsAt - Math.max(stamp, round.startsAt)) / 1000);
       eventClock.textContent =
@@ -280,7 +315,7 @@ export function openGame(options) {
     clearInterval(eventTimer);
     if (eventClock) eventClock.textContent = '경기 완료';
     hasFinished = true;
-    stage = 'finished';
+    stage = modal.dataset.stage = 'finished';
 
     cue('win');
     const seconds = Math.min(
@@ -306,18 +341,13 @@ export function openGame(options) {
     img.src = reachedManger ? asset('art/nativity-puzzle.webp') : game.image;
     img.alt = reachedManger ? '베들레헴 구유에 누우신 아기 예수님과 마리아, 요셉, 목자들' : '';
     const box = element('div', 'ctg-intro');
-    box.append(
-      element('span', 'ctg-source', game.ref),
-      element('h3', 'ctg-result-title', summary),
-      element('p', 'ctg-story', game.story),
-    );
+    box.append(element('h3', 'ctg-result-title', summary));
     const summaryRow = element('div', 'ctg-result-grid');
     for (const [name, value] of [
       [
         id === 'starlight' ? '멈춘 거리' : ranked ? '획득 점수' : '연습 점수',
         formatRecord(rawScore ?? score, id),
       ],
-      ...(rawScore === undefined ? [] : [['환산 점수', score + ' / 100점']]),
 
       ['플레이 시간', seconds + '초'],
     ]) {
@@ -336,7 +366,7 @@ export function openGame(options) {
     let retryRun = null;
     if (!official && options.onRetry) {
       retryRun = button(
-        '다시 도전하기',
+        mode === 'practice' ? '다시 연습' : '재도전',
         () => {
           close();
           options.onRetry();
@@ -345,6 +375,17 @@ export function openGame(options) {
       );
       retryRun.disabled = ranked;
       box.append(retryRun);
+      if (mode === 'practice')
+        box.append(
+          button(
+            '도전',
+            () => {
+              close();
+              options.onRetry('challenge');
+            },
+            'ctg-primary',
+          ),
+        );
     }
     content.append(img, box);
     if (ranked) {
@@ -401,10 +442,9 @@ export function openGame(options) {
   function sendGame(extra = {}) {
     if (official && !closed) onMove?.({ id, roundId, x: 0.5, y: 0.5, progress: carried, ...extra });
   }
-  function start() {
-    if (stage !== 'intro') return;
-    stage = 'playing';
-    initAudio();
+  function prepare() {
+    modal.dataset.stage = 'ready';
+    content.inert = true;
     const hud = element('div', 'ctg-hud'),
       status = element('strong'),
       progressEl = element('span');
@@ -436,19 +476,13 @@ export function openGame(options) {
         carried = value;
         status.textContent = title;
         progressEl.textContent = value + ' / ' + total;
-        sendGame();
+        if (stage === 'playing') sendGame();
       },
     });
-    // Move focus out of the mute button so Space works on the first frame.
-    const fieldTarget = field.querySelector('canvas, svg');
-    if (fieldTarget) {
-      fieldTarget.setAttribute('tabindex', '-1');
-      fieldTarget.focus({ preventScroll: true });
-    }
     listen(document, 'visibilitychange', () => {
       lastTime = 0;
     });
-    frame = requestAnimationFrame(tick);
+    if (id === 'gifts') updateStation(0);
   }
   function tick(t) {
     if (closed || hasFinished) return;
@@ -478,11 +512,12 @@ export function openGame(options) {
     }
     frame = requestAnimationFrame(tick);
   }
+  prepare();
   if (timed) {
-    showIntro();
-    eventTimer = setInterval(updateEventClock, 100);
+    eventTimer = setInterval(updateEventClock, 40);
     updateEventClock();
-  } else start();
+  } else if (options.manualStart) arm();
+  else start();
   return {
     update() {
       if (timed && !closed && !hasFinished) updateEventClock();

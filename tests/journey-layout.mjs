@@ -57,7 +57,8 @@ try {
     show('prologue');
     next();
     show('verse', { chapter: 4, sceneIndex: 0, round: 4 });
-    for (const step of ['verse', 'invitation', 'prayer', 'farewell'])
+    show('exodus', { chapter: 2, sceneIndex: 3, index: 2, quiz: [{}, {}, {}], round: 2 });
+    for (const step of ['verse', 'prayer', 'farewell'])
       show('end-' + step, {
         phase: 'epilogue',
         chapter: 5,
@@ -107,8 +108,6 @@ try {
     Object.assign(lead, { position: 8, distance: 8, shortcutReady: true });
     bridge.paths.t0 = { from: 8, rep: 'u0', since: 0, turnId: bridge.boardTurnId };
     show('bridge', bridge);
-    next();
-    roll([6, 3, 1, 6]);
     next();
     const ready = Object.fromEntries(players.map((p) => [p.id, { ok: true }]));
     show('ready', {}, { ready });
@@ -172,10 +171,10 @@ try {
       'prophecy2',
       'prophecy3',
       'end-verse',
-      'end-invitation',
       'end-prayer',
       'end-farewell',
       'verse',
+      'exodus',
       'quiz',
       'four',
       'reveal',
@@ -215,12 +214,13 @@ try {
         info.off ||
         Math.max(...info.dialog) > 1 ||
         info.panel[0] > 2 ||
-        (host && info.panel[1] > 3)
+        ((host || (['exodus', 'end-verse', 'end-prayer'].includes(name) && height > width)) &&
+          info.panel[1] > 3)
       )
         failures.push({ width, name, ...info });
       if (
         ([1366, 1920, 320, 390].includes(width) &&
-          ['prologue', 'bridge', 'prophecy1', 'end-verse', 'end-invitation', 'end-prayer'].includes(
+          ['prologue', 'bridge', 'prophecy1', 'end-verse', 'end-prayer', 'exodus'].includes(
             name,
           )) ||
         (width === 1366 &&

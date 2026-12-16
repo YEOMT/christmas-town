@@ -61,7 +61,7 @@ export function balances(s) {
   return totals;
 }
 export function recoverScores(s) {
-  if (![402, 403].includes(s?.config?.edition)) return s;
+  if (![402, 403, 404].includes(s?.config?.edition)) return s;
   const totals = balances(s);
   for (const t of s.teams) t.score = totals[t.id];
   return s;
@@ -126,7 +126,7 @@ export function resolveBoard(s, id, request, now, draw) {
     if (t.laps > old) credit('lap', 20 * (t.laps - old));
   }
   if (!p.die) {
-    if (!validRoll(t, request) || t.rollCount !== s.boardTurnIndex - 1)
+    if (!validRoll(t, request) || s.boardTurnIndex !== 1 || t.rollCount !== 0)
       throw Error('다시 굴릴 수 없어요.');
     p.die = draw(6) + 1;
     p.rollId = prefix;
@@ -162,7 +162,7 @@ export function resolveBoard(s, id, request, now, draw) {
     return true;
   };
   if (kind === 'shortcut') {
-    p.granted = t.shortcutReady = !(s.round === 5 && s.boardTurnIndex === 2);
+    p.granted = t.shortcutReady = s.round < 5;
   } else if (kind === 'steal') {
     const v = active.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))[0];
     if (!v) credit(kind, 0);

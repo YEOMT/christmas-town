@@ -1,186 +1,149 @@
-import { NATIVITY_TEXTS, NATIVITY_TRANSLATION } from './nativity-texts.js';
-// Keep editorial narration separate from the licensed reading.
-const scene = (art, title, reference, caption, book, ...verses) => ({
-  art,
-  title,
-  reference,
-  caption,
-  verses,
-  translation: NATIVITY_TRANSLATION,
-  source: book && 'https://www.bskorea.or.kr/bible/korbibReadpage.php?version=GAE&book=' + book,
-});
+import { NATIVITY_TRANSLATION } from './nativity-texts.js';
+function scene(art, reference, passage, ...verses) {
+  const [book, chap, sec] = passage.split('.');
+  return {
+    art,
+    reference,
+    verses,
+    translation: NATIVITY_TRANSLATION,
+    source:
+      'https://www.bskorea.or.kr/bible/korbibReadpage.php?version=GAE&book=' +
+      book +
+      '&chap=' +
+      chap +
+      '&sec=' +
+      sec,
+  };
+}
+// Only introductions are sequential. After-answer readings are keyed by one-based question number.
 export const CHAPTERS = [
   {
-    title: '창조와 타락',
     scenes: [
-      scene(
-        'creation',
-        '창조와 타락',
-        '창세기 1:1',
-        '하나님은 아름다운 세상과 그 안에서 살아갈 사람을 만드셨어요.',
-        'gen&chap=1&sec=1',
-        '태초에 하나님이 천지를 창조하시니라',
-      ),
+      scene('creation', '창세기 1:1', 'gen.1.1', '태초에 하나님이 천지를 창조하시니라'),
       scene(
         'fall',
-        '에덴에서 일어난 일',
-        '창세기 2:16~17 · 3:1~6',
-        '아담과 하와가 뱀의 유혹에 넘어가 하나님의 말씀을 어겼어요. 죄가 사람과 하나님 사이를 갈라놓았어요.',
+        '창세기 3:6',
+        'gen.3.6',
+        '여자가 그 나무를 본즉 먹음직도 하고 보암직도 하고 지혜롭게 할 만큼 탐스럽기도 한 나무인지라 여자가 그 열매를 따먹고 자기와 함께 있는 남편에게도 주매 그도 먹은지라',
       ),
     ],
   },
   {
-    title: '첫 언약과 이어지는 약속',
     scenes: [
       scene(
         'first-promise',
-        '첫 언약과 이어지는 약속',
         '창세기 3:15',
-        '우리는 여자의 후손을 통해 구원자 예수님이 오실 약속을 보아요.',
-        'gen&chap=3&sec=15',
+        'gen.3.15',
         '내가 너로 여자와 원수가 되게 하고 네 후손도 여자의 후손과 원수가 되게 하리니 여자의 후손은 네 머리를 상하게 할 것이요 너는 그의 발꿈치를 상하게 할 것이니라 하시고',
       ),
-      scene(
-        'noah',
-        '물 위에 뜬 방주',
-        '창세기 6:17~22 · 9:12~17',
-        '홍수 속에서 노아의 가족과 동물들을 지키신 하나님은 무지개를 언약의 표로 주셨어요.',
-      ),
-      scene(
-        'abraham',
-        '별이 가득한 밤',
-        '창세기 12:3 · 15:5 · 22:18',
-        '하나님은 아브라함에게 별처럼 많은 자손을 주시고 그 자손을 통해 모든 민족이 복을 받을 것이라고 약속하셨어요.',
-      ),
-      scene(
-        'exodus',
-        '바다 한가운데 열린 길',
-        '출애굽기 14:21~22',
-        '모세가 손을 내밀자 하나님이 바다를 가르셨어요. 이스라엘 백성은 마른 땅을 밟고 홍해를 건넜어요.',
-      ),
-      scene(
-        'sinai',
-        '광야에서 받은 말씀',
-        '출애굽기 20:1~17 · 34:28',
-        '하나님은 시내산에서 모세를 통해 이스라엘 백성이 지킬 열 가지 계명을 주셨어요.',
-      ),
     ],
+    after: {
+      1: scene(
+        'noah',
+        '창세기 7:17',
+        'gen.7.17',
+        '홍수가 땅에 사십 일 동안 계속된지라 물이 많아져 방주가 땅에서 떠올랐고',
+      ),
+      2: scene(
+        'abraham',
+        '창세기 15:5',
+        'gen.15.5',
+        '그를 이끌고 밖으로 나가 이르시되 하늘을 우러러 뭇별을 셀 수 있나 보라 또 그에게 이르시되 네 자손이 이와 같으리라',
+      ),
+      3: scene(
+        'exodus',
+        '출애굽기 14:21~22',
+        'exo.14.21',
+        '모세가 바다 위로 손을 내밀매 여호와께서 큰 동풍이 밤새도록 바닷물을 물러가게 하시니 물이 갈라져 바다가 마른 땅이 된지라',
+        '이스라엘 자손이 바다 가운데를 육지로 걸어가고 물은 그들의 좌우에 벽이 되니',
+      ),
+      4: scene(
+        'sinai',
+        '출애굽기 34:28',
+        'exo.34.28',
+        '모세가 여호와와 함께 사십 일 사십 야를 거기 있으면서 떡도 먹지 아니하였고 물도 마시지 아니하였으며 여호와께서는 언약의 말씀 곧 십계명을 그 판들에 기록하셨더라',
+      ),
+    },
   },
   {
-    title: '다윗에게 주신 왕의 언약',
     scenes: [
       scene(
         'king',
-        '다윗에게 주신 왕의 언약',
         '사무엘하 7:13',
-        '하나님은 다윗에게 그의 후손을 통해 왕위를 이어 가겠다고 약속하셨어요.',
-        '2sa&chap=7&sec=13',
+        '2sa.7.13',
         '그는 내 이름을 위하여 집을 건축할 것이요 나는 그의 나라 왕위를 영원히 견고하게 하리라',
-      ),
-      scene(
-        'david',
-        '양을 돌보던 다윗',
-        '사무엘상 17:34~50',
-        '왕이 되기 전, 양치기였던 다윗은 하나님을 의지해 물맷돌로 골리앗을 물리쳤어요.',
-      ),
-      scene(
-        'solomon',
-        '솔로몬이 지은 성전',
-        '사무엘하 7:12~16 · 열왕기상 6:1',
-        '다윗의 아들 솔로몬은 아버지의 왕위를 이어받아 예루살렘에 성전을 지었어요.',
-      ),
-      scene(
-        'throne',
-        '영원히 이어지는 왕위',
-        '사무엘하 7:12~16 · 누가복음 1:32~33',
-        '그리스도인은 다윗의 집과 왕위에 대한 이 약속이 다윗의 후손으로 오신 예수님께 이어진다고 믿어요.',
       ),
     ],
   },
   {
-    title: '선지자들이 전한 그리스도의 예언',
     scenes: [
       scene(
         'prophecy',
-        '선지자들이 전한 그리스도의 예언',
         '미가 5:2',
-        '작은 마을 베들레헴에서 오실 왕은 어떤 모습일까요?',
-        'mic&chap=5&sec=2',
-        NATIVITY_TEXTS[2],
+        'mic.5.2',
+        '베들레헴 에브라다야 너는 유다 족속 중에 작을지라도 이스라엘을 다스릴 자가 네게서 내게로 나올 것이라 그의 근본은 상고에, 영원에 있느니라',
       ),
     ],
   },
   {
-    title: '약속의 성취 — 탄생과 부활',
     scenes: [
       scene(
         'nativity',
-        '약속의 성취 — 탄생과 부활',
         '누가복음 2:11',
-        '베들레헴 들판에서 양을 지키던 목자들에게 천사가 기쁜 소식을 전했어요.',
-        'luk&chap=2&sec=11',
-        NATIVITY_TEXTS[4],
-      ),
-      scene(
-        'disciples',
-        '함께 걸어간 사람들',
-        '마가복음 3:13~19',
-        '예수님은 많은 제자 가운데 열두 명을 특별히 세워 함께 지내고 복음을 전하게 하셨어요.',
-      ),
-      scene(
-        'cross',
-        '우리를 위한 십자가',
-        '고린도전서 15:3',
-        '예수님은 우리의 죄를 위해 십자가에서 죽으셨어요.',
-      ),
-      scene(
-        'resurrection',
-        '셋째 날, 비어 있는 무덤',
-        '고린도전서 15:3~4',
-        '예수님은 성경대로 셋째 날에 다시 살아나셨어요.',
-        '1co&chap=15&sec=3',
-        '내가 받은 것을 먼저 너희에게 전하였노니 이는 성경대로 그리스도께서 우리 죄를 위하여 죽으시고',
-        '장사 지낸 바 되셨다가 성경대로 사흘 만에 다시 살아나사',
+        'luk.2.11',
+        '오늘 다윗의 동네에 너희를 위하여 구주가 나셨으니 곧 그리스도 주시니라',
       ),
     ],
+    after: {
+      2: scene(
+        'disciples',
+        '마가복음 3:14',
+        'mrk.3.14',
+        '이에 열둘을 세우셨으니 이는 자기와 함께 있게 하시고 또 보내사 전도도 하며',
+      ),
+      3: scene(
+        'cross',
+        '고린도전서 15:3',
+        '1co.15.3',
+        '내가 받은 것을 먼저 너희에게 전하였노니 이는 성경대로 그리스도께서 우리 죄를 위하여 죽으시고',
+      ),
+      4: scene(
+        'resurrection',
+        '고린도전서 15:4',
+        '1co.15.4',
+        '장사 지낸 바 되셨다가 성경대로 사흘 만에 다시 살아나사',
+      ),
+    },
   },
 ];
-export const ERAS = [
-  '',
-  '창조와 타락',
-  '첫 언약',
-  '다윗과 왕의 언약',
-  '선지자들의 예언',
-  '약속의 성취',
-];
+export const ERAS = ['', '창조와 타락', '첫 언약', '왕의 언약', '선지자들의 예언', '약속의 성취'];
 export const CLOSING = {
   verse: scene(
     'john316',
-    '사랑으로 이루어진 약속',
     '요한복음 3:16',
-    '함께 읽어요',
-    'joh&chap=3&sec=16',
+    'jhn.3.16',
     '하나님이 세상을 이처럼 사랑하사 독생자를 주셨으니 이는 그를 믿는 자마다 멸망하지 않고 영생을 얻게 하려 하심이라',
   ),
-  invitation: scene(
-    'john316',
-    '복음 초청',
-    '',
-    '오늘 우리는 하나님이 세상을 창조하신 이야기에서 시작해, 사람이 죄를 지었지만 하나님께서 구원의 약속을 이어 가셨다는 이야기를 함께 보았습니다. 그 약속대로 예수님이 오셔서 우리의 죄를 위해 십자가에서 죽으시고, 다시 살아나셨습니다. 성경은 하나님이 우리를 사랑하셔서 예수님을 보내셨고, 그분을 믿는 사람에게 영원한 생명을 주신다고 말씀합니다. 오늘 예수님을 구주로 믿고 따르기 원하는 분은 함께 기도하셔도 좋습니다. 아직 마음의 준비가 되지 않으신 분은 편안히 듣고 계셔도 괜찮습니다.',
-  ),
-  prayer: scene(
-    'john316',
-    '함께 기도',
-    '원하시면 함께 기도해요. 편안히 들으셔도 괜찮아요.',
-    '하나님 아버지, 저를 사랑하시고 예수님을 보내 주셔서 감사합니다. 제가 죄인임을 인정하고 용서를 구합니다. 저의 죄를 위해 십자가에서 죽으시고 다시 살아나신 예수님을 믿습니다. 예수님을 저의 구주와 주님으로 받아들이고 따르기 원합니다. 제 삶을 인도해 주세요. 예수님의 이름으로 기도드립니다. 아멘.',
-  ),
-  farewell: scene(
-    'john316',
-    '여정의 끝',
-    '',
-    '함께해 주셔서 고맙습니다. 예수님의 사랑과 평화가 여러분과 늘 함께하기를 기도합니다. 기쁜 성탄 보내세요!',
-  ),
+  prayer: {
+    title: '영접기도문',
+    text: '주 예수님, 저는 죄인입니다.\n\n예수님께서 내 죄를 위해서 십자가에서 죽으시고\n3일 만에 다시 사신 것을 내가 믿습니다.\n\n지금 이 시간 내 마음속에 오셔서\n영원토록 나를 다스려주세요.\n\n예수님 이름으로 기도합니다. 아멘.',
+  },
+  farewell: {
+    art: 'john316',
+    title: '여정의 끝',
+    text: '함께해 주셔서 고맙습니다. 예수님의 사랑과 평화가 여러분과 늘 함께하기를 기도합니다. 기쁜 성탄 보내세요!',
+  },
 };
 export const closingSteps = Object.keys(CLOSING);
-export const currentScene = (s) =>
-  s.phase === 'epilogue' ? CLOSING[s.closingStep] : CHAPTERS[s.chapter - 1].scenes[s.sceneIndex];
+export const afterAnswer = (s) => CHAPTERS[s.chapter - 1]?.after?.[s.index + 1];
+export const isFollowUp = (s) =>
+  s.phase === 'verse' && s.sceneIndex > 0 && !!CHAPTERS[s.chapter - 1]?.after;
+export function currentScene(s) {
+  if (s.phase === 'epilogue') return CLOSING[s.closingStep] ?? CLOSING.verse;
+  if (isFollowUp(s)) {
+    if (s.sceneIndex !== s.index + 1 || s.quiz.length !== s.sceneIndex || !afterAnswer(s))
+      throw Error('말씀 순서를 확인해 주세요.');
+    return afterAnswer(s);
+  }
+  return CHAPTERS[s.chapter - 1].scenes[s.sceneIndex];
+}

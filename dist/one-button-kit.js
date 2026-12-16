@@ -66,7 +66,7 @@ export function createOneButtonKit(ctx, config) {
     }
   }
   function press() {
-    if (disposed || k.ended || document.hidden) return;
+    if (disposed || k.ended || document.hidden || ctx.canInput?.() === false) return;
     const now = performance.now();
     if (now - lastPress < 110) return;
     lastPress = now;

@@ -83,7 +83,7 @@ try {
   await snap('opening', 860);
   await draw({ paths, focus: 't0' });
   await snap('rolling', 480);
-  await snap('choices', 2200);
+  await snap('choices', 2800);
   for (const [width, height] of [
     [320, 234],
     [1024, 600],
@@ -98,7 +98,7 @@ try {
     });
     assert.match(
       await p.locator('canvas').first().getAttribute('aria-label'),
-      /다음 턴 지름길 선택 가능/,
+      /다음 장 지름길 선택 가능/,
     );
     await snap('gate-' + width);
   }
@@ -136,7 +136,7 @@ try {
     },
     focus: 't0',
   });
-  await snap('bridge', 1370);
+  await snap('bridge', 1935);
   await snap('bridge-arrival', 1200);
   const frames = await p.evaluate(() => window.finishClip());
   assert.ok(frames.length > 15);

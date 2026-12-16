@@ -1,3 +1,4 @@
+import { miniRect } from './town-map.js';
 import { frameBudget } from './frame-budget.js';
 import * as T from './assets/three.module.js';
 import { createKit, board } from './cozy-kit.js';
@@ -269,6 +270,8 @@ function perspective(canvas, area, renderer) {
         step: p.walking ? p.phase : 0,
         walking: p.walking,
         seated: p.sitting,
+        food: p === frame.local ? frame.food : '',
+        sip: frame.sip,
         chapel: church,
         emotion: p.emoteUntil > Date.now() ? p.emote : '',
         snap: reduced,
@@ -407,6 +410,7 @@ function perspective(canvas, area, renderer) {
           ['gifts', 2250 / 3600, 1389 / 2300, '예물 뽑기'],
           ['tower', 766 / 3600, 1473 / 2300, '선물탑 쌓기'],
           ['cafe', 2860 / 3600, 1367 / 2300, '코코아 카페'],
+          ['market', 495 / 3600, 1381 / 2300, '군고구마 장터'],
           ['ranking', 2630 / 3600, 1347 / 2300, '순위'],
           ['view', 1728 / 3600, 429 / 2300, '전망대'],
           ['starlight', 1926 / 3600, 440 / 2300, '별빛 날리기'],
@@ -424,6 +428,7 @@ function perspective(canvas, area, renderer) {
     const maxLabel = project(world(frame.local, 2.84)).y - 50;
     let count = 0;
     for (const [id, u, v, name] of candidates) {
+      if (id === frame.actionId) continue;
       if (nearBooth && nearBooth !== id && Math.abs(u - frame.local.x) * W < 4.3) continue;
       const title = id === 'journey' ? name + (frame.journeyOpen ? ' · 입장' : ' · 준비 중') : name;
       const loc = world({ x: u, y: v }),
@@ -548,10 +553,6 @@ function perspective(canvas, area, renderer) {
       const pt = project(world(p, p.species === 'rabbit' ? 2.86 : 2.72));
       if (!pt.visible) continue;
       const me = p === frame.local;
-      if (me && frame.hasCocoa) {
-        c.font = '18px serif';
-        c.fillText('☕', pt.x + 13, pt.y + 38);
-      }
       const name = Array.from(p.name || '친구')
         .slice(0, 14)
         .join('');
@@ -576,10 +577,7 @@ function perspective(canvas, area, renderer) {
       pill(left, y, caption, p.bubble ? 'say' : me ? 'me' : 'label', p.bubble ? 14 : 12);
     }
     if (frame.mini && outside && h > 275) {
-      const width = w < 600 ? 112 : 156,
-        height = w < 600 ? 84 : 106,
-        x = w - width - 10,
-        y = h - height - 12;
+      const { width, height, x, y } = miniRect(w, h);
       minimap = { x, y, width, height };
       drawMap(
         c,

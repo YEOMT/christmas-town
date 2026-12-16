@@ -67,6 +67,7 @@ try {
       // Dome between the church and the tree, from the starting point.
       if (mode === 'map') await p.touchscreen.tap(199, 298);
       else await p.mouse.click(666, 201);
+      if (mode === 'map') await tap('#near-action[data-id=journey]');
       await p.locator('.jy[open]').waitFor();
       await tap('.jy [data-do=dismiss]');
       await p.locator('.jy[open]').waitFor({ state: 'hidden' });
@@ -89,6 +90,11 @@ try {
           if (mode === '3d') await p.mouse.click(x, y);
           else await p.touchscreen.tap(x, y);
         } else await p.locator('#town-dialog button').filter({ hasText: name }).first().tap();
+        const action = p.locator('#near-action[data-id="' + id + '"]');
+        await action.waitFor({ timeout: 65000 });
+        assert.equal(await action.locator('b').innerText(), '게임 보기');
+        await action.tap();
+        await tap('#practice');
         await p
           .locator('dialog.snow-game[open][data-game="' + id + '"]')
           .waitFor({ timeout: 65000 });

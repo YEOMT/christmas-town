@@ -436,3 +436,146 @@
   text-shadow: 0 0.05em #a04c34;
   box-shadow: 0 12px 46px #e998424a;
 }
+
+.arcade-cover {
+  width: min(100%, 52dvh, 520px);
+  aspect-ratio: 16/9;
+  overflow: hidden;
+  border-radius: 18px;
+  margin: auto;
+  background: #1f3049;
+  box-shadow: 0 4px 18px #0f0e2844;
+}
+.arcade-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.arcade-tip,
+.arcade-best {
+  text-align: center;
+  margin: 0.75em auto;
+  font-size: clamp(17px, 2vw, 21px);
+  font-weight: 750;
+}
+.arcade-best {
+  font-size: 16px;
+  color: var(--gold, #ffdb9c);
+}
+#town-dialog .arcade-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+#town-dialog .arcade-modes button {
+  min-height: 56px;
+  font-size: 19px;
+}
+.ctg-shell {
+  position: relative;
+}
+.ct-game-dialog[data-stage='ready'] .ctg-content * {
+  animation-play-state: paused !important;
+  transition: none !important;
+}
+.ct-game-dialog[data-stage='ready']
+  :is(
+    .ctg-controls,
+    .ctg-clock,
+    .ctg-event-countdown,
+    .arc-feedback,
+    .arc-time,
+    .ob-combo,
+    .ob-hint,
+    .party-game-badge
+  ),
+.snow-game[data-stage='ready'] :is(.snow-key, .snow-tap:empty) {
+  visibility: hidden;
+}
+.arcade-gate {
+  position: absolute;
+  z-index: 8;
+  inset: 58px 0 0;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(transparent 14%, #1b203405 60%, #090e27ca);
+  pointer-events: none;
+}
+.ct-game-dialog button.arcade-start {
+  pointer-events: auto;
+  position: absolute;
+  bottom: 7%;
+  border-radius: 2em;
+  border: 2px solid #fff2c5;
+  font-family: inherit;
+  line-height: 1.2;
+  font-size: 23px;
+  font-weight: 850;
+  min-height: 60px;
+  min-width: min(72%, 245px);
+  color: #442339;
+  outline-offset: 5px;
+  box-shadow:
+    inset 0 -4px #cf743233,
+    0 6px 0 #a0583b,
+    0 10px 30px #160b26b0;
+  background: linear-gradient(#ffefb4, #ffbf62);
+  touch-action: manipulation;
+}
+.ct-game-dialog button.arcade-start:active {
+  transform: translateY(3px);
+}
+.arcade-count {
+  display: inline-grid;
+  place-items: center;
+  line-height: 1.2;
+  font-size: clamp(56px, min(15vw, 17dvh), 152px);
+  padding: 0.12em 0.45em;
+  color: #ffe49a;
+  border: 3px solid currentColor;
+  background: #12243cef;
+  box-shadow: 0 8px 40px #1b14388a;
+  border-radius: 1em;
+  text-shadow: 0 0.05em #aa4736;
+}
+.arcade-count.count-title,
+.snow-game .snow-note.snow-count.count-title {
+  font-size: clamp(23px, min(7vw, 8dvh), 60px);
+  white-space: nowrap;
+}
+.arcade-count[hidden],
+.jy-clock[hidden],
+.snow-note[hidden] {
+  display: none !important;
+}
+.snow-replay {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+.snow-game .snow-replay button.snow-tap {
+  min-width: 0;
+  flex: 1 1 auto;
+  font-size: clamp(16px, 4.6vw, 22px);
+  padding: 8px;
+  white-space: nowrap;
+}
+.snow-game .snow-replay button:first-child {
+  background: #243c5e;
+  color: #fff2d0;
+  box-shadow: 0 4px #17233f;
+}
+.jy-demo,
+.jy-demo * {
+  animation: none !important;
+}
+@media (max-height: 480px) {
+  .arcade-cover {
+    width: min(38dvh, 100%);
+  }
+  .arcade-tip,
+  .arcade-best {
+    margin: 6px auto;
+  }
+}

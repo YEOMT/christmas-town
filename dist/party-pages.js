@@ -1,5 +1,5 @@
 import { cueSVG } from './party-demo.js';
-import { currentScene, CHAPTERS, ERAS } from './journey-readings.js';
+import { currentScene, ERAS, isFollowUp, afterAnswer } from './journey-readings.js';
 import { activeGame, GAMES4, standings4, pendingAction } from './party-core.js';
 import { tileName } from './journey-tiles.js';
 export const safe = (x) =>
@@ -78,39 +78,32 @@ function image(art, alt) {
 }
 const credit = '<small class="cj-credit">성경전서 개역개정판 · 대한성서공회</small>';
 function reading(s) {
-  const v = currentScene(s),
-    closing = s.phase === 'epilogue',
-    count = CHAPTERS[s.chapter - 1].scenes.length;
-  const verses = v.verses.map((line) => '<p>' + safe(line) + '</p>').join('');
-  const paragraphs = v.caption
-    .split(/(?<=\.) /)
-    .map((line) => '<p>' + safe(line) + '</p>')
-    .join('');
-  const ref = v.reference ? '<cite>' + safe(v.reference) + '</cite>' : '';
+  const v = currentScene(s);
+  if (!v.verses) {
+    return (
+      '<section class="cj-page cj-close ' +
+      s.closingStep +
+      '">' +
+      (v.art ? image(v.art, '') : '') +
+      '<article><h1>' +
+      safe(v.title) +
+      '</h1><div class="cj-text">' +
+      safe(v.text) +
+      '</div></article></section>'
+    );
+  }
+  const ending = s.phase === 'epilogue';
   return (
-    '<section class="cj-page ' +
-    (closing ? 'cj-close ' + s.closingStep : '') +
+    '<section class="cj-page cj-reading ' +
+    (ending ? 'cj-final' : '') +
     '">' +
-    image(v.art, v.title) +
-    '<article>' +
-    (closing
-      ? ''
-      : '<span class="cj-book">' +
-        s.chapter +
-        '장　' +
-        (s.sceneIndex + 1) +
-        ' / ' +
-        count +
-        '</span>') +
-    '<h1>' +
-    safe(v.title) +
-    '</h1>' +
-    ref +
-    (verses ? '<blockquote>' + verses + '</blockquote>' : '') +
-    '<div class="cj-caption">' +
-    paragraphs +
-    '</div>' +
-    (verses ? credit : '') +
+    image(v.art, v.reference) +
+    '<article><cite>' +
+    safe(v.reference) +
+    '</cite><blockquote>' +
+    v.verses.map((line) => '<p>' + safe(line) + '</p>').join('') +
+    '</blockquote>' +
+    (ending ? '' : credit) +
     '</article></section>'
   );
 }
@@ -164,24 +157,25 @@ function revealPage(s, ctx, item) {
     '<section class="cj-reveal">' +
     heading +
     comment +
-    '<div class="cj-page">' +
-    image(card.art || CHAPTERS[s.chapter - 1].scenes[0].art, card.reference || choice) +
-    '<article><cite>' +
-    safe(card.reference) +
-    '</cite>' +
-    (card.verse ? '<blockquote>' + safe(card.verse) + '</blockquote>' : '') +
-    '<div class="cj-caption">' +
-    safe(card.note || s.question.prompt) +
-    '</div>' +
-    (card.verse ? credit : '') +
-    '</article></div><aside class="cj-scores">' +
+    (s.chapter === 4 && card.verse
+      ? '<div class="cj-page">' +
+        image(card.art, card.reference) +
+        '<article><cite>' +
+        safe(card.reference) +
+        '</cite><blockquote>' +
+        safe(card.verse) +
+        '</blockquote>' +
+        credit +
+        '</article></div>'
+      : '<h2 class="cj-prompt">' + safe(s.question.prompt) + '</h2>') +
+    '<aside class="cj-scores">' +
     teams +
     '</aside></section>'
   );
 }
 const signed = (n) => (n > 0 ? '+' : '') + n;
 function announcement(s, t, p) {
-  if (p.kind === 'shortcut') return p.granted ? '다음 턴 지름길 선택 가능' : '별빛 다리 도착';
+  if (p.kind === 'shortcut') return p.granted ? '다음 장 지름길 선택 가능' : '별빛 다리 도착';
   const latest = (s.scoreEvents || []).filter((e) => !e.void && e.boardTurnId === s.boardTurnId);
   const fromOthers = latest
     .filter((e) => e.actorTeam !== t.id && e.deltaByTeam[t.id])
@@ -436,7 +430,6 @@ function quizPage(s, ctx) {
     '"><div class="jy-question ' +
     (long ? 'long' : '') +
     '"><div class="jy-context">' +
-    image(CHAPTERS[s.chapter - 1].scenes[0].art, ERAS[s.chapter]) +
     cap('help-circle', s.chapter + '장 · ' + (s.index + 1) + '/4') +
     clockDial() +
     '</div><h1>' +
@@ -470,10 +463,10 @@ function gamePage(s, ctx) {
           ? '경기 중'
           : '곧 시작해요';
   const big = ctx.host && !ctx.solo;
-  const demo = `<div class="jy-demo demo-${g.id}">${cueSVG(g.id)}${ready ? icon('pointer') : ''}</div>`;
+  const demo = `<div class="jy-demo demo-${g.id}">${cueSVG(g.id)}</div>`;
   return `<section class="jy-match ${big ? 'with-rail' : ''}"><div class="jy-round">
  ${cap(g.icon, s.stageKind === 'bonus' ? '보너스 · 최대 20점' : ready ? '경기 준비' : '본경기')}<h1>${g.name}</h1>
- ${ready ? `${demo}<h2>${g.tip}</h2>` : clockDial()}
+ ${ready ? `${demo}<h2>${g.tip}</h2>` : '<strong class="arcade-count" data-jy-count role="status" hidden></strong>' + clockDial()}
  ${
    ready && me
      ? `<div class="jy-row">${
@@ -488,7 +481,6 @@ function gamePage(s, ctx) {
        }</div>`
      : ''
  }
- ${ready && g.id === 'reaction' && !confirmed ? '<p>한 번 연습한 뒤 한 번만 도전해요.</p>' : ''}
  ${!ready && me ? `<p>${detail}</p><p id="jy-saving" role="status"></p>` : ''}</div>
  ${big ? scoreRail(s, ctx, ready ? 'ready' : 'results') : ''}</section>`;
 }
@@ -627,17 +619,15 @@ export function topbar(s, ctx) {
   const step = ['verse', 'quiz', 'board', 'ready', 'result'].indexOf(
     { reveal: 'quiz', game: 'ready' }[s.phase] || s.phase,
   );
-  if (s.phase === 'epilogue') return '';
+  if (['prologue', 'verse', 'epilogue'].includes(s.phase)) return '';
   const title =
     s.stageKind === 'bonus' && ['ready', 'game', 'result'].includes(s.phase)
       ? '모두의 축제 · 보너스 경기'
       : step < 0
         ? '언약의 여정'
         : s.chapter +
-          '장 · ' +
-          ERAS[s.chapter] +
-          (s.phase === 'board' ? ' · ' + s.boardTurnIndex + '/2' : '');
-  if (s.phase !== 'lobby' && s.config.edition === 403)
+          (s.phase === 'quiz' || s.phase === 'reveal' ? '장' : '장 · ' + ERAS[s.chapter]);
+  if (s.phase !== 'lobby' && s.config.edition === 404)
     return (
       '<div class="jy-headline">' +
       cap('compass', title) +
@@ -663,21 +653,23 @@ export function footer(s, ctx) {
   if (ctx.host && !ctx.control) return btn('claim', '이 창에서 진행하기');
   const total = Object.keys(s.roster).length;
   if (!ctx.control) {
-    if (s.phase === 'epilogue') return '';
+    if (['prologue', 'verse', 'epilogue'].includes(s.phase)) return '';
     const path = s.paths[s.roster[ctx.id]];
     const mine = path?.rep === ctx.id;
     const next = path && pendingAction(path);
     const msg = {
       lobby: '진행자가 시작하면 출발해요',
-      prologue: '다 함께 읽어요',
-      verse: '다 함께 읽어요',
 
       quiz: !s.roster[ctx.id]
         ? '함께 풀어 봐요'
         : ctx.inputs.answers?.[ctx.id]
           ? '정답 공개를 기다려요'
           : '정답을 하나 골라요',
-      reveal: s.index + 1 < s.config.per ? '다음은 퀴즈예요' : '다음은 여행판이에요',
+      reveal: afterAnswer(s)
+        ? ''
+        : s.index + 1 < s.config.per
+          ? '다음은 퀴즈예요'
+          : '다음은 여행판이에요',
       board: !path
         ? '대표를 응원해요'
         : !next
@@ -711,10 +703,10 @@ export function footer(s, ctx) {
   const label = {
     lobby: '함께 출발',
     prologue: '다음 장면',
-    verse: s.sceneIndex + 1 < CHAPTERS[s.chapter - 1]?.scenes.length ? '다음 장면' : '퀴즈 시작',
+    verse: isFollowUp(s) ? (s.index + 1 < s.config.per ? '다음 문제' : '여행판 열기') : '퀴즈 시작',
     quiz: '정답 공개',
-    reveal: s.index + 1 < s.config.per ? '다음 문제' : '여행판 열기',
-    board: s.boardTurnIndex === 1 ? '두 번째 주사위' : '경기 준비',
+    reveal: afterAnswer(s) ? '말씀 보기' : s.index + 1 < s.config.per ? '다음 문제' : '여행판 열기',
+    board: '경기 준비',
     ready: '본경기 시작',
     game: '기록 확정',
     result:
@@ -724,24 +716,19 @@ export function footer(s, ctx) {
           ? '마지막 보너스 경기!'
           : '다음 장으로',
     epilogue: {
-      verse: '복음 초청',
-      invitation: '함께 기도',
+      verse: '영접기도문',
       prayer: '여정의 끝',
       farewell: '함께 마을로',
     }[s.closingStep],
     awards: '말씀으로 마무리',
   }[s.phase];
   return (
-    (s.phase === 'epilogue'
-      ? !s.paused
-        ? btn('pause', '잠시 멈춤')
-        : ''
-      : s.phase !== 'awards'
-        ? btn('manage', icon('settings') + '진행 관리')
-        : '') +
+    (!['epilogue', 'awards'].includes(s.phase)
+      ? btn('manage', icon('settings') + '진행 관리')
+      : '') +
     (!s.paused &&
     ((s.phase === 'epilogue' && s.closingStep !== 'verse') ||
-      (s.phase === 'verse' && s.sceneIndex > 0))
+      (s.phase === 'verse' && s.sceneIndex > 0 && !isFollowUp(s)))
       ? btn('back', '이전')
       : '') +
     (s.paused

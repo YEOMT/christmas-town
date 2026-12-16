@@ -1,3 +1,5 @@
+import { miniRect } from './town-map.js';
+import { drawSnack } from './town-snack.js';
 import { drawMap } from './town-map.js';
 import { asset } from './local-assets.js';
 // Canvas route for browsers without WebGL. Draw and pick the same silhouettes;
@@ -415,7 +417,7 @@ export function createFallback(canvas, area) {
     hits.push([id, (u, v) => Math.abs(u - x) <= w * 0.5 && Math.abs(v - y) <= h * 0.5]);
   }
   function tag(id, text, x, y, ink = '#263a50ef') {
-    if (scene.photo) return;
+    if (scene.photo || id === scene.actionId) return;
     ctx.font = 'bold 13px ' + font;
     const width = ctx.measureText(text).width + 22;
     if (x < -width || x > W + width || y < 20 || y > H - 10) return;
@@ -594,7 +596,7 @@ export function createFallback(canvas, area) {
     for (const [id, , x, y, , , , ay] of spots) {
       if (festivalVenues[id]) objects.push([id, x, festivalVenues[id].y, 1]);
       else if (!['church', 'tree', 'gifts', 'cafe', 'tower', 'bridge', 'pond'].includes(id))
-        objects.push([id, x, (y + ay) / 2, 1]);
+        objects.push([id, x, id === 'market' ? y : (y + ay) / 2, 1]);
     }
     for (const [id, x, y, s] of objects.sort((a, b) => a[2] - b[2])) {
       const [u, v, k] = project(x, y);
@@ -650,6 +652,22 @@ export function createFallback(canvas, area) {
         for (let r = 0; r < 5; r++) box(id, u, v - (23 + 25 * r) * k, (5 - r) * 31 * k, 31 * k);
         box(id, u, v - 154 * k, Math.max(36, 39 * k), Math.max(36, 39 * k));
         sign(id, u, v + 20);
+      } else if (id === 'market') {
+        block(ctx, -66, -51, 132, 56, 8, '#965335');
+        for (const d of [-1, 1]) block(ctx, d * 54 - 4, -103, 8, 57, 2, '#643a39');
+        block(ctx, -71, -54, 142, 9, 4, '#ffedbe');
+        for (let i = -4; i <= 4; i++)
+          block(ctx, i * 16 - 8, -113, 17, 23, 5, i % 2 ? '#e14140' : '#fff3d6');
+        for (let j = -2; j <= 2; j++) {
+          oval(ctx, j * 22, -63, 10, 9, '#813667');
+          oval(ctx, j * 22, -66, 8, 5, '#ffc642');
+        }
+        ctx.fillStyle = '#fff1d0';
+        ctx.font = 'bold 19px ' + font;
+        ctx.textAlign = 'center';
+        ctx.fillText('군고구마', 0, -16);
+        box(id, u, v - 46 * k, 144 * k, 119 * k);
+        sign(id, u, v + 21);
       } else {
         const scale = Math.max(0.56, k);
         pool(ctx, 0, -35, 80, '#ffcd69bb');
@@ -817,6 +835,14 @@ export function createFallback(canvas, area) {
         block(ctx, x - span * 0.5, y - s * 29, span, s * 27, 2, '#8b422d');
         block(ctx, x - span * 0.5, y - s * 29, span, s * 5, 2, '#dc9855');
       }
+      if (scene.food && p === scene.local)
+        drawSnack(
+          ctx,
+          scene.food,
+          x + (p.direction === 'left' ? -1 : 1) * (17 - 12 * scene.sip) * s,
+          y - (25 + 16 * scene.sip) * s,
+          0.72 * s,
+        );
       if (scene.photo) continue;
       const label = p.bubble || p.name || '마을 친구';
       ctx.font = 'bold 12px ' + font;
@@ -835,10 +861,6 @@ export function createFallback(canvas, area) {
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#fff2d5';
       ctx.fillText(label, x, captionY, 158);
-      if (scene.hasCocoa && p === scene.local) {
-        ctx.font = '17px serif';
-        ctx.fillText('☕', x + 15, y - 22 * s);
-      }
     }
     if (plaza && !still && scene.snow)
       for (let i = 0; i < 60; i++) {
@@ -871,10 +893,7 @@ export function createFallback(canvas, area) {
       if (gx > W && Math.abs(cx - 2250) < 760)
         tag('gifts', '예물 뽑기  ›', W - 46, H * 0.759, '#81501c');
       if (scene.mini && H > 275) {
-        const size = W < 600 ? 112 : 156,
-          h = W < 600 ? 84 : 106,
-          x = W - size - 10,
-          y = H - h - 12;
+        const { width: size, height: h, x, y } = miniRect(W, H);
         drawMap(
           ctx,
           x,

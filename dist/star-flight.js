@@ -21,22 +21,6 @@ const metres = new Intl.NumberFormat('ko-KR', {
 });
 const labelDistance = (body) => metres.format(starDistancePoints(body) / 10) + 'm';
 const destination = STAR_FINISH_METRES.toLocaleString('ko-KR') + 'm';
-const COURSE_CUES = {
-  spring: ['트램펄린', '높이 통통!', 15, true],
-  ice: ['얼음 호수', '빠르게 미끄럼', 0, true],
-  stable: ['경사 지붕', '각도를 바꿔요', 29],
-  bell: ['대형 종', '댕! 반동', 18],
-  tree: ['탄성 전나무', '가지가 퉁!', 19, true],
-  windmill: ['회전 풍차', '날개로 재발사', 24, true],
-  snowman: ['눈사람', '사르르 · 감속', 24],
-  cannon: ['별 대포', '쏙! 다시 발사', 18, true],
-  updraft: ['상승기류', '둥실 위로', 40, true],
-  giftpile: ['선물 더미', '와르르 · 감속', 19],
-  camel: ['낙타 담요', '포근하게 통통', 21, true],
-  shepherd: ['목자 돗자리', '다시 힘차게', 25, true],
-  rock: ['눈 덮인 바위', '방향이 바뀌어요', 14],
-  river: ['작은 강', '물수제비 · 감속', 0],
-};
 function ellipse(g, x, y, rx, ry, fill) {
   g.beginPath();
   g.ellipse(x, y, rx, ry, 0, 0, TAU);
@@ -736,16 +720,16 @@ export function starFlightStation(ctx) {
     phaseTime = 0;
     body = launchStar(angle, power);
     k.setStage('3 · 별의 여행');
-    k.setButton('별이 멈출 때까지 지켜봐요');
+    k.setButton('비행 중');
     action.disabled = true;
-    instructionEl.textContent = '뒤로 튕기면 거리도 줄어요. 별이 멈춘 곳이 최종 기록이에요.';
-    note.textContent = '아기 예수님이 계신 베들레헴까지 ' + destination;
+    instructionEl.textContent = '멈춘 곳까지의 거리예요';
+    note.textContent = '';
     k.feedback(
       body.overhit
         ? '힘을 너무 줬어요! 삐끗… 그래도 별은 여행을 떠나요.'
         : power >= 0.96
           ? '완벽한 힘! 별을 멀리 보내요!'
-          : '출발! 트램펄린·풍차·대포를 만나면 다시 날아요.',
+          : '출발!',
       body.overhit ? 'miss' : power >= 0.96 ? 'perfect' : 'good',
     );
     k.tone(body.overhit ? 55 : 79, 0.28);
@@ -761,7 +745,7 @@ export function starFlightStation(ctx) {
       power = 0;
       controls.hidden = true;
       k.setStage('2 · 힘 맞추기');
-      k.setButton('지금 날리기');
+      k.setButton('별 날리기');
       instructionEl.textContent = '힘 96~104%가 금빛 구간! 빨강까지 넘기면 삐끗해요.';
       k.setHint('별 표시에 닿는 순간 한 번 더 눌러요.');
       k.tone(67);
@@ -820,8 +804,6 @@ export function starFlightStation(ctx) {
       [
         ...(improved() ? [['개인 최고 경신', labelDistance(body)]] : []),
         ...(personal == null ? [] : [['내 개인 최고', metres.format(personal) + 'm']]),
-        ['종합 숙련점 만점', '1,200m'],
-        ['베들레헴 도착 목표', '1,700m'],
         ...(body.arrived ? [['목적지', '베들레헴 구유 도착']] : []),
         [
           '선택한 각도 · 힘',
@@ -833,7 +815,6 @@ export function starFlightStation(ctx) {
         ],
         ['통통 튄 횟수', body.bounces + '회'],
         ['속도를 얻은 횟수', body.boosts + '회'],
-        ['기록 환산', '멈춘 거리 0.1m당 1점'],
       ],
     );
   }
@@ -1000,24 +981,6 @@ export function starFlightStation(ctx) {
         body?.time || cloudAge,
         body?.objectStates.get(o.id),
       );
-      const cue = COURSE_CUES[o.type];
-      if (cue && !body?.stopped && zoom >= 1.25 && !body?.objectStates.get(o.id)?.destroyed) {
-        const labelY = p.y - cue[2] * zoom;
-        const labelWidth = Math.max(51, cue[0].length * 10 + 15);
-        if (labelY > 74 && labelY < 320) {
-          box(
-            g,
-            p.x - labelWidth / 2,
-            labelY - 8,
-            labelWidth,
-            17,
-            '#203b50e6',
-            5,
-            cue[3] ? '#d8bd7d' : '#8da9b5',
-          );
-          text(g, cue[0], p.x, labelY, 10, cue[3] ? '#ffe4a3' : '#dce9ea');
-        }
-      }
       if (o.type === 'spring' || o.type === 'shepherd' || o.type === 'camel') {
         const markerY = p.y - (o.type === 'camel' ? 19 : 14) * zoom;
         drawStar(g, p.x, markerY, 4.5 + Math.sin(cloudAge * 3 + o.x) * 0.6, '#ffe4a0');
@@ -1125,38 +1088,24 @@ export function starFlightStation(ctx) {
         ],
         '#ffe8b6',
       );
+      if (phase !== 'angle') return;
       box(g, star.x - 12, star.y + 17, 79, 29, '#1a304d', 9);
       text(g, angle.toFixed(1) + '°', star.x + 27, star.y + 32, 19, '#fff1c2');
     }
   }
   function hud() {
     if (body?.stopped || phase === 'angle') return;
-    box(g, 16, 14, 164, 50, '#18283fdd', 10, '#ffffff20');
-    text(
-      g,
-      body ? labelDistance(body) : angle.toFixed(1) + '°',
-      30,
-      45,
-      23,
-      '#fff0c4',
-      'left',
-      800,
-    );
-    text(
-      g,
-      body ? (body.vx < -0.5 ? '현재 거리  ←' : '현재 거리') : '발사 각도',
-      30,
-      25,
-      14,
-      '#bbccda',
-      'left',
-    );
+    if (body) {
+      box(g, 16, 14, 164, 50, '#18283fdd', 10, '#ffffff20');
+      text(g, labelDistance(body), 30, 45, 23, '#fff0c4', 'left', 800);
+      text(g, body.vx < -0.5 ? '현재 거리  ←' : '현재 거리', 30, 25, 14, '#bbccda', 'left');
+    }
     if (phase === 'power') {
       const ready = power >= 0.96 && power <= 1.04;
       box(g, 158, 71, 460, 103, '#18283ff2', 13, ready ? '#ffe28e' : '#f1dba455');
       text(
         g,
-        (ready ? '지금!  ' : power > 1.04 ? '힘 초과!  ' : '힘  ') + Math.round(power * 100) + '%',
+        (power > 1.04 ? '힘 초과  ' : '힘  ') + Math.round(power * 100) + '%',
         387,
         95,
         25,
@@ -1201,35 +1150,6 @@ export function starFlightStation(ctx) {
         13,
         '#d9e8e8',
       );
-      const ahead = world.objects.find(
-        (o) => o.x > body.x + 7 && COURSE_CUES[o.type] && !body.objectStates.get(o.id)?.destroyed,
-      );
-      if (ahead) {
-        const cue = COURSE_CUES[ahead.type];
-        box(g, 402, 15, 222, 49, '#18283fe8', 9, cue[3] ? '#d4bc7c80' : '#b5cbd055');
-        text(
-          g,
-          '앞으로 ' + Math.max(0, Math.round(ahead.x - body.x)) + 'm · ' + cue[0],
-          414,
-          30,
-          12,
-          cue[3] ? '#ffe4a3' : '#e0ebec',
-          'left',
-        );
-        text(g, cue[1], 414, 48, 11, '#b9d6dc', 'left');
-      } else {
-        box(g, 402, 15, 222, 49, '#643539ed', 10, '#f5d49c');
-        text(
-          g,
-          body.arrived
-            ? '베들레헴에 도착했어요!'
-            : '구유까지 ' + Math.ceil(world.finishX - body.x) + 'm',
-          513,
-          40,
-          17,
-          '#ffecb6',
-        );
-      }
       const y = 344;
       box(g, 20, y - 3, 600, 7, '#3c5264aa', 4);
       const chartRange = STAR_FINISH_METRES;
@@ -1396,20 +1316,14 @@ export function starFlightStation(ctx) {
       if (power >= 0.81 && slowSpark === 0) {
         slowSpark = 1;
         k.tone(72, 0.09);
-        k.setHint('곧 금빛이에요. 준비하세요!');
       }
       if (power >= 0.96 && power <= 1.04 && slowSpark < 2) {
         slowSpark = 2;
         k.tone(84, 0.14);
-        k.setHint('지금 눌러요!');
+        k.setHint('');
       }
       scoreEl.textContent = Math.round(power * 100) + '%';
-      comboEl.textContent =
-        power > 1.04
-          ? '빨강 · 힘이 너무 강해요!'
-          : power >= 0.96
-            ? '금빛 · 지금!'
-            : '금빛 구간을 기다려요';
+      comboEl.textContent = power > 1.04 ? '힘 초과' : '발사력';
       if (power > 1.04 && slowSpark < 3) {
         slowSpark = 3;
         k.setHint('힘을 너무 줬어요. 별이 짧게 날아가요.');
@@ -1422,6 +1336,7 @@ export function starFlightStation(ctx) {
         world,
         settling ? 0.1 : d,
         settling ? Math.max(21, phaseTime) : phaseTime,
+        settling,
       );
       const localGround = groundHeight(body.x);
       const desiredZoom = clamp(218 / Math.max(68, body.y - localGround + 20), 0.55, 3.2);
@@ -1455,17 +1370,7 @@ export function starFlightStation(ctx) {
         if (particles[i].life <= 0) particles.splice(i, 1);
       scoreEl.textContent = labelDistance(body);
       comboEl.textContent =
-        '각도 ' +
-        angle.toFixed(1) +
-        '° · 힘 ' +
-        Math.round(power * 100) +
-        '%' +
-        (personal == null ? '' : ' · 내 개인 최고 ' + metres.format(personal) + 'm') +
-        (friends.length
-          ? ctx.official
-            ? ' · 보라 깃발은 친구 공식 기록'
-            : ' · 보라 깃발은 친구 개인 기록'
-          : '');
+        body.vx < -0.5 ? '← 돌아오는 중' : body.arrived ? '베들레헴' : '현재 거리';
       if (body.stopped) observe();
       k.canvas.setAttribute(
         'aria-label',

@@ -58,7 +58,7 @@ export function createAlley({ practice = false, hit = () => {} } = {}) {
     for (let row = 0; row < 4; row++)
       for (let i = 0; i <= row; i++) {
         const pin = new Body({
-          mass: 1,
+          mass: 0.9,
           material: ivory,
           position: v((i - row / 2) * 0.705, pinBase, deck + row * 0.62),
           angularDamping: 0.22,
@@ -104,7 +104,7 @@ export function createAlley({ practice = false, hit = () => {} } = {}) {
     m.hook = Math.max(-1, Math.min(1, hook));
     const speed = 6.2 + Math.max(0, Math.min(1, power)) * 6.8;
     const ball = new Body({
-      mass: 4.15,
+      mass: 5.1,
       material: marble,
       shape: new Sphere(radius),
       position: v(0, radius, 0),

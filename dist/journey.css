@@ -1995,15 +1995,59 @@ dialog.jy .jy-choices .picked:not(.good) {
 .jy .cj-close .cj-caption {
   color: #fffdf6;
 }
-.jy .cj-close.invitation .cj-caption {
-  font-size: clamp(18px, min(2.1vw, 3.65vh), 48px);
+.jy .cj-close .cj-text {
+  font-size: clamp(20px, min(2.5vw, 4.3dvh), 52px);
+  font-weight: 650;
+  white-space: pre-line;
+  line-height: 1.56;
+  letter-spacing: -0.025em;
+  color: #fff6e3;
 }
-.jy .cj-close.invitation p + p {
-  margin-top: 0.35em;
+.jy .cj-close.prayer article {
+  background: radial-gradient(ellipse at top, #553b40, #231e33);
+  width: min(94vw, 64em);
+  box-shadow:
+    inset 0 0 0 1px #f3c57950,
+    0 12px 70px #13122255;
 }
-.jy .cj-close.prayer .cj-caption {
-  font-size: clamp(18px, min(2.4vw, 4.1vh), 55px);
+.jy .cj-prompt {
+  text-align: center;
+  align-self: center;
+  font-size: clamp(20px, min(3.3vw, 5.4vh), 58px);
+  color: #fff6e3;
+  line-height: 1.5;
+  margin: 1em auto;
+  max-width: 24em;
 }
+.jy[data-phase='verse'] > header,
+.jy[data-phase='prologue'] > header,
+.jy[data-phase='epilogue'] > header,
+.jy.jy > footer:empty {
+  display: none;
+}
+.jy .cj-page.cj-reading cite {
+  font-size: clamp(24px, min(3vw, 5.3dvh), 60px);
+  font-weight: 850;
+}
+.jy .cj-page.cj-reading blockquote {
+  line-height: 1.6;
+  font-size: clamp(19px, min(2.35vw, 4dvh), 58px);
+}
+.jy .cj-page.cj-reading blockquote p + p {
+  margin-top: 0.4em;
+}
+@media (max-width: 700px) {
+  .jy .cj-close.prayer article {
+    padding: 1em 0.55em;
+  }
+  .jy .cj-close .cj-text {
+    font-size: clamp(18px, 5vw, 24px);
+  }
+  .jy .cj-page.cj-reading blockquote {
+    font-size: clamp(18px, 5vw, 23px);
+  }
+}
+
 .jy[data-phase='epilogue'] > footer {
   background: #10192ad9;
   border: 0;
@@ -2123,4 +2167,8 @@ dialog.jy .jy-choices .picked:not(.good) {
     font-size: 15px;
     min-height: 44px;
   }
+}
+
+.jy-round:has([data-jy-count]:not([hidden])) > h1 {
+  display: none;
 }

@@ -1,6 +1,6 @@
 {
   "name": "christmas-town",
-  "version": "4.0.3",
+  "version": "4.0.4",
   "private": true,
   "type": "module",
   "engines": {
@@ -22,6 +22,9 @@
     "test:journey-layout": "node tests/journey-layout.mjs",
     "test:journey-lan": "node tests/journey-lan.mjs",
     "test:arcade-layout": "node tests/arcade-layout.mjs",
+    "test:polish": "node tests/polish404.mjs",
+    "test:counts": "node tests/countdown404.mjs",
+    "test:bowling-sweep": "node tests/bowling-sweep.mjs",
     "test:town-venues": "node tests/town-venues.mjs",
     "test:party-tour": "node tests/party-tour.mjs",
     "test:covenant-multi": "node tests/covenant-multi.mjs",

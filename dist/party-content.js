@@ -83,7 +83,7 @@ export function parseBank(source) {
       if (
         !/^[a-z0-9-]{1,30}$/.test(art) ||
         !clean(reference, 100) ||
-        !clean(note, 240) ||
+        (note !== '' && !clean(note, 240)) ||
         (verse !== '' && !clean(verse, 350))
       )
         throw Error('해설을 확인해 주세요.');

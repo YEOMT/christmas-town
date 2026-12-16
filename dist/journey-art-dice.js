@@ -1,6 +1,6 @@
 import { ellipse as oval, rect, grad, glow } from './party-paint.js';
 const TAU = Math.PI * 2;
-// In this local space +Z faces the viewer, +Y points down the page.
+// +Z is world up. Project the oriented cube only after resolving contact.
 // Each tuple supplies a face normal and its two tangent axes.
 const X = [1, 0, 0],
   Y = [0, 1, 0],
@@ -41,7 +41,7 @@ function rotate(die, t) {
   const spin = (1 - t) ** 2;
   const x = rx + TAU * spin,
     y = ry + TAU * 1.5 * spin,
-    z = -0.13 + TAU * 0.5 * spin;
+    z = TAU * 0.5 * spin;
   const sx = Math.sin(x),
     cx = Math.cos(x),
     sy = Math.sin(y),
@@ -55,21 +55,35 @@ function rotate(die, t) {
       w2 = w1 * cy - u * sy;
     const u2 = u1 * cz - v1 * sz,
       v2 = v1 * cz + u1 * sz;
-    // View down onto a lightly rotated die on the table.
-    const xr = 0.334,
-      yr = -0.346;
-    const v3 = v2 * Math.cos(xr) - w2 * Math.sin(xr),
-      w3 = v2 * Math.sin(xr) + w2 * Math.cos(xr);
-    return [u2 * Math.cos(yr) + w3 * Math.sin(yr), v3, -u2 * Math.sin(yr) + w3 * Math.cos(yr)];
+    return [u2, v2, w2];
   };
 }
+export function dicePose(die, t = 1) {
+  const turn = rotate(die, t);
+  const heights = sides.map(([n]) => turn(n)[2]);
+  const support = heights.slice(0, 3).reduce((sum, v) => sum + Math.abs(v), 0);
+
+  // Use opposite Z faces so every corner is counted once.
+  const floor = [
+    ...corners.flatMap(([u, v]) =>
+      [-1, 1].map((z) => support + turn([Math.sign(u), Math.sign(v), z])[2]),
+    ),
+  ].sort((a, b) => a - b);
+  return { turn, heights, support, floor, top: heights.indexOf(Math.max(...heights)) + 1 };
+}
 export function upperFace(die) {
-  const turn = rotate(die, 1);
-  const heights = sides.map(([normal]) => turn(normal)[2]);
-  return heights.indexOf(Math.max(...heights)) + 1;
+  return dicePose(die).top;
 }
 export function paintDice(g, x, y, r, die, t, color) {
-  const turn = rotate(die, t);
+  const pose = dicePose(die, t);
+  const tilt = 0.52,
+    yaw = 0.034;
+  function turn(axis) {
+    const [a, b, z] = pose.turn(axis),
+      u = a * Math.cos(yaw) - b * Math.sin(yaw),
+      v = a * Math.sin(yaw) + b * Math.cos(yaw);
+    return [u, v * Math.cos(tilt) - z * Math.sin(tilt), v * Math.sin(tilt) + z * Math.cos(tilt)];
+  }
   const lift = Math.max(
     0,
     t < 0.68
@@ -78,10 +92,12 @@ export function paintDice(g, x, y, r, die, t, color) {
         ? 0.56 * Math.sin((Math.PI * (t - 0.68)) / 0.21)
         : 0.17 * Math.sin((Math.PI * (t - 0.89)) / 0.11),
   );
-  oval(g, x, y + r * 0.94, r * (1.42 - lift * 0.19), r * 0.49, '#2c193f64');
+  x -= r * 1.76 * (1 - t) ** 2;
+  oval(g, x, y + r * 0.87, r * (1.51 - lift * 0.19), r * 0.87, '#24142e73');
+  if (lift < 0.1) oval(g, x, y + r * 0.87, r * 1.26, r * 0.77, '#1c142a99');
   glow(g, x, y, r * 2.4, color + '93', color + '00');
   g.save();
-  g.translate(x, y - r * lift);
+  g.translate(x, y - r * (lift + pose.support - 1) * Math.sin(tilt));
   g.scale(r, r);
   const faces = sides
     .map(([n, u, v], i) => ({ n: turn(n), u: turn(u), v: turn(v), i }))
@@ -96,7 +112,7 @@ export function paintDice(g, x, y, r, die, t, color) {
   for (const { n, u, v, i } of faces) {
     g.save();
     g.transform(u[0], u[1], v[0], v[1], n[0], n[1]);
-    const top = n[2] > 0.78,
+    const top = pose.heights[i] > 0.78,
       light = n[1] > 0.2;
     const fill = grad(
       g,

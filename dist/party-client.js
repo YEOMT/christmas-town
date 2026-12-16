@@ -1,7 +1,9 @@
-import { primeCountdown, releaseCountdown } from './snow-games.js';
+import { warmScenery } from './party-paint.js';
+import { primeCountdown, releaseCountdown, countdownBeat } from './snow-games.js';
+import { startLabel, showCountdown } from './arcade-start.js';
 import { drawPortrait, drawAvatar } from './avatar.js';
 import { parseBank, csv } from './party-content.js';
-import { createParty, advance, pendingAction, boardPending } from './party-core.js';
+import { createParty, advance, activeGame, pendingAction, boardPending } from './party-core.js';
 import { safe, setupPage, btn, topbar, mainContent, footer } from './party-pages.js';
 import { gameRunner } from './party-runner.js';
 import { mountBoard } from './journey-board.js';
@@ -235,13 +237,14 @@ export function journeySession({
     if (!modal.open) {
       setScene(true);
       modal.showModal();
-      timer = setInterval(tick, 240);
+      timer = setInterval(tick, 100);
     }
     render();
   }
   function render() {
     if (!modal.open) return;
     const s = snap?.state;
+    if (s?.phase === 'ready' && s.gameId === 'gifts') warmScenery('crane');
     modal.dataset.phase = view === 'setup' ? 'setup' : s.phase;
     modal.dataset.role = solo ? 'solo' : host ? 'host' : 'player';
     if (s?.phase === 'lobby') {
@@ -305,12 +308,9 @@ export function journeySession({
         else invite(q('.jy-code')).catch(() => {});
       }
       panel.scrollTop = prevScroll;
-      const team = s.roster[id],
-        p = s.paths[team];
-      const ready = false;
+      const team = s.roster[id];
       board?.update({
         round: s.round || 1,
-
         viewerTeam: team,
         teams: s.teams
           .filter((t) => reading || s.paths[t.id])
@@ -411,12 +411,19 @@ export function journeySession({
     }
     const now = net.now(),
       clock = q('[data-clock]');
+    if (s.phase === 'game') {
+      const label = startLabel(s.startsAt, now, activeGame(s).name);
+      const counter = q('[data-jy-count]');
+      if (counter) showCountdown(counter, label);
+      if (clock) clock.closest('.jy-clock').hidden = !!label;
+      countdownBeat(s.phaseId, label);
+    }
     if (clock) {
       const frozen = s.paused && s.phase === 'quiz' ? s.pausedAt : now;
       const left = Math.ceil((s.endsAt - frozen) / 1000);
       clock.textContent =
         now < s.startsAt
-          ? '시작까지 ' + Math.ceil((s.startsAt - now) / 1000) + '초'
+          ? ''
           : left > 0
             ? left + '초'
             : s.phase === 'game' && left >= -15
@@ -587,7 +594,7 @@ export function journeySession({
       return submit('rolls', { ok: true, route: action.slice(6) });
     if (action === 'roll') return submit('rolls', { ok: true });
     if (action === 'ready') {
-      if (s.gameId === 'reaction') primeCountdown();
+      primeCountdown();
       return submit('ready', { ok: true });
     }
     if (action.startsWith('box-')) return submit('boxes', { box: +action.slice(4) });
@@ -607,6 +614,7 @@ export function journeySession({
           : '이번 장의 퀴즈, 보드, 게임을 모두 0점으로 처리할까요?',
       abort: '시상 없이 모두 마을로 돌아갈까요? 지금 진행 중인 경기는 복구할 수 없어요.',
     };
+    if (action === 'next' && s.phase === 'ready') primeCountdown();
     if (warning[action] && !confirm(warning[action])) return;
     if (
       action === 'next' &&
@@ -699,7 +707,7 @@ export function journeySession({
         if (cached?.session === next.state.sessionId && cached.teams) draft.teams = cached.teams;
       } catch {}
     }
-    if (next.state && next.state.config?.edition !== 403 && next.state.phase !== 'closed') {
+    if (next.state && next.state.config?.edition !== 404 && next.state.phase !== 'closed') {
       if (!snap?.state) notice('이전 버전의 여정입니다. 새 모임을 열어 주세요.');
       setGate(false);
       return;

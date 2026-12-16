@@ -48,7 +48,9 @@ export function createController(canvas, config, area, view) {
     ornaments: [],
 
     floors: 0,
-    hasCocoa: false,
+    food: '',
+    sip: 0,
+    warmUntil: 0,
     photo: false,
     mini: true,
     zoom: 1,
@@ -69,6 +71,8 @@ export function createController(canvas, config, area, view) {
     lastSent = null,
     sinceSend = 0,
     pressing = false;
+  let resting = false,
+    nearby = null;
   const executing = new Set();
   const { onInteract = () => {}, onMove = () => {} } = config;
   const paused = () => !live || document.hidden || config.isPlaying?.() || config.isPaused?.();
@@ -120,13 +124,11 @@ export function createController(canvas, config, area, view) {
     if (!goal.id || !available(goal) || executing.has(goal.id)) return;
     const { kind, value } = goal;
     if (kind === 'rest') {
+      input.reset();
+      cancel();
+      resting = true;
       local.direction = 'front';
       local.sitting = true;
-      hint(
-        goal.id === 'hearth'
-          ? '따뜻한 불가에 앉았어요. 걸으면 일어나요.'
-          : '잠시 쉬어 가세요. 걸으면 일어나요.',
-      );
       return;
     }
     if (kind === 'seat') {
@@ -209,8 +211,9 @@ export function createController(canvas, config, area, view) {
     scene.path = path;
     request.phase = 'moving';
   }
-  function go(choice) {
-    if (!live || scene.photo) return false;
+  function go(choice, approach = config.touchMode?.() ?? false) {
+    if (!live || scene.photo || resting) return false;
+    if (choice === 'oven') choice = 'market';
     const goal =
       typeof choice === 'string'
         ? goals[area].get(choice)
@@ -218,34 +221,49 @@ export function createController(canvas, config, area, view) {
           ? { id: null, kind: 'walk', at: walkable(area, choice) }
           : null;
     if (!available(goal) || executing.has(goal.id)) return false;
-    if (goal.id && intent?.goal.id === goal.id) return true;
+    if (goal.id && intent?.goal.id === goal.id && intent.approach === approach) return true;
     cancel();
     if (!view.yaw?.() && canvas.dataset?.render === 'map') view.center();
     arriving = false;
-    intent = { goal, phase: 'planning' };
+    intent = { goal, phase: 'planning', approach };
     scene.target = goal.id;
     status(statusLabel(goal));
     return true;
   }
-  function interactNear() {
-    if (scene.photo) return;
-    if (local.seat != null) return go('seat:' + local.seat);
-    let closest = null,
-      min = 1.55;
-    for (const goal of goals[area].values()) {
-      if (!available(goal)) continue;
-      const cost = distance(area, local, goal.at);
-      if (cost < min && direct(area, local, goal.at)) {
-        closest = goal;
+  function candidate() {
+    let best = null,
+      min = Infinity;
+    for (const g of goals[area].values()) {
+      if (!available(g)) continue;
+      const d = distance(area, local, g.at);
+      if (d > (g === nearby ? 1.85 : 1.55)) continue;
+      const cost = d - (g === nearby ? 0.06 : 0);
+      if (cost < min && direct(area, local, g.at)) {
+        best = g;
         min = cost;
       }
     }
-    if (closest) go(closest.id);
+    nearby = best;
+    return best;
+  }
+  function interactNear(expected) {
+    if (scene.photo || paused() || standing || executing.size) return;
+    if (resting) {
+      resting = local.sitting = false;
+      input.reset();
+      cancel();
+      return;
+    }
+    if (local.seat != null) return go('seat:' + local.seat, false);
+    if (intent && !intent.approach && intent.goal.id) return;
+    const g = candidate();
+    if (typeof expected === 'string' && g?.id !== expected) return;
+    if (g) go(g.id, false);
     else hint('가고 싶은 곳을 화면에서 한 번 눌러 보세요.');
   }
   function steer(x, y) {
     if (x || y) {
-      if (paused() || scene.photo) return;
+      if (paused() || scene.photo || resting) return;
       finish();
       if (canvas.dataset?.render === 'map') view.center();
       if (local.seat != null) return;
@@ -260,9 +278,12 @@ export function createController(canvas, config, area, view) {
       pressing = choice != null;
       scene.pressed = typeof choice === 'string' ? choice : null;
     },
-    manual: () => local.seat == null && !scene.photo,
+    manual: () => !resting && local.seat == null && !scene.photo,
     interact: config.interact,
-    commit: (choice) => (choice === 'map' ? config.openMap?.() : go(choice)),
+    commit: (choice, pointer) =>
+      choice === 'map'
+        ? config.openMap?.()
+        : go(choice, pointer === 'touch' || (!pointer && config.touchMode?.())),
     zoom: (k) => {
       scene.zoom = clamp(
         scene.zoom * k,
@@ -276,7 +297,7 @@ export function createController(canvas, config, area, view) {
     cancel,
   });
   function moveByKeys(step) {
-    if (local.seat != null) return;
+    if (resting || local.seat != null) return;
     const vector = heading(steerX, steerY, view.yaw?.() || 0);
     const x = local.x + (step * vector.x) / w,
       y = local.y + (step * vector.y) / d;
@@ -325,8 +346,9 @@ export function createController(canvas, config, area, view) {
       hint('자리 변경이 지연되고 있어요. 연결을 확인한 뒤 다시 눌러 주세요.');
     }
     if (intent?.phase === 'planning') plan(intent);
-    if (intent?.phase === 'moving') follow(dt * speed);
-    else if (steerX || steerY) moveByKeys(dt * speed);
+    const step = dt * speed * (area !== 'church' && scene.warmUntil > Date.now() ? 1.15 : 1);
+    if (intent?.phase === 'moving') follow(step);
+    else if (steerX || steerY) moveByKeys(step);
     animate(local, x, y);
     if (
       (local.walking && sinceSend >= 0.12) ||
@@ -343,7 +365,12 @@ export function createController(canvas, config, area, view) {
         onInteract('region', name);
       }
     }
-    if (intent?.phase === 'arrived' && !pressing) execute(intent);
+    if (intent?.phase === 'arrived' && !pressing) {
+      if (intent.approach && intent.goal.id) {
+        nearby = intent.goal;
+        finish();
+      } else execute(intent);
+    }
   }
   function say(id, text, duration = 4500) {
     const actor = id === local.id ? local : others.get(id);
@@ -359,7 +386,7 @@ export function createController(canvas, config, area, view) {
     previousTime = time;
     const frozen = paused();
     if (stick) {
-      const hide = !!(frozen || scene.photo || local.seat != null);
+      const hide = !!(frozen || scene.photo || resting || local.seat != null);
       if (stick.hidden !== hide) stick.hidden = hide;
     }
     if (frozen && !wasPaused) {
@@ -370,12 +397,22 @@ export function createController(canvas, config, area, view) {
     wasPaused = frozen;
     if (!frozen) update(dt);
     if (!live) return;
+    const hidden = frozen || scene.photo;
+    const action =
+      hidden || intent || executing.size || standing
+        ? null
+        : resting || local.seat != null
+          ? { id: 'stand', kind: 'stand' }
+          : candidate();
+    scene.actionId = config.onAction ? action?.id : null;
+    config.onAction?.(action, hidden);
     // Keep a low-frequency glimpse of the town while the wardrobe/menu is
     // open. Wake immediately when it closes, including on a small phone.
     if (!document.hidden && !config.isPlaying?.() && (!frozen || time - previousDraw >= 120)) {
       const elapsed = Math.min(0.25, (time - previousDraw) / 1000);
       previousDraw = time;
       const now = Date.now();
+      scene.sip = scene.eatAt ? Math.sin(Math.PI * clamp((now - scene.eatAt) / 1000, 0, 1)) : 0;
       if (local.bubbleUntil <= now) local.bubble = '';
       local.dir = dirOf[local.direction] || 'down';
       for (const p of others.values()) {
@@ -402,6 +439,8 @@ export function createController(canvas, config, area, view) {
   function setPosition(p) {
     if (!finitePoint(p)) return;
     input.reset();
+    resting = false;
+    nearby = null;
     cancel();
     const seat = seatOf(p);
     const at = seat || walkable(area, p);
@@ -465,6 +504,7 @@ export function createController(canvas, config, area, view) {
   raf = requestAnimationFrame(tick);
   return {
     go,
+    interact: interactNear,
     center: centered,
     resetInput: input.reset,
     swapRenderer() {
@@ -510,8 +550,8 @@ export function createController(canvas, config, area, view) {
         input.reset();
       }
     },
-    setDrink(value) {
-      scene.hasCocoa = !!value;
+    setFood(food, eatAt = 0, warmUntil = 0) {
+      Object.assign(scene, { food, eatAt, warmUntil });
     },
     setDecorations(value) {
       scene.ornaments = Array.isArray(value) ? value.slice(-120) : [];
@@ -533,6 +573,7 @@ export function createController(canvas, config, area, view) {
       say(local.id, text, 3500);
     },
     destroy() {
+      config.onAction?.(null, true);
       if (!live) return;
       live = false;
       cancelAnimationFrame(raf);

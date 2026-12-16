@@ -144,7 +144,7 @@ export function gameRunner(net, id, getProfile, notice) {
       }
       return;
     }
-    if (s.paused || net.now() >= s.endsAt || net.now() < s.startsAt - 3700 || net.now() < tryAfter)
+    if (s.paused || net.now() >= s.endsAt || net.now() < s.startsAt - 4000 || net.now() < tryAfter)
       return;
     launching = attemptId;
     net

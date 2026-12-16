@@ -12,6 +12,7 @@ export const places = [
   ['bowling', '●', '펭귄 볼링', '#ebceff'],
   ['reaction', 'ϟ', '번개 두더지', '#ffd48c'],
   ['cafe', '♨', '카페', '#fff4ec'],
+  ['market', '♨', '군고구마', '#ffce84'],
   ['pasture', '♣', '목자 들판', '#a6dbc4'],
   ['tent', '△', '캠프', '#ffc092'],
   ['bridge', '═', '다리', '#afdfff'],
@@ -29,6 +30,7 @@ const labels = {
   church: [232, 226],
   tree: [409, 242],
   cafe: [650, 250],
+  market: [79, 290],
   tower: [136, 353],
   gifts: [512, 327],
   bowling: [527, 409],
@@ -40,6 +42,28 @@ export function mapPlaceAt(c, x, y) {
     .get(c)
     ?.find((p) => Math.abs(x - p.x) <= p.w && Math.abs(y - p.y) <= p.h);
   return target?.id ?? null;
+}
+// Both renderers also pick against the rectangle they drew.
+let miniLayout;
+export function miniRect(w, h) {
+  const compact = w < 600 || h < 420;
+  const host = document.getElementById('host-btn');
+  const docked = !!host && !host.hidden && h >= 420;
+  if (miniLayout?.w !== w || miniLayout.h !== h || miniLayout.docked !== docked) {
+    const header = document.querySelector('.town-hud');
+    const safe = header ? getComputedStyle(header) : null;
+    const width = compact ? 100 : 142,
+      height = compact ? 73 : 98;
+    const x = w - width - Math.max(12, parseFloat(safe?.paddingRight) || 0);
+    const y = Math.ceil(
+      Math.max(
+        docked ? 134 : h < 420 ? 63 : 78,
+        (docked ? host : header)?.getBoundingClientRect().bottom + 7 || 0,
+      ),
+    );
+    miniLayout = { w, h, docked, rect: { x, y, width, height } };
+  }
+  return miniLayout.rect;
 }
 
 function terrain(c, w, h) {

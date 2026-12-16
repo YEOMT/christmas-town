@@ -133,7 +133,7 @@ export function bindInput(
     abort(e);
     if (p && !p.drag && p.choice != null && !blocked() && owner == null && !keys.size) {
       canvas.focus({ preventScroll: true });
-      commit(p.choice);
+      commit(p.choice, e.pointerType);
     }
   }
   listen(
@@ -189,7 +189,7 @@ export function bindInput(
       if (!event.repeat) cancel();
     } else if (Object.hasOwn(directions, key)) {
       event.preventDefault();
-      if (event.repeat || keys.has(key)) return;
+      if (!manual() || event.repeat || keys.has(key)) return;
       interact?.();
       keys.add(key);
       if (document.activeElement !== canvas) canvas.focus({ preventScroll: true });

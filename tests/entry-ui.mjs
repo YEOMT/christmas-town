@@ -221,6 +221,7 @@ try {
     await p.locator('#daily').tap();
     await p.locator('[data-note="' + id + '"]').tap();
     await p.getByRole('button', { name: '이 쪽지 찾으러 가기' }).tap();
+    await p.locator('#near-action[data-id="note:' + id + '"]').tap({ timeout: 30000 });
     await p.locator('.christmas-page').waitFor({ timeout: 30000 });
   }
   await collect(host, 'chapel-manger');
@@ -228,11 +229,14 @@ try {
   await collect(host, 'chapel-window');
   await host.locator('#dialog-x').tap();
   await collect(guest, 'cafe-book');
+  assert.match(await guest.locator('.christmas-page').innerText(), /개역개정판/);
+  await guest.screenshot({ path: 'test-results/verse12.jpg' });
+  await guest.locator('#book-index').tap();
   assert.match(
     await guest.locator('.journal-progress').textContent(),
     /내가 찾은 말씀 1\/12 · 우리가 찾은 말씀 3\/12/,
   );
-  await guest.screenshot({ path: 'test-results/verse12.jpg' });
+
   await guest.locator('#dialog-x').tap();
   console.log('PASS host pause, announcement and independent story progress');
   await guest.locator('#town-menu').tap();

@@ -61,6 +61,7 @@ function wireState(s) {
     'paused',
   ])
     if (s[k] != null) state[k] = s[k];
+  if (s.config.edition === 404) state.revealed = s.quiz?.length ?? 0;
   if (s.stageKind === 'bonus') delete state.paths;
   return JSON.parse(JSON.stringify(state));
 }
@@ -108,7 +109,7 @@ export function firebaseParty({ sdk, at, id, connectionId, host, now }) {
   const failed = () => publish('파티에 연결하지 못했어요. 방 상태와 연결을 확인해 주세요.');
   function accept(raw, records) {
     const next = raw ? recoverScores(JSON.parse(raw.json)) : null;
-    if (next?.config?.edition === 403) {
+    if ([403, 404].includes(next?.config?.edition)) {
       const indexed = wireState(next);
       if (
         [
@@ -117,6 +118,9 @@ export function firebaseParty({ sdk, at, id, connectionId, host, now }) {
           'stageKind',
           'sceneIndex',
           'sceneVersion',
+          'boardTurnIndex',
+          'boardTurnId',
+          'revealed',
           'closingStep',
           'roundId',
           'phaseId',

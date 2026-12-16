@@ -69,6 +69,7 @@ async function journey(id) {
   await tap('#daily');
   await tap('[data-note="' + id + '"]');
   await button('이 쪽지 찾으러 가기');
+  await tap('#near-action[data-id="note:' + id + '"]');
   await until('.christmas-page');
   console.log('PASS journal →', id, await title());
   await tap('#dialog-x');
@@ -89,6 +90,7 @@ try {
     await resize(768, 1024, 'tablet');
     await resize(1300, 800, 'desktop');
     await p.touchscreen.tap(227, 68); // Projected center of the cross at the raised pitch.
+    await tap('#near-action[data-id=church]');
     await until('#stage.is-sanctuary');
     await shot('church');
     await tap('#travel-open');
@@ -108,6 +110,7 @@ try {
     assert.ok(!(await p.locator('#stage.is-sanctuary').count()));
     await tap('#dialog-x');
     await p.touchscreen.tap(60, 280);
+    await tap('#near-action[data-id=church]');
     await until('#stage.is-sanctuary');
     await shot('church');
     console.log('PASS roof tap, clear and retarget after menu');
@@ -128,6 +131,7 @@ try {
     await tap('#camera-center');
     await shot('square');
     await p.touchscreen.tap(322, 305);
+    await tap('#near-action[data-id=tree]');
     await until('#tree-placement');
     await tap('#tree-placement');
     await tap('#hang');
@@ -136,17 +140,18 @@ try {
     await shot('decorated');
     console.log('PASS tree with live ornament');
     await p.touchscreen.tap(334, 437);
+    await tap('#near-action[data-id=gifts]');
     await until('#practice');
     assert.equal(await title(), '예물 뽑기');
     await tap('#dialog-x');
     console.log('PASS gifts');
     for (const game of ['starlight', 'tower', 'gifts']) {
       await tap('#game-list');
-      assert.equal(await p.locator('[data-cafe-game]').count(), 3);
-      assert.equal(await p.locator('[data-snow]').count(), 3);
+      assert.equal(await p.locator('[data-cafe-game]').count(), 6);
       await tap('[data-cafe-game="' + game + '"]');
       await tap('#practice');
       await until(game === 'tower' ? '.arc-field svg' : '.ct-game-dialog canvas');
+      await tap('.arcade-start');
       await shot(game);
       await tap('.ctg-close');
       console.log('PASS', game);

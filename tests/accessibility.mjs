@@ -104,11 +104,12 @@ try {
   await tap('#daily');
   await tap('[data-note="cafe-book"]');
   await btn('이 쪽지 찾으러 가기');
+  await tap('#near-action[data-id="note:cafe-book"]');
   await p.waitForSelector('.christmas-page', { timeout: 22000 });
   const verse = await p.locator('#dialog-body').innerText();
-  assert.match(verse, /말씀 12번/);
-  assert.match(verse, /내가 찾은 말씀 1\/12/);
-  assert.doesNotMatch(verse, /임마누엘|우리가 찾은 말씀/);
+  assert.match(verse, /말씀이 육신이 되어/);
+  assert.match(verse, /개역개정판 · 대한성서공회/);
+  assert.doesNotMatch(verse, /함께 생각|내가 찾은 말씀|우리가 찾은 말씀/);
   await shot('solo-verse');
   await tap('#dialog-x');
   await tap('#travel-open');

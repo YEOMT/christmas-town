@@ -207,8 +207,6 @@ test('8 is the only crossing. A reservation costs exactly one pip, with no inter
   }
   const end = fixture(7);
   end.round = end.chapter = 5;
-  end.boardTurnIndex = 2;
-  end.teams[0].rollCount = 1;
   assert.equal(roll(end).granted, false);
   assert.equal(end.teams[0].shortcutReady, false);
   const proxy = fixture(8);

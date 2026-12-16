@@ -4,7 +4,6 @@ import { openSnowGame, snowThumbnail } from './snow-games.js';
 let partyBridge,
   inJourney = false,
   readingOnly = false;
-import { giftPreview } from './party-crane.js';
 import { asset } from './local-assets.js';
 import { createWorld } from './walk-world.js';
 import { drawPortrait } from './avatar.js';
@@ -26,15 +25,10 @@ import {
 import { createCarolAudio, carolTitle } from './carol-audio.js';
 import { createTreeEditor, treeStudio } from './tree-decorations.js';
 import { TREE_LABELS as labels, TREE_COLORS as paints } from './tree-layout.js';
-import {
-  recordPoints,
-  isBetterRecord,
-  ARCADE_SCORE_TARGETS,
-  gameRulesVersion,
-  formatRecord,
-} from './score-rules.js';
+import { recordPoints, isBetterRecord, ARCADE_SCORE_TARGETS, formatRecord } from './score-rules.js';
 import { CHRISTMAS_VERSES as notes } from './christmas-verses.js';
-import { progress as noteProgress, reflection } from './verse-progress.js';
+import { progress as noteProgress } from './verse-progress.js';
+import { deviceKey, deviceScore, deviceLabel, townTips } from './arcade-start.js';
 // Successful actions can arrive before the next LAN / Peer room snapshot.
 const acknowledged = new Map();
 function journal() {
@@ -166,7 +160,7 @@ function showEventDesk() {
         .join('') +
       '</ol><div class="event-clock"><strong id="event-clock-value"></strong><button id="event-pause" class="btn subtle">' +
       (flow.startedAt ? '잠깐 쉬기' : '타이머 시작') +
-      '</button></div><div class="modal-actions"><button id="desk-games" class="btn gold">게임 세 가지</button><button id="desk-notes" class="btn subtle">말씀 수첩</button><button id="desk-church" class="btn subtle">예배당으로</button></div><p class="modal-note">진행 시계는 이 기기에 저장돼요. 본경기와 단체 이동은 행사 진행에서 시작하세요.</p>',
+      '</button></div><div class="modal-actions"><button id="desk-games" class="btn gold">미니게임</button><button id="desk-notes" class="btn subtle">말씀 수첩</button><button id="desk-church" class="btn subtle">예배당으로</button></div><p class="modal-note">진행 시계는 이 기기에 저장돼요. 본경기와 단체 이동은 행사 진행에서 시작하세요.</p>',
   );
   const updateClock = () => {
     if (currentModal !== 'event-desk') {
@@ -311,7 +305,10 @@ async function send(type, payload = {}, quiet = false) {
 const prefs = ['large-text', 'simple-map', 'still'];
 for (const key of prefs) document.documentElement.classList.toggle(key, read('town-' + key, false));
 let photoMode = false,
-  hasCocoa = false,
+  food = '',
+  eatAt = 0,
+  warmUntil = 0,
+  warmed = false,
   miniMap = read('town-mini-map', true),
   chimes;
 function dismissHint() {
@@ -448,9 +445,86 @@ function savePhoto(canvas) {
   }
 }
 
+const actionLabels = {
+  stand: '일어나기',
+  church: '입장하기',
+  cafe: '입장하기',
+  exit: '나가기',
+  seat: '앉기',
+  rest: '앉기',
+  bell: '울리기',
+  book: '읽기',
+  pulpit: '읽기',
+  ribbon: '읽기',
+  tree: '꾸미기',
+  instrument: '연주하기',
+  ranking: '순위 보기',
+  journey: '입장하기',
+};
+const action = $('near-action'),
+  snack = $('town-food');
+function renderAction(g, hidden) {
+  $('town-actions').hidden = !!(hidden || dialog.open);
+  action.hidden = !g;
+  if (g && action.dataset.id !== g.id) {
+    action.dataset.id = g.id;
+    action.firstElementChild.textContent = g.label || '';
+    action.lastElementChild.textContent =
+      g.kind === 'treat'
+        ? g.id === 'drink'
+          ? '코코아 받기'
+          : '군고구마 받기'
+        : actionLabels[g.kind] ||
+          (g.kind === 'games' || GAMES4.some((game) => game.id === g.kind)
+            ? '게임 보기'
+            : '구경하기');
+    action.setAttribute(
+      'aria-label',
+      [g.label, action.lastElementChild.textContent].filter(Boolean).join(' '),
+    );
+  }
+  snack.hidden = !food || !!eatAt;
+  const left = warmUntil - Date.now();
+  $('warm').hidden = left <= 0;
+  if (left > 0 && $('warm').dataset.remaining !== String(Math.ceil(left / 200))) {
+    $('warm').dataset.remaining = Math.ceil(left / 200);
+    $('warm').style.setProperty('--time', $('warm').dataset.remaining + '%');
+  }
+}
+action.onclick = () => world.interact(action.dataset.id);
+function eat() {
+  if (!food || eatAt || !world || inJourney || gameSession) return;
+  eatAt = Date.now();
+  snack.hidden = true;
+  world.setFood(food, eatAt, warmUntil);
+  setTimeout(() => {
+    food = '';
+    eatAt = 0;
+    warmUntil = Date.now() + 20000;
+    world?.setFood(food, 0, warmUntil);
+    if (!warmed) {
+      warmed = true;
+      toast('몸이 따뜻해졌어요');
+    }
+  }, 1000);
+}
+snack.onclick = eat;
+import { drawSnack } from './town-snack.js';
+function receiveFood(kind = 'cocoa') {
+  if (eatAt) return;
+  food = kind;
+  snack.setAttribute('aria-label', food === 'potato' ? '군고구마 먹기' : '코코아 마시기');
+  const ctx = snack.firstElementChild.getContext('2d');
+  ctx.clearRect(0, 0, 96, 96);
+  drawSnack(ctx, food, 48, 57, 2);
+  world.setFood(food, 0, warmUntil);
+}
+
 function makeScene(area) {
   const canvas = $('village');
   const config = {
+    onAction: renderAction,
+    touchMode: () => matchMedia('(pointer:coarse)').matches,
     openMap: showMap,
     isJourneyOpen: () => soloPreview || !!partyBridge?.isOpen?.(),
     interact: dismissHint,
@@ -481,7 +555,7 @@ function makeScene(area) {
       if (kind === 'exit') return changeArea('plaza');
       if (kind === 'games') return showCafeGames();
       if (kind === 'journey') return openJourney();
-      if (isSnow(kind)) return practiceSnow(kind);
+      if (isSnow(kind)) return gameInfo(kind);
       if (kind === 'ribbon') return collectRibbon(value);
       if (kind === 'seat') return chooseSeat(value);
       if (kind === 'stand') return send('stand');
@@ -496,11 +570,7 @@ function makeScene(area) {
         ring();
         return toast('작은 종소리가 마을에 울려 퍼져요.');
       }
-      if (kind === 'treat') {
-        hasCocoa = true;
-        world.setDrink?.(true);
-        return toast('따뜻한 코코아 한 잔! 마을에도 들고 갈 수 있어요.');
-      }
+      if (kind === 'treat') return receiveFood(value);
       if (kind === 'book') return showJournal();
       if (kind === 'view') return showVista();
       if (kind === 'discovery')
@@ -520,7 +590,7 @@ function makeScene(area) {
   const scene = createWorld(canvas, config, area);
   scene.setZoom?.(1);
   scene.setPhoto?.(photoMode);
-  scene.setDrink?.(hasCocoa);
+  scene.setFood(food, eatAt, warmUntil);
   scene.setMini?.(miniMap);
   return scene;
 }
@@ -538,7 +608,7 @@ $('walk-status').onclick = () => {
   journey = null;
   world.cancel();
 };
-$('outdoors').onclick = () => world.go('exit');
+$('outdoors').onclick = () => world.go('exit', false);
 $('camera-center').onclick = () => world.center();
 async function changeArea(area, follow = null) {
   if (areaPending || !Object.hasOwn(AREAS, area)) return;
@@ -602,7 +672,7 @@ async function collectRibbon({ id, position }) {
         setTimeout(() => $('daily').classList.remove('first-discovery'), 1800);
       }
       if (origin === activeArea && !blocksWalk() && !gameSession && !wardrobeOpen && !photoMode)
-        showVerse(id, false, first);
+        showVerse(id);
       else toast(first ? firstDiscovery : '말씀 수첩에 쪽지를 담았어요.');
     }
   } finally {
@@ -879,7 +949,7 @@ function closestSeat() {
   const seat = SANCTUARY_SEATS.filter((s) => !full.has(s.id)).sort((a, b) => dist(a) - dist(b))[0];
   if (!seat) return toast('지금은 빈자리가 없어요.');
   dismiss();
-  world.go('seat:' + seat.id);
+  world.go('seat:' + seat.id, false);
 }
 function goHost() {
   const leader = state.players.find((p) => p.id === state.hostId);
@@ -1006,12 +1076,16 @@ function showAllStops() {
       ['예물 뽑기', 'gift', 'gifts'],
       ['별빛 날리기', 'star', 'starlight'],
       ['선물탑 쌓기', 'boxes', 'tower'],
+      ['군고구마 장터', 'flame', 'market'],
+      ['광장 벤치', 'armchair', 'bench:1'],
       ['마을 전망대', 'mountain-snow', 'view'],
       ['순위 게시판', 'trophy', 'ranking'],
     ],
     cafe: [
       ['코코아 받기', 'coffee', 'drink'],
       ['오락기', 'gamepad-2', 'games'],
+      ['왼쪽 테이블', 'armchair', 'chair:0'],
+      ['오른쪽 테이블', 'armchair', 'chair:1'],
       ['난롯가', 'flame', 'hearth'],
       ['책장', 'book-open', 'book'],
     ],
@@ -1052,24 +1126,12 @@ function showAllStops() {
   );
 }
 const isSnow = (id) => ['ski', 'bowling', 'reaction'].includes(id);
-function practiceSnow(id) {
-  if (gameSession || inJourney || !isSnow(id)) return;
-  dismiss();
-  dismissHint();
-  world.cancel();
-  const session = (gameSession = { mode: 'practice', id });
-  pauseMusic();
-  session.controller = openSnowGame({
-    id,
-    mode: 'practice',
-    seed: 1,
-    now: roomNow,
-    profile: { ...profile, id: getId() },
-    onClose: () => {
-      if (gameSession === session) gameSession = null;
-      pauseMusic();
-    },
-  });
+function coverFor(id) {
+  return isSnow(id)
+    ? snowThumbnail(id)
+    : '<img alt="" src="' +
+        esc(id === 'gifts' ? asset('art/party-crane-night.webp') : gamesById[id].image) +
+        '">';
 }
 function showCafeGames() {
   show(
@@ -1078,31 +1140,21 @@ function showCafeGames() {
     'gamepad-2',
     '<div class="town-cafe-games jy-arcade">' +
       GAMES4.map((g) => {
-        const legacy = gamesById[g.id];
-        const art = legacy
-          ? '<img alt="" src="' +
-            esc(g.id === 'gifts' ? asset('art/party-crane-night.webp') : legacy.image) +
-            '">'
-          : snowThumbnail(g.id);
+        const art = coverFor(g.id);
         return (
           '<button type="button" class="town-cafe-game" ' +
-          (legacy ? 'data-cafe-game' : 'data-snow') +
+          'data-cafe-game' +
           '="' +
           g.id +
           '"><span class="jy-cover">' +
           art +
           '</span><strong>' +
           esc(g.name) +
-          '</strong><small>' +
-          icon(legacy ? 'flag' : 'play') +
-          (legacy ? '연습 · 도전' : '연습') +
-          '</small></button>'
+          '</strong></button>'
         );
       }).join('') +
       '</div>',
   );
-  for (const b of dialog.querySelectorAll('[data-snow]'))
-    b.onclick = () => practiceSnow(b.dataset.snow);
   for (const b of dialog.querySelectorAll('[data-cafe-game]'))
     b.onclick = () => gameInfo(b.dataset.cafeGame);
 }
@@ -1136,14 +1188,13 @@ function showTownMenu() {
         dismiss();
       },
     ]);
-  if (hasCocoa)
+  if (food && !eatAt)
     items.push([
-      '컵 내려놓기',
+      food === 'potato' ? '군고구마 먹기' : '코코아 마시기',
       'coffee',
       () => {
-        hasCocoa = false;
-        world.setDrink?.(false);
         dismiss();
+        eat();
       },
     ]);
   if (inChurch())
@@ -1259,39 +1310,20 @@ function showDaily() {
   $('try-verse').onclick = showJournal;
 }
 const firstDiscovery = '첫 번째 성탄 말씀을 찾았어요! 마을 곳곳에 열두 장이 숨어 있어요.';
-function showVerse(id, reading = false, first = false) {
+function showVerse(id, reading = false) {
   const v = notes.find((row) => row.id === id);
   if (!v) return;
-  const source = v.url
-    ? '<a href="' + v.url + '" target="_blank" rel="noopener noreferrer">' + esc(v.credit) + '</a>'
-    : esc(v.credit);
-  const { found, mine, caption } = journal();
+  const { found } = journal();
   const complete = notes.every((n) => found[n.id]);
   show(
     'verse',
-    v.title,
+    v.ref,
     'scroll-text',
-    (first ? '<p class="first-discovery">' + firstDiscovery + '</p>' : '') +
-      '<article class="christmas-page"><div>말씀 ' +
-      v.number +
-      '번 · ' +
-      v.chapter +
-      '</div><p class="journal-progress">' +
-      caption +
-      '</p><h3>' +
-      v.ref +
-      '</h3><blockquote>' +
+    '<article class="christmas-page"><blockquote>' +
       esc(v.text) +
       '</blockquote><small>' +
-      source +
-      '</small></article>' +
-      '<p class="modal-desc">' +
-      '함께 생각해요 · ' +
-      esc(reflection(v, mine)) +
-      '</p><p class="modal-note">' +
-      esc(v.location) +
-      (found[id] && !localOnly() ? ' · 처음 찾은 사람 ' + esc(found[id].name) : '') +
-      '</p><div class="modal-actions"><button class="btn subtle" id="book-index">수첩 보기</button>' +
+      esc(v.credit) +
+      '</small></article><div class="modal-actions"><button class="btn subtle" id="book-index">수첩 보기</button>' +
       (reading
         ? '<button class="btn gold" id="read-next">' +
           (v.number === 12 ? '함께 읽기 마치기' : '다음 말씀') +
@@ -1347,7 +1379,7 @@ function showJournal() {
           '</b><small>' +
           esc(
             found[v.id]
-              ? (mine[v.id] ? '내가 찾음' : '함께 찾음') + ' · ' + v.title
+              ? (mine[v.id] ? '내가 찾음' : '함께 찾음') + ' · ' + v.location
               : { plaza: '마을', church: '교회', cafe: '카페' }[v.area] + ' · 힌트 보기',
           ) +
           '</small></div></button>',
@@ -1477,7 +1509,8 @@ async function mountInvite(card, large = false) {
     card.querySelector('.event-qr-image').before(warning);
   }
   const inviteAddress = new URL(location.href);
-  if (['firebase', 'peer'].includes(connection.mode)) inviteAddress.searchParams.set('via', connection.mode);
+  if (['firebase', 'peer'].includes(connection.mode))
+    inviteAddress.searchParams.set('via', connection.mode);
   invitePromise ??= inviteTargets(room, inviteAddress.href, async () => {
     const res = await fetch('./api/lan', { cache: 'no-store' });
     if (!res.ok) throw Error();
@@ -1839,7 +1872,7 @@ function visitJourney() {
   dismiss();
   dismissHint();
   if (activeArea !== 'plaza') return changeArea('plaza', 'journey');
-  world.go('journey');
+  world.go('journey', false);
 }
 $('journey-invite').onclick = visitJourney;
 function openJourney() {
@@ -2068,12 +2101,13 @@ setInterval(() => {
 
 let playPending = false;
 async function play(id, mode = 'challenge') {
-  if (!Object.hasOwn(gamesById, id)) return;
+  const game = GAMES4.find((g) => g.id === id);
+  if (!game || inJourney || (mode === 'official' && isSnow(id))) return;
+  world.resetInput?.();
   journey = null;
   world.cancel();
   if (playPending && mode !== 'official') return;
   if (photoMode) photo(false);
-  const launchVersion = screenVersion;
   const round = mode === 'official' ? state.round : null;
   if (
     mode === 'official' &&
@@ -2084,13 +2118,8 @@ async function play(id, mode = 'challenge') {
       round.finished.includes(getId()))
   )
     return toast('참여할 수 있는 본경기를 확인해 주세요.');
-  const attemptId = mode === 'challenge' ? makeKey() : null;
-  if (attemptId) {
-    playPending = true;
-    const ok = await send('startAttempt', { gameId: id, attemptId });
-    playPending = false;
-    if (!ok || launchVersion !== screenVersion || wardrobeOpen) return;
-  }
+  const attemptId = mode === 'challenge' && !isSnow(id) ? makeKey() : null;
+  const scoreKey = deviceKey(profile.name, game);
   dismiss();
   if (gameSession) {
     gameSession.controller?.close();
@@ -2099,7 +2128,17 @@ async function play(id, mode = 'challenge') {
   const session = { roundId: round?.id, mode, id, attemptId };
   gameSession = session;
   pauseMusic();
-  const started = openGame({
+  const started = (isSnow(id) ? openSnowGame : openGame)({
+    manualStart: mode !== 'official',
+    onStart: async () => {
+      if (!attemptId) return true;
+      playPending = true;
+      try {
+        return (await send('startAttempt', { gameId: id, attemptId })) && gameSession === session;
+      } finally {
+        playPending = false;
+      }
+    },
     id,
     mode,
     musicEnabled: music.enabled(),
@@ -2125,6 +2164,18 @@ async function play(id, mode = 'challenge') {
     },
     onFinish: async (result) => {
       if (mode === 'practice') return { ok: true };
+      if (isSnow(id)) {
+        const last = read(scoreKey, null);
+        const next = deviceScore(game, last, result);
+        if (next !== last) {
+          try {
+            localStorage.setItem(scoreKey, JSON.stringify(next));
+          } catch {
+            return { ok: false, label: '이 기기에 저장할 수 없어요' };
+          }
+        }
+        return { ok: true, label: (next !== last ? '새 기록!  ' : '') + deviceLabel(game, next) };
+      }
       const previous = state.scores.find((p) => p.id === getId())?.games?.[id];
       const improved = isBetterRecord(result, previous, id);
       const payload = {
@@ -2158,9 +2209,10 @@ async function play(id, mode = 'challenge') {
         error: ok ? '' : '연결을 확인하고 기록 저장을 다시 눌러 주세요.',
       };
     },
-    onRetry: mode !== 'official' ? () => play(id, mode) : undefined,
+    onRetry: mode !== 'official' ? (next = mode) => play(id, next) : undefined,
     onClose: () => {
       if (gameSession === session) gameSession = null;
+      world?.resetInput?.();
       pauseMusic();
       invalidateLaunch();
     },
@@ -2168,51 +2220,29 @@ async function play(id, mode = 'challenge') {
   session.controller = started;
 }
 function gameInfo(id) {
-  const g = gamesById[id];
-  if (!g) return;
-  const active =
-    state.round?.gameId === id &&
-    state.round.members.includes(getId()) &&
-    !state.round.finished.includes(getId());
+  const game = GAMES4.find((g) => g.id === id);
+  if (!game || gameSession || inJourney) return;
+  world.cancel();
   const best = state.scores.find((p) => p.id === getId())?.games?.[id];
+  const mark = isSnow(id)
+    ? deviceLabel(game, read(deviceKey(profile.name, game), null))
+    : best
+      ? '내 최고 · ' + formatRecord(recordPoints(best, id), id)
+      : '';
   show(
     'game-info',
-    g.title,
+    game.name,
     'gamepad-2',
-    '<img class="modal-art" src="' +
-      esc(g.image) +
-      '" alt=""><p class="modal-desc">' +
-      esc(g.description || g.subtitle) +
-      '</p><p class="modal-note">' +
-      esc(g.rule) +
-      '</p><div class="round-info"><b>' +
-      esc(g.ref) +
-      '</b><p class="modal-note">' +
-      (best
-        ? '나의 최고 기록 ' +
-          formatRecord(recordPoints(best, id), id) +
-          ' · ' +
-          best.seconds +
-          '초' +
-          (ARCADE_SCORE_TARGETS[id] ? ' · 종합 숙련점 ' + best.score + '/100' : '') +
-          (id !== 'tower' && best.rulesVersion !== gameRulesVersion(id)
-            ? ' · 이전 방식 기록. 새 도전부터 개편된 기록으로 갱신해요.'
-            : '') +
-          (best.legacyConverted || !Number.isFinite(best.rawScore) ? ' · 이전 기록 환산' : '')
-        : '아직 기록이 없어요. 첫 도전을 시작해 보세요.') +
-      '</p></div><div class="modal-actions">' +
-      '<button class="btn gold" id="challenge">' +
-      icon('flag') +
-      '기록 도전</button>' +
-      (active ? '<button class="btn subtle" id="join-game">본경기 입장</button>' : '') +
-      '<button class="btn subtle" id="practice">' +
-      icon('play') +
-      '연습하기</button></div>',
+    '<div class="arcade-cover">' +
+      coverFor(id) +
+      '</div><p class="arcade-tip">' +
+      townTips[id] +
+      '</p>' +
+      (mark ? '<p class="arcade-best">' + esc(mark) + '</p>' : '') +
+      '<div class="modal-actions arcade-modes"><button class="btn subtle" id="practice">연습</button><button class="btn gold" id="challenge">도전</button></div>',
   );
-  if (id === 'gifts') $('town-dialog').querySelector('.modal-art')?.replaceWith(giftPreview());
   $('practice').onclick = () => play(id, 'practice');
   $('challenge').onclick = () => play(id, 'challenge');
-  if ($('join-game')) $('join-game').onclick = () => play(id, 'official');
 }
 function clockTime(time) {
   return new Intl.DateTimeFormat('ko-KR', {
@@ -2330,7 +2360,7 @@ function onState(next) {
   if (journey?.area === activeArea && me && !restoreSpawn) {
     const { id } = journey;
     journey = null;
-    world.go(id);
+    world.go(id, id === 'journey' ? false : undefined);
   }
   const latestMessage = next.chat.at(-1);
   if (
@@ -2348,10 +2378,6 @@ function onState(next) {
   const journalSignature = JSON.stringify([book.found, Object.keys(next.ribbons?.[getId()] || {})]);
   if (journalSignature !== journalVersion) {
     journalVersion = journalSignature;
-    if (currentModal === 'verse' && dialog.open) {
-      const caption = dialog.querySelector('.journal-progress');
-      if (caption) caption.textContent = book.caption;
-    }
     $('note-count').textContent = '말씀 ' + book.personal + '/12';
     if (currentModal === 'journal' && dialog.open) {
       const y = $('dialog-body').scrollTop;
@@ -2439,6 +2465,21 @@ function onState(next) {
     toast('라운드가 끝났어요. 광장에서 결과를 확인하세요.');
   }
   const round = next.round;
+  const invite = $('round-invite');
+  invite.hidden =
+    !round ||
+    round.forced ||
+    !round.members.includes(getId()) ||
+    round.finished.includes(getId()) ||
+    !!gameSession ||
+    !!(round.endsAt && round.endsAt <= roomNow());
+  if (!invite.hidden) {
+    invite.textContent = (gamesById[round.gameId]?.title || '공식 경기') + ' 참가';
+    invite.onclick = () => {
+      invite.hidden = true;
+      play(round.gameId, 'official');
+    };
+  }
   if (
     !wardrobeOpen &&
     connection &&
@@ -2450,8 +2491,6 @@ function onState(next) {
   ) {
     seenRound = round.id;
     if (round.forced && (!host() || localOnly())) {
-      play(round.gameId, 'official');
-    } else if (!round.forced && !gameSession && !playPending) {
       play(round.gameId, 'official');
     }
   }
@@ -2677,7 +2716,8 @@ while (!connection) {
       url.search = '';
       url.hash = '';
       url.searchParams.set(soloPreview ? 'solo' : 'room', soloPreview ? '1' : room);
-      if (['firebase', 'peer'].includes(connection.mode)) url.searchParams.set('via', connection.mode);
+      if (['firebase', 'peer'].includes(connection.mode))
+        url.searchParams.set('via', connection.mode);
       history.replaceState(null, '', url);
     } catch {}
     refreshProfile();
@@ -2695,7 +2735,8 @@ while (!connection) {
       },
       async invite(code) {
         const a = new URL(location.href);
-        if (['firebase', 'peer'].includes(connection.mode)) a.searchParams.set('via', connection.mode);
+        if (['firebase', 'peer'].includes(connection.mode))
+          a.searchParams.set('via', connection.mode);
         invitePromise ??= inviteTargets(
           room,
           a.href,

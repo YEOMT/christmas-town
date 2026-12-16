@@ -411,18 +411,18 @@ export function plaza(kit) {
   const bell = plot('bell', 1124, 578);
   cyl(bell, 0, 1.56, 0, 0.273, 0.544, 0.693, gold);
   bead(bell, 0, 1.16, 0, 0.193, wood);
-  for (const [id, x, y] of [
-    ['market', 495, 1319],
-    ['oven', 362, 1150],
-  ]) {
-    const stall = plot(id, x, y);
+  {
+    const stall = plot('market', 495, 1319);
     box(stall, 0, 0.5, 0, 2.57, 1, 1, wood);
     box(stall, 0, 1, 0, 2.74, 0.1, 1.2, cream);
     for (let i = -4; i <= 4; i++)
       box(stall, i * 0.31, 2.162, 0, 0.31, 0.22, 1.49, i % 2 ? red : cream).rotation.x = 0.172;
     for (let i = -1; i <= 1; i += 2) box(stall, i * 1.09, 1.68, 0, 0.12, 1.41, 0.13, wood);
-    for (let i = -2; i <= 2; i++) bead(stall, i * 0.39, 1.219, 0, 0.18, gold);
-    text(stall, 0, 0.66, 0.515, 1.96, 0.4, id === 'market' ? '생강 쿠키' : '군고구마', cream);
+    for (let i = -2; i <= 2; i++) {
+      bead(stall, i * 0.39, 1.22, 0, 0.2, 0x883764);
+      bead(stall, i * 0.39, 1.29, 0.121, 0.102, 0xffce54);
+    }
+    text(stall, 0, 0.66, 0.515, 1.96, 0.4, '군고구마', cream);
   }
   for (const [id, x, y] of [
     ['bench:0', 2774, 1634],

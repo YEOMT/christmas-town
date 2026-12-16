@@ -158,7 +158,7 @@ function stationView(ctx, id, height, background, limit) {
   function time() {
     if (over || frozen !== null) return frozen ?? clock;
     const now = performance.now();
-    if (!paused && !document.hidden) clock += (now - stamp) / 1000;
+    if (!paused && !document.hidden && ctx.canInput?.() !== false) clock += (now - stamp) / 1000;
     stamp = now;
     return Math.min(clock, limit);
   }
@@ -180,7 +180,7 @@ function stationView(ctx, id, height, background, limit) {
     wake.focus?.({ preventScroll: true });
   }
   listen(document, 'visibilitychange', () => {
-    if (document.hidden) pause();
+    if (document.hidden && ctx.canInput?.() !== false) pause();
   });
   function setLine(message, tone = '') {
     line.textContent = message;
@@ -292,6 +292,9 @@ function stationView(ctx, id, height, background, limit) {
       if (over || paused || document.hidden) return;
       clearEffects();
       tick(time());
+    };
+    update.startClock = () => {
+      stamp = performance.now();
     };
     update.rankSeconds = () => Math.round((frozen ?? time()) * 10) / 10;
     update();

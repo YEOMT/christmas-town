@@ -1,4 +1,10 @@
-import { CHAPTERS, closingSteps } from './journey-readings.js';
+import {
+  CHAPTERS,
+  closingSteps,
+  afterAnswer,
+  isFollowUp,
+  currentScene,
+} from './journey-readings.js';
 import {
   canChoose,
   resolveBoard,
@@ -150,7 +156,7 @@ export function createParty(
     stageKind: 'chapter',
     chapter: 0,
     sceneIndex: 0,
-    sceneVersion: 403,
+    sceneVersion: 404,
     closingStep: null,
     round: 0,
     paused: false,
@@ -172,7 +178,7 @@ export function createParty(
       solo,
       gated,
       games: GAMES4,
-      edition: 403,
+      edition: 404,
     },
     roster: {},
     paths: {},
@@ -261,19 +267,25 @@ function ask(s, bank, now) {
 function board(s, players, now) {
   change(s, 'board');
   s.startsAt = now;
-  s.boardTurnIndex++;
+  check(s.boardTurnIndex === 0);
+  s.boardTurnIndex = 1;
   s.boardTurnId = s.phaseId;
   s.paths = {};
   for (const { id, position } of s.teams) {
-    const ids = members(s, id);
+    const ids = members(s, id).sort();
     if (!ids.length) continue;
     const online = ids.filter((u) => players.some((p) => p.id === u));
     const pool = online.length ? online : ids;
-    const last = (s.turns.at(-1) || s.ledger.at(-1)?.paths)?.[id]?.rep;
+    const last = s.ledger.at(-1)?.paths[id]?.rep;
+    const pivot = (ids.indexOf(last) + 1) % ids.length;
+    const rep = ids
+      .slice(pivot)
+      .concat(ids.slice(0, pivot))
+      .find((u) => pool.includes(u));
     s.paths[id] = {
       turnId: s.boardTurnId,
       from: position,
-      rep: pool[(pool.indexOf(last) + 1) % pool.length],
+      rep,
       since: now,
     };
   }
@@ -398,7 +410,10 @@ function scoreRound(s, inputs) {
   };
 }
 export function advance(state, cmd, { now, bank, inputs = {}, players, hostId }) {
-  check(state?.config?.edition === 403, '이전 여정은 기존 버전에서 마치고 새 모임을 열어 주세요.');
+  check(
+    state?.config?.edition === 404 && state.sceneVersion === 404,
+    '이전 여정은 기존 버전에서 마치고 새 모임을 열어 주세요.',
+  );
   const s = recoverScores(structuredClone(state));
   const phase = s.phase;
   const audit = (action) =>
@@ -494,7 +509,7 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
       s.closingStep = closingSteps[i - 1];
       change(s, phase);
     } else {
-      check(phase === 'verse' && s.sceneIndex > 0);
+      check(phase === 'verse' && s.sceneIndex > 0 && !isFollowUp(s));
       s.sceneIndex--;
       change(s, s.chapter === 1 && !s.sceneIndex ? 'prologue' : 'verse');
     }
@@ -527,10 +542,18 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
     }
     case 'prologue':
     case 'verse':
-      if (s.sceneIndex + 1 < CHAPTERS[s.chapter - 1].scenes.length) {
+      if (isFollowUp(s)) {
+        check(currentScene(s));
+        s.sceneIndex = 0;
+        if (++s.index < s.config.per) ask(s, bank, now);
+        else board(s, players, now);
+      } else if (s.sceneIndex + 1 < CHAPTERS[s.chapter - 1].scenes.length) {
         s.sceneIndex++;
         change(s, 'verse');
-      } else ask(s, bank, now);
+      } else {
+        s.sceneIndex = 0;
+        ask(s, bank, now);
+      }
       break;
     case 'quiz': {
       const q = bank[(s.round - 1) * s.config.per + s.index];
@@ -558,8 +581,12 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
       break;
     }
     case 'reveal':
+      check(s.quiz.length === s.index + 1);
       delete s.question;
-      if (++s.index < s.config.per) ask(s, bank, now);
+      if (afterAnswer(s)) {
+        s.sceneIndex = s.index + 1;
+        change(s, 'verse');
+      } else if (++s.index < s.config.per) ask(s, bank, now);
       else board(s, players, now);
       break;
     case 'board':
@@ -569,12 +596,9 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
         audit('미응답 팀 대리 굴림');
       }
       check(!Object.values(s.paths).some(pendingAction), '대표의 선택을 기다려 주세요.');
+      check(s.boardTurnIndex === 1 && s.turns.length === 0);
       s.turns.push(s.paths);
-      if (s.boardTurnIndex === 1) board(s, players, now);
-      else {
-        check(s.boardTurnIndex === 2);
-        change(s, 'ready');
-      }
+      change(s, 'ready');
       break;
     case 'ready':
       if (cmd.type !== 'skip') {
@@ -613,6 +637,7 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
       change(s, 'epilogue');
       break;
     case 'epilogue': {
+      check(closingSteps.includes(s.closingStep));
       const next = closingSteps[closingSteps.indexOf(s.closingStep) + 1];
       if (next) {
         s.closingStep = next;
