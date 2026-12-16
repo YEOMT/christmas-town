@@ -127,7 +127,7 @@ export function festivalSquare(kit, { plot, star, bow, windowPane, festoon }) {
     box(g, 0, 2.814, 0.585, 3.29, 0.674, 0.175, brass);
     box(g, 0, 2.814, 0.701, 3.156, 0.542, 0.075, blue);
     for (const s of sides) disc(g, 1.49 * s, 2.807, 0.779, 0.05, lamp);
-    text(g, 0, 2.821, 0.772, 2.742, 0.509, '약속의 여정', '#ffe7ab');
+    text(g, 0, 2.821, 0.772, 2.742, 0.509, '언약의 여정', '#ffe7ab');
     return (open) => {
       leaves.forEach((leaf, i) => (leaf.position.x = sides[i] * (open ? 1.19 : 0.54)));
       light.visible = open;

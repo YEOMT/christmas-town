@@ -2,7 +2,7 @@ import { roads, pinewoods, riverX } from './winter-map.js';
 import { goals } from './scene-navigation.js';
 import { RIBBON_LOCATIONS } from './ribbon-locations.js';
 export const places = [
-  ['journey', '✦', '약속의 여정', '#ffe3a7'],
+  ['journey', '✦', '언약의 여정', '#ffe3a7'],
   ['church', '✝', '교회', '#fff7d7'],
   ['tree', '▲', '트리', '#87ebc0'],
   ['tower', '▥', '선물 공방', '#ecb5ff'],

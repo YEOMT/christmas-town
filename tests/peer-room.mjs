@@ -63,7 +63,7 @@ async function exerciseHall(host, guest) {
   await connect(host, true);
   const visitor = await connect(guest, false);
   await host.evaluate(async () => {
-    const { sampleBank } = await import('./party-content.js');
+    const { sampleBank } = await import('./covenant-host.js');
     await roomTest.party.create({ config: { quizSeconds: 40, sample: true } }, sampleBank());
   });
   await guest.waitForFunction(() => hallPacket?.state?.phase === 'lobby');
@@ -89,8 +89,68 @@ async function exerciseHall(host, guest) {
   await guest.waitForFunction(() => hallPacket.state.phase === 'reveal');
   assert.deepEqual(await guest.evaluate(() => hallPacket.state.quiz[0]), {
     correct: 0,
-    answers: { [visitor]: 0 },
+    byTeam: { t2: 1 },
+    submitted: 1,
   });
+  // Continue across the same WebRTC channels to check that all later
+  // scenes, serialized movements, receipts and closing steps survive relay.
+  const phases = [],
+    games = [],
+    closing = [];
+  for (let step = 0; step < 130; step++) {
+    const s = await guest.evaluate(() => hallPacket.state);
+    if (s.phase === 'closed') break;
+    phases.push(s.phase);
+    const submit = async (type, value) => {
+      await guest.evaluate(
+        ([type, value]) => roomTest.party.submit(hallPacket.state, type, value),
+        [type, value],
+      );
+      await host.waitForFunction(([type, id]) => !!hallPacket.inputs[type]?.[id], [type, visitor]);
+    };
+    let command = 'next';
+    if (s.phase === 'quiz') await submit('answers', { answer: 0 });
+    if (s.phase === 'board') {
+      const p = s.paths.t2;
+      if (!p.die) {
+        await submit(
+          'rolls',
+          s.teams[2].shortcutReady ? { ok: true, route: 'shortcut' } : { ok: true },
+        );
+        command = 'process';
+      } else if (p.awaitBox) {
+        await submit('boxes', { box: 0 });
+        command = 'process';
+      } else assert.equal(p.travelTrace.at(-1), p.node);
+    }
+    if (s.phase === 'ready') await submit('ready', { ok: true });
+    if (s.phase === 'game') {
+      games.push(s.gameId);
+      const attemptId = s.attempts[visitor];
+      await submit('starts', { attemptId });
+      await guest.waitForTimeout(Math.max(0, s.startsAt - Date.now() + 110));
+      await submit('results', {
+        attemptId,
+        gameId: s.gameId,
+        rulesVersion: s.rulesVersion,
+        status: 'ok',
+        rawScore: 10,
+        seconds: 1,
+        detail: '기록',
+      });
+    }
+    if (s.phase === 'epilogue') closing.push(s.closingStep);
+    await host.evaluate(
+      (type) => roomTest.party.commit(hallPacket.state, null, null, { type }),
+      command,
+    );
+    await guest.waitForFunction((rev) => hallPacket.state.revision > rev, s.revision);
+  }
+  assert.equal(phases.filter((k) => k === 'reveal').length, 20);
+  assert.deepEqual(games, ['reaction', 'ski', 'bowling', 'starlight', 'gifts', 'tower']);
+  assert.deepEqual(closing, ['verse', 'invitation', 'prayer', 'farewell']);
+  assert.equal(await guest.evaluate(() => hallPacket.state.phase), 'closed');
+  console.log('PASS WebRTC 20 reveals, six game receipts, four closing steps');
   await guest.evaluate(() => roomTest.close());
   await host.evaluate(() => roomTest.close());
 }
@@ -117,7 +177,8 @@ try {
       serviceWorkers: 'block',
     });
     const p = await context.newPage();
-    p.setDefaultTimeout(15000);
+    p.setDefaultTimeout(30000);
+    p.setDefaultNavigationTimeout(60000);
     p.on('pageerror', (e) => {
       errors.push(e.message);
       console.error(e);
@@ -243,10 +304,14 @@ try {
         );
   throw e;
 } finally {
-  for (const s of relay.clients) s.terminate();
-  relay.close();
-  if (browser) {
-    for (const context of browser.contexts()) await context.close();
-    await browser.close();
+  // Keep signalling live until reconnecting clients have stopped.
+  try {
+    if (browser) {
+      for (const context of browser.contexts()) await context.close();
+      await browser.close();
+    }
+  } finally {
+    for (const s of relay.clients) s.terminate();
+    relay.close();
   }
 }

@@ -114,6 +114,13 @@ try {
   await doIt(h, 'next');
   await phase(g, 'reveal');
   await doIt(h, 'next');
+  for (const i of [2, 1]) {
+    await phase(g, 'quiz');
+    await doIt(g, 'answer-' + i);
+    await doIt(h, 'next');
+    await phase(g, 'reveal');
+    await doIt(h, 'next');
+  }
   await phase(g, 'board');
   await g.locator('.jy-hud').filter({ hasText: '푸른별' }).waitFor();
   for (let i = 0; i < 2; i++) {
@@ -121,12 +128,25 @@ try {
     await g.locator('.jy-num').waitFor();
     if (await g.locator('[data-do^=path-]').count())
       await g.locator('[data-do^=path-]').first().click();
-    await g.locator('[data-do=box-0], .jy-teamline strong:text("★")').first().waitFor();
+    await g
+      .locator('[data-do=box-0], .jy-teamline strong:text("★"),.jy-teamline strong:text("지름길")')
+      .first()
+      .waitFor();
     if (await g.locator('[data-do=box-0]').count()) await doIt(g, 'box-0');
-    await h.locator('.jy-teamline strong').filter({ hasText: '★' }).waitFor();
+    await h
+      .locator('.jy-teamline strong')
+      .filter({ hasText: /★|지름길/ })
+      .waitFor();
     await doIt(h, 'next');
   }
   await phase(g, 'ready');
+  await doIt(g, 'practice');
+  await g.locator('.snow-tap').tap();
+  await g.waitForTimeout(700);
+  await g.locator('.snow-tap').tap();
+  await g.getByText('돌아가기', { exact: true }).last().waitFor();
+  await g.waitForTimeout(720);
+  await g.locator('.snow-tap').tap();
   await doIt(g, 'ready');
   await snap(h, 'pc-ready');
   await h.reload();

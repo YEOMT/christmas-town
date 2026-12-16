@@ -1,4 +1,12 @@
-import { resolveBoard, book, boardDelta, recoverScores, balances } from './journey-tiles.js';
+import { CHAPTERS, closingSteps } from './journey-readings.js';
+import {
+  canChoose,
+  resolveBoard,
+  book,
+  boardDelta,
+  recoverScores,
+  balances,
+} from './journey-tiles.js';
 import { ARCADE_SCORE_TARGETS, gameRulesVersion } from './score-rules.js';
 import { normalizeLook } from './character-styles.js';
 export const TEAM_COLORS = ['#ea6560', '#46b492', '#6796eb', '#e2a535'];
@@ -13,12 +21,12 @@ const maxRaw = {
   reaction: 1500,
 };
 export const GAMES4 = [
-  ['starlight', '별빛 날리기', 55, '각도를 고르고, 힘이 찰 때 한 번 더 눌러요.', 'star'],
-  ['tower', '선물탑 쌓기', 85, '상자가 포개질 때 눌러요.', 'gift'],
-  ['ski', '눈길 스키', 40, '누르면 방향이 바뀌어요.', 'mountain-snow'],
   ['reaction', '번개 두더지', 9, '나타나면 한 번!', 'zap'],
-  ['gifts', '예물 뽑기', 75, '방향키로 조준하고 집게를 내려요.', 'gem'],
+  ['ski', '눈길 스키', 40, '누르면 방향이 바뀌어요.', 'mountain-snow'],
   ['bowling', '펭귄 볼링', 75, '회전, 방향, 힘을 차례로 눌러요.', 'circle-dot'],
+  ['starlight', '별빛 날리기', 55, '각도를 고르고, 힘이 찰 때 한 번 더 눌러요.', 'star'],
+  ['gifts', '예물 뽑기', 75, '방향키로 조준하고 집게를 내려요.', 'gem'],
+  ['tower', '선물탑 쌓기', 85, '상자가 포개질 때 눌러요.', 'gift'],
 ].map(([id, name, seconds, tip, icon]) => ({
   id,
   name,
@@ -102,7 +110,17 @@ export function createParty(
   bank,
   { sample = true, quizSeconds = 25, solo = false, gated = false } = {},
 ) {
-  check([12, 18].includes(bank.length));
+  check(
+    bank.length === 20 &&
+      bank.every(
+        (q, i) =>
+          q.round === 1 + Math.floor(i / 4) &&
+          q.choices.length === 4 &&
+          Number.isInteger(q.answer) &&
+          q.answer >= 0 &&
+          q.answer < 4,
+      ),
+  );
   check([15, 25, 40].includes(quizSeconds));
   const teams = TEAM_NAMES.map((name, i) => ({
     id: 't' + i,
@@ -112,6 +130,7 @@ export function createParty(
     distance: 0,
     laps: 0,
     shieldCharges: 0,
+    shortcutReady: false,
     rollCount: 0,
     color: TEAM_COLORS[i],
   }));
@@ -122,13 +141,17 @@ export function createParty(
       participants[p.id] = { name: p.name, look: normalizeLook(p), team };
   }
   check(gated || Object.keys(participants).length, '참가자를 한 명 이상 선택해 주세요.');
-  return {
+  const s = {
     sessionId: key(),
     phaseId: key(),
     spectators: players.filter((p) => !participants[p.id]).map((p) => p.id),
     revision: 1,
     phase: gated ? 'lobby' : 'prologue',
-    verseId: 0,
+    stageKind: 'chapter',
+    chapter: 0,
+    sceneIndex: 0,
+    sceneVersion: 403,
+    closingStep: null,
     round: 0,
     paused: false,
     teams,
@@ -138,13 +161,48 @@ export function createParty(
     boardTurnIndex: 0,
     boardTurnId: null,
     audit: [],
-    config: { per: bank.length / 6, sample, quizSeconds, solo, gated, games: GAMES4, edition: 402 },
+    config: {
+      per: 4,
+      chapterCount: 5,
+      quizCount: 20,
+      chapterGameIds: GAMES4.slice(0, 5).map((g) => g.id),
+      bonusGameId: 'tower',
+      sample,
+      quizSeconds,
+      solo,
+      gated,
+      games: GAMES4,
+      edition: 403,
+    },
     roster: {},
     paths: {},
     attempts: {},
     startsAt: 0,
     endsAt: 0,
   };
+  if (!gated) era(s, players, null);
+  return s;
+}
+export function activeGame(s) {
+  return s.config.games.find(
+    (g) =>
+      g.id ===
+      (s.stageKind === 'bonus' ? s.config.bonusGameId : s.config.chapterGameIds[s.round - 1]),
+  );
+}
+function bonus(s, players, hostId) {
+  addNew(s, players, hostId);
+  s.stageKind = 'bonus';
+  s.roundId = key();
+  s.boardTurnIndex = 0;
+  s.boardTurnId = null;
+  s.attempts = {};
+  s.readyIds = [];
+  s.roster = Object.fromEntries(Object.entries(s.participants).map(([id, p]) => [id, p.team]));
+  s.gameId = activeGame(s).id;
+  s.rulesVersion = activeGame(s).version;
+  delete s.seed;
+  change(s, 'ready');
 }
 function change(s, phase) {
   s.phase = phase;
@@ -174,21 +232,24 @@ function era(s, players, hostId) {
   s.turns = [];
   s.review = false;
   for (const t of s.teams) t.rollCount = 0;
-  s.departure = s.teams.map(({ distance, position, laps, shieldCharges }) => ({
+  s.departure = s.teams.map(({ distance, position, laps, shieldCharges, shortcutReady }) => ({
     distance,
     position,
     laps,
     shieldCharges,
+    shortcutReady,
   }));
-  s.verseId = s.round + (s.round === 6 ? 1 : 0);
+  s.chapter = s.round;
+  s.sceneIndex = 0;
   s.roster = Object.fromEntries(Object.entries(s.participants).map(([id, p]) => [id, p.team]));
   s.paths = {};
   s.attempts = {};
   s.quiz = [];
+  s.quizPoints = {};
   s.index = 0;
-  s.gameId = s.config.games[s.round - 1].id;
-  s.rulesVersion = s.config.games[s.round - 1].version;
-  change(s, 'verse');
+  s.gameId = activeGame(s).id;
+  s.rulesVersion = activeGame(s).version;
+  change(s, s.round === 1 ? 'prologue' : 'verse');
 }
 function ask(s, bank, now) {
   const { prompt, choices } = bank[(s.round - 1) * s.config.per + s.index];
@@ -224,15 +285,31 @@ export function pendingAction(p) {
 export function boardPending(s, inputs) {
   return Object.values(s.paths).some((p) => inputs[pendingAction(p)]?.[p.rep]);
 }
-function acceptBoard(s, inputs, proxy, now, force = false) {
+function acceptBoard(s, inputs, proxy, now, force = false, route = 'normal') {
   let changed = false;
   for (const [id, p] of Object.entries(s.paths)) {
     const type = pendingAction(p);
     if (!type) continue;
     const request = inputs[type]?.[p.rep];
     if (!request && !force && !(proxy === id && now >= p.since + 10000)) continue;
-    if (!request) (p.proxy ??= []).push(type);
-    resolveBoard(s, id, request ?? (type === 'rolls' ? { ok: true } : { box: 0 }), now, pick);
+    let value = request;
+    if (!value) {
+      (p.proxy ??= []).push(type);
+      const choice = canChoose(s.teams.find((t) => t.id === id));
+      value =
+        type === 'boxes'
+          ? { box: 0 }
+          : choice
+            ? { ok: true, route: force ? 'normal' : route }
+            : { ok: true };
+      s.audit.push({
+        at: now,
+        phaseId: s.phaseId,
+        round: s.round,
+        action: '대리 진행 ' + id + ' ' + (value.route || type),
+      });
+    }
+    resolveBoard(s, id, value, now, pick);
     p.since = now;
     changed = true;
   }
@@ -242,8 +319,7 @@ function quizCredit(s, q, now) {
   for (const { id } of s.teams) {
     const ids = members(s, id);
     if (!ids.length) continue;
-    const correct = (qs) =>
-      qs.reduce((n, v) => n + ids.filter((u) => v.answers[u] === v.correct).length, 0);
+    const correct = (qs) => qs.reduce((n, v) => n + (v.byTeam[id] || 0), 0);
     const total = (qs) => Math.round((40 * correct(qs)) / (s.config.per * ids.length));
     book(s, 'q' + s.index + id, 'quiz', { [id]: total([...s.quiz, q]) - total(s.quiz) }, id, now);
   }
@@ -253,7 +329,14 @@ function gameCredit(s, row, now) {
     const ids = members(s, id);
     if (!ids.length) continue;
     const points = Math.round(ids.reduce((n, u) => n + row.individual[u].game, 0) / ids.length);
-    book(s, 'g' + s.phaseId + id, 'game', { [id]: points }, id, now);
+    book(
+      s,
+      'g' + s.phaseId + id,
+      s.stageKind === 'bonus' ? 'bonus' : 'game',
+      { [id]: points },
+      id,
+      now,
+    );
   }
 }
 export function teamNames(names) {
@@ -271,15 +354,15 @@ export function teamNames(names) {
 export function beginGame(s, now) {
   change(s, 'game');
   s.startsAt = now + 4000;
-  s.endsAt = s.startsAt + s.config.games[s.round - 1].seconds * 1000;
+  s.endsAt = s.startsAt + activeGame(s).seconds * 1000;
   s.attempts = Object.fromEntries(Object.keys(s.roster).map((u) => [u, key()]));
   s.seed = uint();
 }
 function scoreRound(s, inputs) {
-  const rule = s.config.games[s.round - 1],
+  const rule = activeGame(s),
     individual = {};
   for (const id of Object.keys(s.roster)) {
-    const quiz = (40 * s.quiz.filter((q) => q.answers[id] === q.correct).length) / s.config.per;
+    const quiz = s.stageKind === 'bonus' ? 0 : s.quizPoints[id] || 0;
     let v = inputs.results?.[id];
     if (v) {
       check(
@@ -289,25 +372,33 @@ function scoreRound(s, inputs) {
           ['early', 'miss', 'ok', 'technical', 'left'].includes(v.status),
       );
     } else v = { rawScore: 0, status: 'missing' };
-    individual[id] = { quiz, game: normalizeGame(rule, v.rawScore, v.status) * 0.4, result: v };
+    individual[id] = {
+      quiz,
+      game: normalizeGame(rule, v.rawScore, v.status) * (s.stageKind === 'bonus' ? 0.2 : 0.4),
+      result: v,
+    };
   }
   return {
+    kind: s.stageKind,
     round: s.round,
     roundId: s.roundId,
     gameId: s.gameId,
     rulesVersion: s.rulesVersion,
     roster: s.roster,
-    quiz: s.quiz,
-    turns: s.turns,
-    paths: Object.fromEntries(
-      Object.entries(s.paths).map(([id, p]) => [id, { ...p, reward: boardDelta(s, id) }]),
-    ),
+    quiz: s.stageKind === 'bonus' ? [] : s.quiz,
+    turns: s.stageKind === 'bonus' ? [] : s.turns,
+    paths:
+      s.stageKind === 'bonus'
+        ? {}
+        : Object.fromEntries(
+            Object.entries(s.paths).map(([id, p]) => [id, { ...p, reward: boardDelta(s, id) }]),
+          ),
     individual,
     seed: s.seed ?? 0,
   };
 }
 export function advance(state, cmd, { now, bank, inputs = {}, players, hostId }) {
-  check(state?.config?.edition === 402, '이전 여정은 기존 버전에서 마치고 새 모임을 열어 주세요.');
+  check(state?.config?.edition === 403, '이전 여정은 기존 버전에서 마치고 새 모임을 열어 주세요.');
   const s = recoverScores(structuredClone(state));
   const phase = s.phase;
   const audit = (action) =>
@@ -347,7 +438,7 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
     return s;
   }
   if (phase === 'board' && cmd.type === 'process') {
-    acceptBoard(s, inputs, cmd.team, now);
+    acceptBoard(s, inputs, cmd.team, now, false, cmd.route);
     return s;
   }
   if (phase === 'board' && cmd.type === 'rep') {
@@ -369,17 +460,19 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
     check(!row.void);
     row.void = true;
     s.review = false;
-    for (const e of s.scoreEvents) if (e.round === s.round) e.void = true;
-    s.teams.forEach((t, i) => Object.assign(t, s.departure[i], { rollCount: 0 }));
+    for (const e of s.scoreEvents) if (e.roundId === s.roundId) e.void = true;
+    if (s.stageKind !== 'bonus')
+      s.teams.forEach((t, i) => Object.assign(t, s.departure[i], { rollCount: 0 }));
     recoverScores(s);
-    audit('기술 장애로 이번 라운드 전체 무효');
+    audit(s.stageKind === 'bonus' ? '보너스 무효' : '이번 장 전체 무효');
     return s;
   }
   if (phase === 'result' && cmd.type === 'rematch') {
     check(!s.ledger.at(-1).void);
     const old = s.ledger.pop();
     s.review = false;
-    for (const e of s.scoreEvents) if (e.round === s.round && e.kind === 'game') e.void = true;
+    for (const e of s.scoreEvents)
+      if (e.roundId === s.roundId && ['game', 'bonus'].includes(e.kind)) e.void = true;
     recoverScores(s);
     audit('기술 장애로 전원 재경기');
     s.audit.at(-1).invalidated = old.individual;
@@ -394,6 +487,19 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
     return s;
   }
   check(!s.review, '측정이 중단된 기록을 먼저 확인해 주세요.');
+  if (cmd.type === 'back') {
+    if (phase === 'epilogue') {
+      const i = closingSteps.indexOf(s.closingStep);
+      check(i > 0);
+      s.closingStep = closingSteps[i - 1];
+      change(s, phase);
+    } else {
+      check(phase === 'verse' && s.sceneIndex > 0);
+      s.sceneIndex--;
+      change(s, s.chapter === 1 && !s.sceneIndex ? 'prologue' : 'verse');
+    }
+    return s;
+  }
   check(cmd.type === 'next' || cmd.type === 'skip');
   if (cmd.type === 'skip') audit('단계 건너뛰기 · ' + phase);
   switch (phase) {
@@ -416,26 +522,36 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
         ]),
       );
       s.spectators = [hostId];
-      change(s, 'prologue');
+      era(s, players, hostId);
       break;
     }
     case 'prologue':
-      era(s, players, hostId);
-      break;
     case 'verse':
-      if (s.verseId === 5) {
-        s.verseId++;
+      if (s.sceneIndex + 1 < CHAPTERS[s.chapter - 1].scenes.length) {
+        s.sceneIndex++;
         change(s, 'verse');
       } else ask(s, bank, now);
       break;
     case 'quiz': {
       const q = bank[(s.round - 1) * s.config.per + s.index];
-      const answers = {};
-      for (const uid of Object.keys(s.roster)) {
+      // Never place the participants' choice numbers into a public or archived snapshot.
+      const byTeam = {};
+      let submitted = 0;
+      for (const [uid, team] of Object.entries(s.roster)) {
         const v = inputs.answers?.[uid]?.answer;
-        if (Number.isInteger(v) && v >= 0 && v < q.choices.length) answers[uid] = v;
+        if (!Number.isInteger(v) || v < 0 || v >= q.choices.length) continue;
+        submitted++;
+        if (v === q.answer) {
+          byTeam[team] = (byTeam[team] || 0) + 1;
+          s.quizPoints[uid] = (s.quizPoints[uid] || 0) + 10;
+        }
       }
-      const revealed = { correct: q.answer, answers };
+      const revealed = {
+        correct: q.answer,
+        byTeam,
+        submitted,
+        ...(q.explanation ? { explanation: q.explanation } : {}),
+      };
       quizCredit(s, revealed, now);
       s.quiz.push(revealed);
       change(s, 'reveal');
@@ -486,18 +602,24 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
       change(s, 'result');
       break;
     case 'result':
-      if (s.round === 6) {
-        change(s, 'epilogue');
-        s.verseId = 8;
-      } else era(s, players, hostId);
-      break;
-    case 'epilogue':
-      s.finalResults = standings4(s);
-      change(s, 'awards');
+      if (s.stageKind === 'bonus') {
+        s.finalResults = standings4(s);
+        change(s, 'awards');
+      } else if (s.chapter === 5) bonus(s, players, hostId);
+      else era(s, players, hostId);
       break;
     case 'awards':
-      change(s, 'closed');
+      s.closingStep = 'verse';
+      change(s, 'epilogue');
       break;
+    case 'epilogue': {
+      const next = closingSteps[closingSteps.indexOf(s.closingStep) + 1];
+      if (next) {
+        s.closingStep = next;
+        change(s, 'epilogue');
+      } else change(s, 'closed');
+      break;
+    }
     default:
       throw Error('진행 상태를 다시 확인해 주세요.');
   }

@@ -1,4 +1,4 @@
-import { readFile, mkdir } from 'node:fs/promises';
+import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { rewardKind } from '../dist/journey-tiles.js';
@@ -7,7 +7,12 @@ for (let n = 1; n <= 6; n++) {
   assert.equal(upperFace(n), n);
   const tiles = Array.from({ length: 20 }, (_, i) => rewardKind(n, i));
   assert.equal(tiles[0], 'start');
-  assert.equal(new Set(tiles).size, 11);
+  assert.equal(new Set(tiles).size, 12);
+  assert.deepEqual(
+    tiles.flatMap((t, i) => (t === 'shortcut' ? [i] : [])),
+    [8],
+  );
+  assert.equal(tiles[14], 'gift');
   assert.deepEqual(
     tiles,
     Array.from({ length: 20 }, (_, i) => rewardKind(1, i)),
@@ -38,7 +43,7 @@ try {
     });
   });
   await p.goto('https://local.test/');
-  await mkdir('test-results/402', { recursive: true });
+  await mkdir('test-results/403', { recursive: true });
   await p.evaluate(async () => {
     const { mountBoard } = await import('./journey-board.js');
     const { modelDefaults } = await import('./character-styles.js');
@@ -65,7 +70,7 @@ try {
   const sleep = (ms) => p.waitForTimeout(ms);
   const snap = async (name, delay = 80) => {
     await sleep(delay);
-    await p.screenshot({ path: 'test-results/402/board-' + name + '.jpg', quality: 91 });
+    await p.screenshot({ path: 'test-results/403/board-' + name + '.jpg', quality: 91 });
   };
   const draw = (data) => p.evaluate((data) => window.render(data), data);
   const paths = {
@@ -78,6 +83,49 @@ try {
   await draw({ paths, focus: 't0' });
   await snap('rolling', 480);
   await snap('choices', 2200);
+  await p.evaluate(() => {
+    const stream = document.querySelector('canvas').captureStream(30);
+    const recorder = new MediaRecorder(stream, {
+        mimeType: 'video/webm',
+        videoBitsPerSecond: 2300000,
+      }),
+      chunks = [];
+    const data = new Promise(
+      (resolve) =>
+        (recorder.onstop = () => {
+          stream.getTracks().forEach((t) => t.stop());
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result.split(',')[1]);
+          reader.readAsDataURL(new Blob(chunks));
+        }),
+    );
+    recorder.ondataavailable = (e) => chunks.push(e.data);
+    window.finishClip = () => {
+      recorder.stop();
+      return data;
+    };
+    recorder.start();
+  });
+  await draw({
+    paths: {
+      ...paths,
+      t0: {
+        from: 8,
+        die: 2,
+        node: 15,
+        rollId: 'bridge',
+        shortcutUsed: true,
+        travelTrace: [8, 14, 15],
+        steps: 2,
+      },
+    },
+    focus: 't0',
+  });
+  await snap('bridge', 1370);
+  await snap('bridge-arrival', 1200);
+  const video = Buffer.from(await p.evaluate(() => window.finishClip()), 'base64');
+  assert.ok(video.length > 8000);
+  await writeFile('test-results/403/bridge.webm', video);
   assert.equal(await p.locator('.journey-zoom').count(), 1);
   for (let i = 1; i <= 6; i++) {
     const paths = {

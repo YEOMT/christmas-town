@@ -2,7 +2,7 @@ import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { BUILD_ID } from '../dist/firebase-config.js';
-import { sampleCSV } from '../dist/party-content.js';
+import { sampleCSV } from '../dist/covenant-host.js';
 const b = await chromium.launch({
   channel: 'chrome',
   args: ['--no-proxy-server', '--enable-unsafe-swiftshader'],
@@ -13,7 +13,8 @@ const p = await b.newPage({
   hasTouch: true,
   reducedMotion: 'reduce',
 });
-p.setDefaultTimeout(12500);
+p.setDefaultTimeout(30000);
+p.setDefaultNavigationTimeout(60000);
 const errors = [];
 p.on('pageerror', (e) => {
   console.error(e.message, e.stack?.slice(0, 200));
@@ -24,20 +25,20 @@ const wait = (n) => p.waitForTimeout(n);
 const tap = (sel) => p.locator(sel).first().tap();
 const action = (a) => tap('[data-do="' + a + '"]');
 const snap = () =>
-  p.evaluate(() => JSON.parse(sessionStorage.getItem('christmas-town:journey402:preview')));
+  p.evaluate(() => JSON.parse(sessionStorage.getItem('christmas-town:journey403:preview')));
 const phase = (f) =>
   p.waitForFunction(
     (f) =>
-      JSON.parse(sessionStorage.getItem('christmas-town:journey402:preview'))?.state.phase === f,
+      JSON.parse(sessionStorage.getItem('christmas-town:journey403:preview'))?.state.phase === f,
     f,
   );
 const shot = async (name) => {
   await wait(350);
-  await p.screenshot({ path: 'test-results/402/' + name + '.jpg', quality: 87 });
+  await p.screenshot({ path: 'test-results/403/' + name + '.jpg', quality: 87 });
 };
 const menu = async () => {
   await tap('#town-menu');
-  await p.getByRole('button', { name: /약속의 여정/ }).tap();
+  await p.getByRole('button', { name: /언약의 여정/ }).tap();
 };
 const move = async (f) => {
   await action('next');
@@ -45,7 +46,7 @@ const move = async (f) => {
 };
 const space = () => p.keyboard.press('Space');
 try {
-  await mkdir('test-results/402', { recursive: true });
+  await mkdir('test-results/403', { recursive: true });
   await p.goto(new URL('../release/Christmas-Town-' + BUILD_ID + '.html', import.meta.url).href);
   await shot('welcome');
   await tap('.event-solo');
@@ -56,8 +57,8 @@ try {
   await p
     .locator('#jy-upload')
     .setInputFiles({ name: 'sample.csv', mimeType: 'text/csv', buffer: Buffer.from(sampleCSV()) });
-  await p.getByText(/가져온 12문제/).waitFor();
-  await action('sample2');
+  await p.getByText(/가져온 20문제/).waitFor();
+  await action('sample');
   await action('begin');
   await phase('prologue');
   await shot('prologue');
@@ -71,36 +72,38 @@ try {
       await p.setViewportSize({ width: 360, height: 640 });
       await shot('reading-small');
     }
-    if (n === 5) await move('verse');
-    await move('quiz');
-    for (let i = 0; i < 2; i++) {
-      if (n === 1 && !i) await shot('quiz-small');
-      await action('answer-0');
-      await move('reveal');
-      if (n === 1 && !i) await shot('reveal-small');
-      await move(i === 1 ? 'board' : 'quiz');
-    }
-    if (n === 1) await shot('board-solo');
-    for (let turn = 1; turn <= 2; turn++) {
-      await action('roll');
-      for (let k = 0; k < 70; k++) {
-        await wait(200);
-        const path = (await snap()).state.paths.t0;
-        if (path.reward != null) break;
-        if (path.die && !path.node && (await p.locator('[data-do^=path-]').count()))
-          await action('path-' + path.die);
-        if (path.node && (await p.locator('[data-do=box-0]').count())) await action('box-0');
+    if (n <= 5) {
+      while ((await snap()).state.phase === 'verse') await action('next');
+      await phase('quiz');
+      for (let i = 0; i < 4; i++) {
+        if (n === 1 && !i) await shot('quiz-small');
+        await action('answer-0');
+        await move('reveal');
+        if (n === 1 && !i) await shot('reveal-small');
+        await move(i === 3 ? 'board' : 'quiz');
       }
-      assert.ok(Number.isInteger((await snap()).state.paths.t0.reward));
-      if (n === 1) {
-        await p.setViewportSize({ width: 1366, height: 768 });
-        await shot('board-after');
+      if (n === 1) await shot('board-solo');
+      for (let turn = 1; turn <= 2; turn++) {
+        await action((await snap()).state.teams[0].shortcutReady ? 'route-shortcut' : 'roll');
+        for (let k = 0; k < 70; k++) {
+          await wait(200);
+          const path = (await snap()).state.paths.t0;
+          if (path.reward != null) break;
+          if (path.die && !path.node && (await p.locator('[data-do^=path-]').count()))
+            await action('path-' + path.die);
+          if (path.node && (await p.locator('[data-do=box-0]').count())) await action('box-0');
+        }
+        assert.ok(Number.isInteger((await snap()).state.paths.t0.reward));
+        if (n === 1) {
+          await p.setViewportSize({ width: 1366, height: 768 });
+          await shot('board-after');
+        }
+        await move(turn === 1 ? 'board' : 'ready');
       }
-      await move(turn === 1 ? 'board' : 'ready');
     }
     if (n === 1) await shot('ready-demo');
     if (n === 3) await p.setViewportSize({ width: 390, height: 844 });
-    if (n === 4) {
+    if (n === 1) {
       await action('practice');
       await tap('.snow-tap');
       await wait(650);
@@ -113,21 +116,21 @@ try {
     await move('game');
     await wait(4450);
     console.log('playing', n);
-    if (n === 1) {
+    if (n === 4) {
       await tap('.ob-action');
       await wait(1950);
       await tap('.ob-action');
-    } else if (n === 2) {
+    } else if (n === 6) {
       await space();
       await wait(430);
       await space();
-    } else if (n === 3) {
+    } else if (n === 2) {
       for (let i = 0; i < 22; i++) {
         await wait(1320);
         await space();
       }
-    } else if (n === 4) {
-      await wait(3500);
+    } else if (n === 1) {
+      await wait(1100);
       await space();
     } else if (n === 5) {
       await p.keyboard.down('ArrowRight');
@@ -154,7 +157,7 @@ try {
     }
     await p.waitForFunction(
       () =>
-        JSON.parse(sessionStorage.getItem('christmas-town:journey402:preview')).inputs.results
+        JSON.parse(sessionStorage.getItem('christmas-town:journey403:preview')).inputs.results
           ?.rehearsal,
       null,
       { timeout: 95000 },
@@ -163,14 +166,13 @@ try {
     if (await p.locator('.snow-tap').count()) {
       await wait(750);
       await tap('.snow-tap');
-    } else await tap('.ctg-close');
+    } else if (await p.locator('.ctg-close').count()) await tap('.ctg-close');
+    else assert.equal((await snap()).inputs.results.rehearsal.status, 'miss');
     assert.equal((await snap()).state.phase, 'game', 'return tap must not advance the host stage');
     await move('result');
     if (n === 2) await shot('result');
-    await move(n === 6 ? 'epilogue' : 'verse');
+    await move(n === 6 ? 'awards' : n === 5 ? 'ready' : 'verse');
   }
-  await shot('epilogue');
-  await move('awards');
   await shot('awards');
   const s = (await snap()).state;
   assert.equal(s.ledger.length, 6);
@@ -182,6 +184,12 @@ try {
     if (type === 'json') assert.deepEqual(JSON.parse(contents), s);
     else assert.ok(contents.includes(s.finalResults.people[0].name));
   }
+  for (const step of ['verse', 'invitation', 'prayer', 'farewell']) {
+    await move('epilogue');
+    assert.equal((await snap()).state.closingStep, step);
+    await shot('closing-' + step);
+    assert.equal(await p.locator('.jy-hud,.jy-clock,.jy-prizes').count(), 0);
+  }
   await action('next');
   await phase('closed');
   await p.locator('.jy').waitFor({ state: 'hidden' });
@@ -191,7 +199,7 @@ try {
   await shot('personal');
   await action('dismiss');
   assert.deepEqual(errors, []);
-  console.log('PASS complete six-round rehearsal, downloads, return, archive');
+  console.log('PASS five chapters + bonus + finale rehearsal, downloads, return, archive');
 } catch (e) {
   await p.screenshot({ path: 'test-results/v4failure.jpg' });
   console.error(

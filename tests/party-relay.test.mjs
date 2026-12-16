@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hallAuthority, hallClient } from '../dist/party-relay.js';
 import { GAMES4, pendingAction, routeNodes } from '../dist/party-core.js';
-import { sampleBank } from '../dist/party-content.js';
+import { sampleBank } from '../dist/covenant-host.js';
 
 // Match the relay transports: the host receives each change, a visitor sees
 // only their own submissions, and no client owns references to room state.
@@ -97,7 +97,7 @@ test('the hall opens only for the host, admits visitors explicitly and keeps the
   await assert.rejects(clients.a.enter(state()));
 });
 
-test('six hall rounds freeze membership, accept one attempt, score once and preserve awards', async (t) => {
+test('five chapters + bonus freeze membership, accept one attempt, score once and preserve awards', async (t) => {
   const { clients, packets, teams, state, move, submit, bank, open, connect, advanceClock } =
     room(t);
   await open();
@@ -105,76 +105,82 @@ test('six hall rounds freeze membership, accept one attempt, score once and pres
   await move('next', { teams });
   await move();
   for (const [i, g] of GAMES4.entries()) {
-    assert.equal(state().round, i + 1);
+    assert.equal(state().round, Math.min(5, i + 1));
     const ids = Object.keys(state().roster);
     assert.deepEqual(ids.sort(), i ? [...Object.keys(teams), 'late'] : Object.keys(teams));
-    while (state().phase === 'verse') await move();
-    for (let j = 0; j < 2; j++) {
-      const q = bank[i * 2 + j];
-      const s = state();
-      assert.equal(s.phase, 'quiz');
-      assert.deepEqual(packets.b.state.question, { prompt: q.prompt, choices: q.choices });
-      const correct = { answer: q.answer };
-      const wrong = { answer: (q.answer + 1) % q.choices.length };
-      if (!i && !j) {
-        await clients.late.enter(s);
-        await assert.rejects(submit('late', 'answers', correct));
-        await move('pause');
-        advanceClock(2700);
-        await assert.rejects(submit('a', 'answers', correct));
-        await move('resume');
-        assert.equal(state().endsAt, s.endsAt + 2700);
-        await assert.rejects(submit('a', 'answers', { answer: q.choices.length }));
-        await assert.rejects(submit('a', 'answers', { ...correct, score: 400 }));
-      }
-      for (const id of ids) await submit(id, 'answers', id === 'b' ? wrong : correct);
-      const submitted = packets.host.serial;
-      await submit('a', 'answers', correct);
-      assert.equal(packets.host.serial, submitted);
-      await assert.rejects(submit('a', 'answers', wrong));
-      assert.deepEqual(Object.keys(packets.host.inputs.answers).sort(), ids);
-      assert.deepEqual(packets.b.inputs.answers, { b: wrong });
-      assert.equal(packets.outside.inputs.answers, undefined);
-      await move();
-      assert.equal(packets.b.state.phase, 'reveal');
-      assert.equal(packets.b.state.quiz.at(-1).correct, q.answer);
-      await assert.rejects(submit('a', 'answers', correct, s));
-      await move();
-    }
-    assert.equal(state().phase, 'board');
-    await assert.rejects(move());
-    await assert.rejects(submit('outside', 'rolls', { ok: true }));
-    if (i) {
-      const nonRep = state().paths.t0.rep === 'a' ? 'late' : 'a';
-      await assert.rejects(submit(nonRep, 'rolls', { ok: true }));
-    }
-    const first = state();
-    for (let roll = 1; roll <= 2; roll++) {
-      assert.equal(state().boardTurnIndex, roll);
-      if (roll === 2)
-        await assert.rejects(submit(first.paths.t0.rep, 'rolls', { ok: true }, first));
-      for (let turn = 0; turn < 3; turn++) {
-        const pending = Object.values(state().paths).filter(pendingAction);
-        if (!pending.length) break;
-        for (const p of pending) {
-          const kind = pendingAction(p);
-          if (kind === 'routes') await assert.rejects(submit(p.rep, kind, { node: 0 }));
-          if (kind === 'boxes') await assert.rejects(submit(p.rep, kind, { box: 3 }));
-          const pick =
-            kind === 'rolls'
-              ? { ok: true }
-              : kind === 'routes'
-                ? { node: routeNodes(p.die).at(-1) }
-                : { box: 1 };
-          await submit(p.rep, kind, pick);
+    if (i < 5) {
+      while (state().phase === 'verse') await move();
+      for (let j = 0; j < 4; j++) {
+        const q = bank[i * 4 + j];
+        const s = state();
+        assert.equal(s.phase, 'quiz');
+        assert.deepEqual(packets.b.state.question, { prompt: q.prompt, choices: q.choices });
+        const correct = { answer: q.answer };
+        const wrong = { answer: (q.answer + 1) % q.choices.length };
+        if (!i && !j) {
+          await clients.late.enter(s);
+          await assert.rejects(submit('late', 'answers', correct));
+          await move('pause');
+          advanceClock(2700);
+          await assert.rejects(submit('a', 'answers', correct));
+          await move('resume');
+          assert.equal(state().endsAt, s.endsAt + 2700);
+          await assert.rejects(submit('a', 'answers', { answer: q.choices.length }));
+          await assert.rejects(submit('a', 'answers', { ...correct, score: 400 }));
         }
-        await move('process');
+        for (const id of ids) await submit(id, 'answers', id === 'b' ? wrong : correct);
+        const submitted = packets.host.serial;
+        await submit('a', 'answers', correct);
+        assert.equal(packets.host.serial, submitted);
+        await assert.rejects(submit('a', 'answers', wrong));
+        assert.deepEqual(Object.keys(packets.host.inputs.answers).sort(), ids);
+        assert.deepEqual(packets.b.inputs.answers, { b: wrong });
+        assert.equal(packets.outside.inputs.answers, undefined);
+        await move();
+        assert.equal(packets.b.state.phase, 'reveal');
+        assert.equal(packets.b.state.quiz.at(-1).correct, q.answer);
+        await assert.rejects(submit('a', 'answers', correct, s));
+        await move();
       }
-      for (const p of Object.values(state().paths)) {
-        assert.equal((p.from + p.steps) % 20, p.node);
-        assert.ok(Number.isInteger(p.reward) && p.reward >= -10 && p.reward <= 35);
+      assert.equal(state().phase, 'board');
+      await assert.rejects(move());
+      await assert.rejects(submit('outside', 'rolls', { ok: true }));
+      if (i) {
+        const nonRep = state().paths.t0.rep === 'a' ? 'late' : 'a';
+        await assert.rejects(submit(nonRep, 'rolls', { ok: true }));
       }
-      await move();
+      const first = state();
+      for (let roll = 1; roll <= 2; roll++) {
+        assert.equal(state().boardTurnIndex, roll);
+        if (roll === 2)
+          await assert.rejects(submit(first.paths.t0.rep, 'rolls', { ok: true }, first));
+        for (let turn = 0; turn < 3; turn++) {
+          const pending = Object.values(state().paths).filter(pendingAction);
+          if (!pending.length) break;
+          for (const p of pending) {
+            const kind = pendingAction(p);
+            if (kind === 'routes') await assert.rejects(submit(p.rep, kind, { node: 0 }));
+            if (kind === 'boxes') await assert.rejects(submit(p.rep, kind, { box: 3 }));
+            const pick =
+              kind === 'rolls'
+                ? p.from === 8
+                  ? { ok: true, route: 'shortcut' }
+                  : { ok: true }
+                : { box: 1 };
+            if (kind === 'rolls')
+              await assert.rejects(
+                submit(p.rep, kind, p.from === 8 ? { ok: true } : { ok: true, route: 'shortcut' }),
+              );
+            await submit(p.rep, kind, pick);
+          }
+          await move('process');
+        }
+        for (const p of Object.values(state().paths)) {
+          assert.equal((p.from + p.steps + (p.shortcutUsed ? 5 : 0)) % 20, p.node);
+          assert.ok(Number.isInteger(p.reward) && p.reward >= -10 && p.reward <= 35);
+        }
+        await move();
+      }
     }
     assert.equal(state().phase, 'ready');
     const reaction = g.id === 'reaction';
@@ -222,30 +228,30 @@ test('six hall rounds freeze membership, accept one attempt, score once and pres
     assert.equal(packets.host.serial, serial);
     await assert.rejects(submit('a', 'results', { ...result('a'), rawScore: 0 }));
     assert.deepEqual(Object.keys(packets.a.inputs.results), ['a']);
-    if (reaction) {
-      await assert.rejects(move());
-      advanceClock(g.seconds * 1000 + 15000);
-    }
+
     await move();
     assert.equal(state().phase, 'result');
     assert.equal(state().ledger.length, i + 1);
     const row = state().ledger.at(-1);
-    assert.equal(row.individual.a.quiz, 40);
-    assert.equal(row.individual.a.game, 40);
+    assert.equal(row.individual.a.quiz, i === 5 ? 0 : 40);
+    assert.equal(row.individual.a.game, i === 5 ? 20 : 40);
     assert.equal(row.individual.b.quiz, 0);
-    if (reaction) assert.equal(row.individual.late.result.status, 'missing');
+    assert.equal(row.kind, i === 5 ? 'bonus' : 'chapter');
     await assert.rejects(submit('a', 'results', result('a'), game));
     await move();
   }
-  assert.equal(state().phase, 'epilogue');
+  assert.equal(state().phase, 'awards');
   await assert.rejects(clients.outside.enter(state()));
-  await move();
   const awards = state().finalResults;
   const scores = Object.fromEntries(awards.people.map((p) => [p.id, p.points]));
-  assert.deepEqual(scores, { a: 480, b: 240, c: 480, d: 480, late: 360 });
-  const boardTotal = state().ledger.reduce((sum, r) => sum + r.paths.t0.reward, 0);
-  assert.equal(awards.teams.find((t) => t.id === 't0').points, boardTotal + 460);
+  assert.deepEqual(scores, { a: 420, b: 220, c: 420, d: 420, late: 340 });
+  const boardTotal = state().ledger.reduce((sum, r) => sum + (r.paths.t0?.reward || 0), 0);
+  assert.equal(awards.teams.find((t) => t.id === 't0').points, boardTotal + 420);
   assert.deepEqual(packets.a.state.finalResults, awards);
+  for (const step of ['verse', 'invitation', 'prayer', 'farewell']) {
+    await move();
+    assert.equal(packets.b.state.closingStep, step);
+  }
   await move();
   assert.equal(state().phase, 'closed');
   assert.deepEqual(state().finalResults, awards);

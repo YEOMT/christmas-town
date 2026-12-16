@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createParty, advance, teamNames, standings4, beginGame } from '../dist/party-core.js';
-import { sampleBank } from '../dist/party-content.js';
+import { sampleBank } from '../dist/covenant-host.js';
 import { SIZE, TILES, balances, book, resolveBoard, recoverScores } from '../dist/journey-tiles.js';
 const players = ['a', 'b', 'c', 'd'].map((id) => ({ id, name: id }));
 const roster = { a: 't0', b: 't1', c: 't2', d: 't3' };
@@ -130,7 +130,7 @@ test('normalized team names, zero ties, stale turns and incompatible sessions', 
   assert.equal(teamNames(['  큰  별 ', '기쁨', '사랑', '소망'])[0], '큰 별');
   s.boardTurnId = 'r2';
   assert.throws(() => roll(s));
-  s.config.edition = 401;
+  s.config.edition = 402;
   assert.throws(() => advance(s, { type: 'skip' }, { now: 3 }));
 });
 test('technical failure blocks progression until approval, void or rematch without doubling credit', () => {
@@ -162,4 +162,112 @@ test('technical failure blocks progression until approval, void or rematch witho
   const cancelled = advance(result, { type: 'void' }, ctx);
   assert.equal(cancelled.teams[0].score, 0);
   assert.equal(cancelled.teams[0].distance, 0);
+});
+
+test('8 is the only crossing. A reservation costs exactly one pip, with no intermediate effects', () => {
+  const landed = fixture(7);
+  assert.equal(roll(landed).reward, 0);
+  assert.equal(landed.teams[0].shortcutReady, true);
+  const thru = fixture(6);
+  roll(thru, 3);
+  assert.equal(thru.teams[0].shortcutReady, false);
+  for (const [route, die, trace, reward] of [
+    ['shortcut', 1, [8, 14], undefined],
+    ['shortcut', 2, [8, 14, 15], 10],
+    ['normal', 2, [8, 9, 10], 5],
+    ['shortcut', 6, [8, 14, 15, 16, 17, 18, 19], 5],
+    ['shortcut', 5, [8, 14, 15, 16, 17, 18, 19, 0], 20],
+  ]) {
+    const s = fixture(8);
+    s.teams[0].shortcutReady = true;
+    s.departure = structuredClone(s.teams);
+    for (const input of [{ ok: true }, { ok: true, route: 'bogus' }, { ok: true, route, die }])
+      assert.throws(() => resolveBoard(s, 't0', input, 20, () => 0));
+    resolveBoard(s, 't0', { ok: true, route }, 20, () => die - 1);
+    const p = s.paths.t0;
+    assert.deepEqual(p.travelTrace, trace);
+    assert.equal(p.reward, reward);
+    assert.equal(p.diceSteps, die);
+    assert.equal(s.teams[0].shortcutReady, false);
+    assert.equal(s.teams[0].distance, trace.at(-1) || 20);
+    if (die === 1) {
+      assert.equal(p.awaitBox, true);
+      resolveBoard(s, 't0', { box: 1 }, 21, () => 1);
+    }
+    assert.throws(() => resolveBoard(s, 't0', { ok: true, route }, 22, () => 0));
+    assert.equal(s.scoreEvents.filter((e) => e.kind === 'lap').length, trace.at(-1) === 0 ? 1 : 0);
+    beginGame(s, 100);
+    const ctx = { players, bank, now: s.endsAt + 20000, inputs: {} };
+    const result = advance(s, { type: 'next' }, ctx);
+    const rematch = advance(result, { type: 'rematch' }, ctx);
+    assert.deepEqual(rematch.paths, s.paths);
+    const cancelled = advance(result, { type: 'void' }, ctx);
+    assert.equal(cancelled.teams[0].shortcutReady, true);
+    assert.equal(cancelled.teams[0].position, 8);
+  }
+  const end = fixture(7);
+  end.round = end.chapter = 5;
+  end.boardTurnIndex = 2;
+  end.teams[0].rollCount = 1;
+  assert.equal(roll(end).granted, false);
+  assert.equal(end.teams[0].shortcutReady, false);
+  const proxy = fixture(8);
+  proxy.teams[0].shortcutReady = true;
+  proxy.paths.t0.since = 100;
+  for (const route of [undefined, 'shortcut']) {
+    const s = advance(
+      proxy,
+      { type: 'process', team: 't0', route },
+      { players, bank, now: 10100, inputs: {} },
+    );
+    assert.equal(s.paths.t0.route, route || 'normal');
+    assert.match(s.audit.at(-1).action, /대리/);
+  }
+});
+test('bonus has an isolated ledger, fresh attempts and a single capped credit even after review', () => {
+  let s = fixture(6);
+  s.round = s.chapter = 5;
+  roll(s);
+  const act = (type, inputs = {}) =>
+    (s = advance(s, { type }, { players, bank, now: 20000, inputs }));
+  s.phase = 'ready';
+  act('skip');
+  const fifth = structuredClone(s.ledger[0]),
+    before = structuredClone(s.teams);
+  act('next');
+  assert.equal(s.gameId, 'tower');
+  act('next');
+  const prev = s.attempts.a;
+  const results = () =>
+    Object.fromEntries(
+      Object.keys(roster).map((id) => [
+        id,
+        {
+          attemptId: s.attempts[id],
+          gameId: s.gameId,
+          rulesVersion: s.rulesVersion,
+          rawScore: 5000,
+          status: 'ok',
+        },
+      ]),
+    );
+  act('next', { results: results() });
+  assert.equal(s.teams[0].score, before[0].score + 20);
+  act('rematch');
+  assert.deepEqual(s.teams, before);
+  act('next');
+  assert.notEqual(s.attempts.a, prev);
+  const scores = results();
+  Object.assign(scores.a, { status: 'technical', rawScore: 0 });
+  act('next', { results: scores });
+  assert.ok(s.review);
+  act('approve');
+  assert.throws(() => act('approve'));
+  assert.equal(s.scoreEvents.filter((e) => !e.void && e.kind === 'bonus').length, 4);
+  act('void');
+  assert.deepEqual(s.teams, before);
+  assert.deepEqual(s.ledger[0], fifth);
+  assert.equal(s.scoreEvents.find((e) => e.kind === 'gold').void, undefined);
+  assert.equal(s.ledger[1].kind, 'bonus');
+  assert.deepEqual(s.ledger[1].paths, {});
 });

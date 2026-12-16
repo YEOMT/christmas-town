@@ -1,3 +1,4 @@
+import { activeGame } from './party-core.js';
 import { openGame } from './games.js';
 import { openSnowGame } from './snow-games.js';
 
@@ -34,7 +35,7 @@ export function gameRunner(net, id, getProfile, notice) {
     old?.close();
   }
   function run(s, practice, done) {
-    const g = s.config.games[s.round - 1];
+    const g = activeGame(s);
     let completed = false;
     const options = {
       id: g.id,
@@ -112,7 +113,7 @@ export function gameRunner(net, id, getProfile, notice) {
           gameId: s.gameId,
           rulesVersion: s.rulesVersion,
           rawScore: result.rawScore ?? 0,
-          seconds: Math.min(s.config.games[s.round - 1].seconds, Math.max(0, result.seconds || 0)),
+          seconds: Math.min(activeGame(s).seconds, Math.max(0, result.seconds || 0)),
           status: result.status || 'ok',
           detail: (result.detail || '').slice(0, 80),
         };
