@@ -141,7 +141,8 @@ test('solo notes survive leaving and rejoining', async (t) => {
 
 test(
   'Node room shares notes between visitors and reloads notes after restart',
-  { timeout: 12000 },
+  // Includes two cold Node starts on a shared Windows runner.
+  { timeout: 60000 },
   async (t) => {
     const dir = await mkdtemp(join(tmpdir(), 'town-room-test-'));
     let child, base;

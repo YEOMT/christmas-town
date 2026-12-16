@@ -29,6 +29,7 @@ export const circuit = [
   [62, 76],
 ];
 const colors = {
+  shortcut: '#5a3a99',
   start: '#295472',
   star: '#127c83',
   gold: '#bf6219',
@@ -94,7 +95,16 @@ const ease = (x) => x * x * (3 - 2 * x);
 const lerp = (a, b, t) => a + (b - a) * t;
 const tau = 2 * Math.PI;
 function gem(g, kind) {
-  if (kind === 'shield') {
+  if (kind === 'shortcut') {
+    g.save();
+    g.strokeStyle = '#fff1cf';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.arc(0, 8, 10, Math.PI, Math.PI * 2);
+    g.stroke();
+    g.restore();
+    star(g, 0, -7, 7, '#ffdc62');
+  } else if (kind === 'shield') {
     polygon(
       g,
       [
@@ -269,6 +279,59 @@ function rail(g, pts, k, direction = 0) {
   g.stroke(path);
   g.restore();
 }
+// A single cubic centre line drives both the inlaid road and every rider.
+export function bridgePoint(points, t) {
+  const [x, y] = points[8],
+    [a, b] = points[14],
+    m = 1 - t;
+  return [x + (a - x) * (t * t * (3 - 2 * t)), y + (b - y) * (1 - m * m * m + 1.14 * t * m * m)];
+}
+function bridge(g, points, k, lit) {
+  g.save();
+  const path = Array.from({ length: 49 }, (_, i) => bridgePoint(points, i / 48));
+  g.beginPath();
+  for (const [x, y] of path) g.lineTo(x, y);
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  for (const [w, c] of [
+    [33, '#241e48b0'],
+    [28, lit ? '#fffad6' : '#ffce87'],
+    [22, lit ? '#8566ca' : '#463872'],
+  ]) {
+    g.strokeStyle = c;
+    g.lineWidth = w * k;
+    g.stroke();
+  }
+  g.setLineDash([2 * k, 9 * k]);
+  g.lineWidth = k * 2;
+  g.strokeStyle = '#a89bea';
+  g.stroke();
+  g.setLineDash([]);
+  for (const n of [0.17, 0.32, 0.5, 0.68, 0.84]) {
+    const [x, y] = bridgePoint(points, n),
+      [u, v] = bridgePoint(points, n + 0.01);
+    g.save();
+    g.translate(x, y);
+    g.rotate(Math.atan2(v - y, u - x));
+    g.scale(k, k);
+    if (n === 0.5) star(g, 0, 0, 9, '#fff1a6');
+    else
+      polygon(
+        g,
+        [
+          [-5, -6],
+          [0, -6],
+          [6, 0],
+          [0, 6],
+          [-5, 6],
+          [0, 0],
+        ],
+        '#ffed9a',
+      );
+    g.restore();
+  }
+  g.restore();
+}
 export function route(from, steps) {
   return Array.from({ length: steps + 1 }, (_, i) => (from + i) % 20);
 }
@@ -436,6 +499,7 @@ export function mountBoard(container) {
         }
         bg.restore();
       }
+      bridge(bg, points, k, false);
       rail(bg, [...points, points[0]], k);
     }
     buttons(true);
@@ -491,7 +555,9 @@ export function mountBoard(container) {
                   '팀 ' +
                   team.name +
                   (p?.die ? ' ' + p.die + '칸' : '') +
-                  (p?.reward ? ' · ' + p.reward + '점' : '')
+                  (p?.reward ? ' · ' + p.reward + '점' : '') +
+                  (p?.granted ? ' · 다음 턴 지름길 선택 가능' : '') +
+                  (p?.shortcutUsed ? ' · 별빛 다리 이용' : '')
                 );
               })
               .join(', '),
@@ -506,6 +572,8 @@ export function mountBoard(container) {
           rollId: current.rollId,
           roll,
           rolled: roll < 0,
+          track: current.travelTrace || route(current.from ?? 0, current.steps ?? current.die ?? 0),
+          shortcut: current.shortcutUsed,
           from: current.from ?? 0,
           steps: current.steps ?? current.die ?? 0,
         };
@@ -513,8 +581,10 @@ export function mountBoard(container) {
       if (e.node !== current.node) {
         e.node = current.node;
         e.walk = current.node != null && !fresh && !still ? e.roll + 980 : -1e5;
-        e.stop = e.walk + e.steps * 255;
-        if (e.from + e.steps >= 20) e.cross = e.walk + (20 - e.from) * 255;
+        const extra = e.shortcut ? 535 : 0;
+        e.stop = e.walk + e.steps * 255 + extra;
+        const crossing = e.track.indexOf(0, 1);
+        if (crossing > 0) e.cross = e.walk + crossing * 255 + extra;
       }
       if (e.reward !== current.reward) {
         e.reward = current.reward;
@@ -548,20 +618,55 @@ export function mountBoard(container) {
     const { teams, paths, round, focus, sound } = model;
     let fast = !!intro;
     if (!read) {
+      if (teams.some((v) => v.shortcutReady || paths[v.id]?.shortcutUsed))
+        bridge(g, points, k, true);
       const hot = teams.map((v) => paths[v.id]?.node).filter((n) => n != null);
       for (const [n, [x, y]] of points.entries()) {
         const size = k * (n === 0 ? 1.1 : 1);
         tile(g, x, y, size, rewardKind(round, n), hot.includes(n));
         if (n === 0) gateway(g, x, y, k);
       }
+      const [mx, my] = bridgePoint(points, 0.5);
+      const label = teams.some((v) => v.shortcutReady && !paths[v.id]?.die)
+        ? '일반길 또는 지름길 선택'
+        : '8 → 14  별빛 다리';
+      const font = Math.max(11, 15 * k),
+        width = font * (label.length * 0.86 + 1);
+      rect(
+        g,
+        mx - width / 2,
+        my + 14 * k,
+        width,
+        font * 1.65,
+        font * 0.7,
+        '#272147',
+        '#ffdf91',
+        1.5 * k,
+      );
+      text(g, label, mx, my + 14 * k + font * 0.83, font, '#ffedb9');
+      for (const n of [8, 14]) {
+        const [x, y] = points[n];
+        const yy = y + (n === 8 ? 1 : -1) * 30 * k;
+        oval(g, x + 16 * k, yy, Math.max(10, 13 * k), Math.max(8, 10 * k), '#201e45');
+        text(g, '' + n, x + 16 * k, yy, Math.max(11, 14 * k), '#ffe492');
+      }
       const groups = points.map(() => []);
       const poses = teams.map((team, i) => {
         const e = events.get(team.id);
         const n = e.node ?? e.from;
-        const track = route(e.from, e.steps);
-        const at = !animate
-          ? track.length - 1
-          : clamp((t - (e.walk ?? 0)) / 255, 0, track.length - 1);
+        const track = e.track;
+        const elapsed = t - (e.walk ?? 0);
+        const at = animate
+          ? clamp(
+              e.shortcut
+                ? elapsed < 790
+                  ? elapsed / 790
+                  : 1 + (elapsed - 790) / 255
+                : elapsed / 255,
+              0,
+              track.length - 1,
+            )
+          : track.length - 1;
         if (animate && e.cross && t >= e.cross && t < e.cross + 1500) {
           if (!e.rang && sound && audio) boardChime(audio, 'bell');
           e.rang = true;
@@ -596,8 +701,13 @@ export function mountBoard(container) {
           r = ease(q);
         const [x, y] = points[track[j]],
           [u, v] = points[track[j + 1] ?? n];
-        const px = lerp(x, u, r) + 2 * r * (1 - r) * (v - y) * 0.085,
-          py = lerp(y, v, r) + 2 * r * (1 - r) * (x - u) * 0.085;
+        const [px, py] =
+          e.shortcut && j === 0
+            ? bridgePoint(points, r)
+            : [
+                lerp(x, u, r) + 2 * r * (1 - r) * (v - y) * 0.085,
+                lerp(y, v, r) + 2 * r * (1 - r) * (x - u) * 0.085,
+              ];
         const moving = at > 0 && at < track.length - 1;
         if (
           n &&
@@ -722,6 +832,46 @@ export function mountBoard(container) {
             g.restore();
           }
         }
+      }
+
+      // Keep the bridge destination visible. Share one callout when several
+      // teams land together, with a pointer in each team's colour.
+      const arrivals = groups[8].filter(({ team, at }) => at && paths[team.id]?.granted);
+      if (arrivals.length) {
+        const [x, y] = points[8];
+        const size = Math.max(10, 14 * k);
+        const half = size * 4.15;
+        const cx = Math.max(x - w * 0.045, w * 0.195 + half);
+        const top = y + Math.max(20, 57 * k);
+        const ink = '#232044';
+        const gold = '#ffdc88';
+        for (const { team, px, py } of arrivals) {
+          const tail = clamp(px, cx - half + size, cx + half - size);
+          polygon(
+            g,
+            [
+              [tail - size * 0.62, top + 1],
+              [px, py + 15 * k],
+              [tail + size * 0.62, top + 1],
+            ],
+            team.color || gold,
+            gold,
+            Math.max(1, k),
+          );
+        }
+        rect(
+          g,
+          cx - half,
+          top,
+          half * 2,
+          size * 3.15,
+          size * 0.82,
+          ink,
+          gold,
+          Math.max(1, k * 1.6),
+        );
+        text(g, '다음 턴', cx, top + size * 0.93, size, gold);
+        text(g, '지름길 선택 가능', cx, top + size * 2.19, size, '#fffdf1');
       }
 
       for (const { team, i, e } of poses) {

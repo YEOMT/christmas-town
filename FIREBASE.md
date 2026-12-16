@@ -1,6 +1,6 @@
-# Firebase 연결과 검증 · v4.0.2
+# Firebase 연결과 검증 · v4.0.3
 
-공개 HTTPS 모임은 **dsclimb100**의 익명 인증과 [Realtime Database](https://console.firebase.google.com/project/dsclimb100/database/dsclimb100-default-rtdb/rules)를 사용합니다. 웹 앱 설정은 `dist/firebase-config.js`, 데이터베이스 주소는 `https://dsclimb100-default-rtdb.firebaseio.com`입니다. 2026년 12월 16일에 `yeomt.github.io`를 승인 도메인에 추가하고 규칙을 게시했습니다. 콘솔을 다시 열어 파일 내용과 비교했습니다. [검증 범위](RELEASE-4.0.2.md)를 확인하세요. GitHub Pages 전환은 별도입니다.
+공개 HTTPS 모임은 **dsclimb100**의 익명 인증과 [Realtime Database](https://console.firebase.google.com/project/dsclimb100/database/dsclimb100-default-rtdb/rules)를 사용합니다. 웹 앱 설정은 `dist/firebase-config.js`, 데이터베이스 주소는 `https://dsclimb100-default-rtdb.firebaseio.com`입니다. 2026년 12월 16일에 `yeomt.github.io`를 승인 도메인에 추가하고 402 규칙을 게시했습니다. 이번 판본의 운영 반영과 검증 결과는 [4.0.3 배포 기록](RELEASE-4.0.3.md)에서 확인하세요. GitHub Pages 전환은 별도입니다.
 
 ## 비용이 생기지 않도록 유지할 설정
 
@@ -40,11 +40,11 @@ firebase deploy --only database --project dsclimb100
 - `ribbons/{uid}/{location}`은 개인별 말씀 기록입니다. 여러 사람이 같은 쪽지를 찾아도 공동 수첩에는 한 장으로 집계합니다. 이전 `candles` 값은 무시하며 신규 기록은 차단합니다. 좌석과 정원은 각각 별도 예약을 쓰고, 접속 키와 함께 연결 종료 시 반납합니다.
 - 규칙은 쓰는 사람의 권한과 기록 형식 및 점수 범위를 검사합니다. 경기 중 발생한 물리 동작은 참가자의 브라우저에서 계산합니다. 경기 결과는 친목 행사 기준으로 사용해 주세요.
 
-### 약속의 여정
+### 언약의 여정
 
 - 서버가 인증한 방 개설자의 UID와 현재 제어 탭이 일치해야 진행할 수 있습니다. 문제은행은 `partyPrivate`에 두고, 참여자는 공개 상태와 본인 입력만 구독합니다. 퀴즈 정답은 공개 단계에만 전송됩니다.
 - `party/live` 트랜잭션이 팀별 합계·거리·보호막·진행 단계와 점수 원장을 함께 저장합니다. 주사위, 선물, 점수 계산은 진행자 앱이 담당합니다. 서버 규칙은 다른 참가자의 직접 변경과 재제출을 차단합니다. 임의로 변조한 진행자 코드나 참가자 물리 계산을 서버에서 재실행해 판별하지 않습니다.
-- `edition=402`인 새 여정만 진행하세요. 이전 여정을 덮어써 변환하지 않습니다. 두 번 굴릴 때마다 단계와 차례 ID가 바뀝니다. 스키와 볼링은 종목 규칙 2를 적용합니다. 기본 마을 통신 버전 4와 마을 공식 기록은 유지합니다.
+- `edition=403`은 새 행사방에서 시작합니다. 진행 중인 402 세션은 기존 클라이언트로 마치세요. 규칙은 같은 세션의 판본 변경을 금지합니다. 이전 여정을 덮어써 변환하지 않습니다. 두 번 굴릴 때마다 단계와 차례 ID가 바뀝니다. 스키와 볼링은 종목 규칙 2를 적용합니다. 기본 마을 통신 버전 4와 마을 공식 기록은 유지합니다.
 - 익명 계정은 브라우저 저장소에 묶입니다. 같은 프로필과 같은 주소로 다시 열고, 시크릿 창 또는 데이터 삭제를 피하세요. 행사 중에는 개설자 탭을 하나만 유지하세요. 운영 방을 마감해도 데이터는 남습니다.
 
 ## 로컬 검증
@@ -56,6 +56,7 @@ npm test
 npm run test:rules
 npm run test:room
 npm run test:peer
+npm run test:covenant-multi
 node tests/entry-ui.mjs
 ```
 

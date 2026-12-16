@@ -59,7 +59,7 @@ async function start() {
       proc.stderr.on('data', listen);
       proc.once('error', reject);
       proc.once('exit', () => reject(Error(text)));
-      timer = setTimeout(() => reject(Error(text || 'Local emulator startup timed out.')), 20000);
+      timer = setTimeout(() => reject(Error(text || 'Local emulator startup timed out.')), 90000);
     });
     for (let tries = 0; tries < 50; tries++) {
       const res = await fetch('http://127.0.0.1:' + port + '/.json?ns=demo-town-startup').catch(

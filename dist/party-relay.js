@@ -1,6 +1,7 @@
 // A single in-memory rehearsal authority for the existing LAN and browser
 // transports. No Firebase reads, secondary rooms or shared quiz answer keys.
-import { advance, createParty, pendingAction } from './party-core.js';
+import { validRoll } from './journey-tiles.js';
+import { activeGame, advance, createParty, pendingAction } from './party-core.js';
 import { parseBank } from './party-content.js';
 const check = (ok, msg = '진행 상황이 바뀌었어요. 다시 확인해 주세요.') => {
   if (!ok) throw Error(msg);
@@ -26,7 +27,10 @@ function validate(s, inputs, uid, type, v, now) {
       if (s.phase !== 'board' || path?.rep !== uid || pendingAction(path) !== type) return false;
       return type === 'boxes'
         ? [0, 1, 2].includes(v.box) && same(v, { box: v.box })
-        : same(v, { ok: true });
+        : validRoll(
+            s.teams.find((t) => t.id === s.roster[uid]),
+            v,
+          );
     case 'starts':
     case 'results': {
       if (
@@ -36,7 +40,7 @@ function validate(s, inputs, uid, type, v, now) {
       )
         return false;
       if (type === 'starts') return now <= s.endsAt && same(v, { attemptId: v.attemptId });
-      const g = s.config.games[s.round - 1];
+      const g = activeGame(s);
       return (
         !!inputs.starts?.[uid] &&
         now >= s.startsAt &&

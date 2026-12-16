@@ -1,4 +1,3 @@
-import { READINGS } from './journey-readings.js';
 // A hand-drawn paper diorama. Paint the static scenery once per size or era,
 // independent of the route animations and without network texture requests.
 import {
@@ -962,7 +961,7 @@ function pictureBook(g, i, page, w, h, rand) {
 }
 export function landscape(g, w, h, round, page) {
   const reading = page != null;
-  const i = reading ? (READINGS[page]?.background ?? round) : round;
+  const i = [0,1,1,2,3,4][round]??round;
   const rand = rng(1771 + i);
   const k = Math.min(w / 790, h / 515);
   g.lineCap = g.lineJoin = 'round';

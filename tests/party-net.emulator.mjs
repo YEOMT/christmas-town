@@ -89,11 +89,8 @@ function client(index) {
 }
 const path = (c, s) => data.ref(c.db, 'towns/' + room + (s ? '/' + s : ''));
 const denied = async (action) => assert.rejects(action, /permission.denied/i);
-const bank = Array.from({ length: 12 }, (_, i) => ({
-  prompt: '문제' + i,
-  choices: ['O', 'X'],
-  answer: i % 2,
-}));
+import { hostBank } from '../dist/covenant-host.js';
+const bank = hostBank();
 try {
   let h = await client(0).join('테스트');
   const guests = [await client(1).join()];
@@ -174,11 +171,17 @@ try {
   };
   const move = async (type = 'next', offset = 0) => {
     const { state: s, inputs } = h.live;
+    // Deterministically stop the first four teams at 8 for the cross-chapter route.
+    const orig = crypto.getRandomValues;
+    if (type === 'process' && s.round === 1)
+      crypto.getRandomValues = (arr) =>
+        arr instanceof Uint32Array ? arr.fill(3) : orig.call(crypto, arr);
     const next = advance(
       s,
       { type },
       { bank, inputs, hostId: h.uid, players, now: h.party.now() + offset },
     );
+    crypto.getRandomValues = orig;
     await h.party.commit(s, next, inputs);
     await sync(next);
   };
@@ -191,106 +194,125 @@ try {
   await move();
   await reload();
   for (let round = 1; round <= 6; round++) {
-    assert.equal(state().round, round);
+    assert.equal(state().round, Math.min(round, 5));
     assert.equal(Object.keys(state().roster).length, guests.length);
-    while (state().phase === 'verse') await move();
-    for (let i = 0; i < 2; i++) {
-      assert.equal(state().phase, 'quiz');
-      const quiz = state();
-      if (round === 1 && !i) {
-        late = await client(29).join();
-        await wait(
-          '30 clients, late arrival',
-          () => h.state.players.length === 30 && late.live?.state?.phaseId === quiz.phaseId,
-        );
-        assert.equal(quiz.roster[late.uid], undefined);
-        await assert.rejects(submit(late, 'answers', { answer: 0 }));
-        await assert.rejects(submit(b, 'answers', { answer: 2 }));
-        await move('pause');
-        await assert.rejects(submit(b, 'answers', { answer: 0 }));
-        await move('resume');
+    if (round <= 5) {
+      while (state().phase === 'verse') await move();
+      for (let i = 0; i < 4; i++) {
+        assert.equal(state().phase, 'quiz');
+        const quiz = state();
+        if (round === 1 && !i) {
+          late = await client(29).join();
+          await wait(
+            '30 clients, late arrival',
+            () => h.state.players.length === 30 && late.live?.state?.phaseId === quiz.phaseId,
+          );
+          assert.equal(quiz.roster[late.uid], undefined);
+          await assert.rejects(submit(late, 'answers', { answer: 0 }));
+          await assert.rejects(submit(b, 'answers', { answer: 4 }));
+          await move('pause');
+          await assert.rejects(submit(b, 'answers', { answer: 0 }));
+          await move('resume');
+          await denied(
+            data.set(path(b, 'party/live/inputs/answers/' + guests[1].uid), {
+              sessionId: quiz.sessionId,
+              phaseId: quiz.phaseId,
+              value: { answer: 1 },
+            }),
+          );
+        }
+        await all('answers', () => ({ answer: i }));
+        if (round === 1 && !i) {
+          await submit(b, 'answers', { answer: i });
+          await assert.rejects(submit(b, 'answers', { answer: 1 }));
+          await reload();
+          await assert.rejects(
+            h.party.commit(state(), { ...state(), revision: state().revision + 1 }, {}),
+          );
+          assert.deepEqual(Object.keys(b.live.inputs.answers), [b.uid]);
+        }
+        await move();
+        assert.equal(state().quiz[i].submitted, guests.length);
+        assert.ok(!('answers' in b.live.state.quiz[i]));
+        if (round === 1 && !i) {
+          await assert.rejects(h.party.commit(quiz, { ...quiz, revision: quiz.revision + 1 }));
+          await denied(
+            data.set(path(b, 'party/live/inputs/answers/' + b.uid), {
+              sessionId: quiz.sessionId,
+              phaseId: quiz.phaseId,
+              value: { answer: 1 },
+            }),
+          );
+        }
+        await move();
+      }
+      assert.equal(state().phase, 'board');
+      if (round === 1) {
+        const reps = new Set(Object.values(state().paths).map((path) => path.rep));
+        const supporter = guests.find((g) => !reps.has(g.uid));
+        assert.ok(supporter);
+        await assert.rejects(submit(supporter, 'rolls', { ok: true }));
+      }
+      const firstTurn = structuredClone(state());
+      for (let turn = 1; turn <= 2; turn++) {
+        assert.equal(state().boardTurnIndex, turn);
+        if (round === 2 && turn === 1) {
+          assert.ok(state().teams.every((t) => t.shortcutReady));
+          await reload();
+        }
+        const rep = byId(state().paths.t0.rep);
+        const ref = path(rep, 'party/live/inputs/rolls/' + rep.uid);
+        const receipt = {
+          sessionId: state().sessionId,
+          phaseId: state().phaseId,
+          roundId: state().roundId,
+          boardTurnId: state().boardTurnId,
+          value: { ok: true },
+        };
+        if (turn === 2) {
+          assert.notEqual(firstTurn.phaseId, state().phaseId);
+          await denied(data.set(ref, { ...receipt, boardTurnId: firstTurn.boardTurnId }));
+          await assert.rejects(rep.party.submit(firstTurn, 'rolls', { ok: true }));
+        }
+        await denied(data.set(ref, { ...receipt, value: { ok: true, die: 6 } }));
+        await denied(data.set(ref, { ...receipt, roundId: 'old' }));
+        await denied(data.set(path(rep, 'party/live/state/scores/t1/score'), 999));
+        await denied(data.set(path(rep, 'party/live/state/paths/t0/die'), 6));
         await denied(
-          data.set(path(b, 'party/live/inputs/answers/' + guests[1].uid), {
-            sessionId: quiz.sessionId,
-            phaseId: quiz.phaseId,
-            value: { answer: 1 },
+          data.set(ref, {
+            ...receipt,
+            value: state().teams[0].shortcutReady ? { ok: true } : { ok: true, route: 'shortcut' },
           }),
         );
-      }
-      await all('answers', () => ({ answer: i }));
-      if (round === 1 && !i) {
-        await submit(b, 'answers', { answer: i });
-        await assert.rejects(submit(b, 'answers', { answer: 1 }));
-        await reload();
-        await assert.rejects(
-          h.party.commit(state(), { ...state(), revision: state().revision + 1 }, {}),
+        let step = 0;
+        while (Object.values(state().paths).some(pendingAction)) {
+          const pending = Object.values(state().paths).filter(pendingAction);
+          await Promise.all(
+            pending.map((p) => {
+              const type = pendingAction(p);
+              return submit(
+                byId(p.rep),
+                type,
+                type === 'rolls'
+                  ? p.from === 8
+                    ? { ok: true, route: 'shortcut' }
+                    : { ok: true }
+                  : { box: 1 },
+              );
+            }),
+          );
+          await wait('board requests', () =>
+            pending.every((p) => h.live.inputs[pendingAction(p)]?.[p.rep]),
+          );
+          await move('process');
+          if (round === 1 && step === 0) await reload();
+          assert.ok(++step <= 3);
+        }
+        assert.ok(
+          state().teams.every((t) => t.rollCount === turn && t.position === t.distance % 20),
         );
-        assert.deepEqual(Object.keys(b.live.inputs.answers), [b.uid]);
+        await move();
       }
-      await move();
-      assert.equal(Object.keys(state().quiz[i].answers).length, guests.length);
-      if (round === 1 && !i) {
-        await assert.rejects(h.party.commit(quiz, { ...quiz, revision: quiz.revision + 1 }));
-        await denied(
-          data.set(path(b, 'party/live/inputs/answers/' + b.uid), {
-            sessionId: quiz.sessionId,
-            phaseId: quiz.phaseId,
-            value: { answer: 1 },
-          }),
-        );
-      }
-      await move();
-    }
-    assert.equal(state().phase, 'board');
-    if (round === 1) {
-      const reps = new Set(Object.values(state().paths).map((path) => path.rep));
-      const supporter = guests.find((g) => !reps.has(g.uid));
-      assert.ok(supporter);
-      await assert.rejects(submit(supporter, 'rolls', { ok: true }));
-    }
-    const firstTurn = structuredClone(state());
-    for (let turn = 1; turn <= 2; turn++) {
-      assert.equal(state().boardTurnIndex, turn);
-      const rep = byId(state().paths.t0.rep);
-      const ref = path(rep, 'party/live/inputs/rolls/' + rep.uid);
-      const receipt = {
-        sessionId: state().sessionId,
-        phaseId: state().phaseId,
-        roundId: state().roundId,
-        boardTurnId: state().boardTurnId,
-        value: { ok: true },
-      };
-      if (turn === 2) {
-        assert.notEqual(firstTurn.phaseId, state().phaseId);
-        await denied(data.set(ref, { ...receipt, boardTurnId: firstTurn.boardTurnId }));
-        await assert.rejects(rep.party.submit(firstTurn, 'rolls', { ok: true }));
-      }
-      await denied(data.set(ref, { ...receipt, value: { ok: true, die: 6 } }));
-      await denied(data.set(ref, { ...receipt, roundId: 'old' }));
-      await denied(data.set(path(rep, 'party/live/state/scores/t1/score'), 999));
-      await denied(data.set(path(rep, 'party/live/state/paths/t0/die'), 6));
-      let step = 0;
-      while (Object.values(state().paths).some(pendingAction)) {
-        const pending = Object.values(state().paths).filter(pendingAction);
-        await Promise.all(
-          pending.map((p) => {
-            const type = pendingAction(p);
-            return submit(
-              byId(p.rep),
-              type,
-              type === 'rolls' ? { ok: true } : type === 'routes' ? { node: p.die } : { box: 1 },
-            );
-          }),
-        );
-        await wait('board requests', () =>
-          pending.every((p) => h.live.inputs[pendingAction(p)]?.[p.rep]),
-        );
-        await move('process');
-        if (round === 1 && step === 0) await reload();
-        assert.ok(++step <= 3);
-      }
-      assert.ok(state().teams.every((t) => t.rollCount === turn && t.position === t.distance % 20));
-      await move();
     }
     await all('ready', () => ({ ok: true }));
     await move('next', round === 1 ? 0 : -4000);
@@ -311,7 +333,7 @@ try {
     await wait('countdown', () => Date.now() > game.startsAt);
     if (round === 1) {
       await reload();
-      await assert.rejects(submit(b, 'results', { ...score(b), gameId: 'reaction' }));
+      await assert.rejects(submit(b, 'results', { ...score(b), gameId: 'ski' }));
       await assert.rejects(submit(b, 'results', { ...score(b), attemptId: 'expired' }));
       await assert.rejects(submit(b, 'results', { ...score(b), rulesVersion: 333 }));
       await assert.rejects(submit(b, 'results', { ...score(b), rawScore: 17001 }));
@@ -336,13 +358,14 @@ try {
       game.gameId === 'reaction' && !i ? { ...score(g), status: 'early', rawScore: 0 } : score(g),
     );
     if (round === 1) {
-      await submit(b, 'results', score(b));
+      await submit(b, 'results', { ...score(b), status: 'early', rawScore: 0 });
       await assert.rejects(submit(b, 'results', { ...score(b), rawScore: 77 }));
     }
+    if (round === 6) await assert.rejects(submit(b, 'results', { ...score(b), rawScore: 100 }));
     await move();
-    if (round === 1) await reload();
-    if (round === 4) assert.equal(state().ledger.at(-1).individual[b.uid].result.status, 'early');
-    if (round === 4) {
+    if (round === 1 || round === 6) await reload();
+    if (round === 1) assert.equal(state().ledger.at(-1).individual[b.uid].result.status, 'early');
+    if (round === 1) {
       const oldRecord = score(b);
       await move('rematch');
       assert.equal(state().ledger.length, round - 1);
@@ -371,18 +394,42 @@ try {
     }
     await move();
   }
-  assert.equal(state().phase, 'epilogue');
-  await move();
+  assert.equal(state().phase, 'awards');
+  assert.equal(state().scoreEvents.filter((e) => e.kind === 'bonus' && !e.void).length, 4);
   assert.deepEqual(standings4(state()), state().finalResults);
   await reload();
   assert.deepEqual(state().finalResults, b.live.state.finalResults);
+  for (const step of ['verse', 'invitation', 'prayer', 'farewell']) {
+    await move();
+    assert.equal(b.live.state.closingStep, step);
+    if (step === 'prayer') await reload();
+  }
   await move();
   assert.equal(state().phase, 'closed');
   await assert.rejects(h.party.create(first, bank));
+  console.log('PASS 403 full closing');
   const second = createParty(players, teams, bank);
-  await h.party.create(second, bank);
+  // Simulate an unmodified 402 client's indexed fields in a separate session.
+  second.config.edition = 402;
+  for (const k of ['chapter', 'stageKind', 'sceneVersion', 'sceneIndex', 'closingStep'])
+    delete second[k];
+  for (const t of second.teams) delete t.shortcutReady;
+  Object.assign(second, {
+    phase: 'quiz',
+    question: { prompt: '기존 행사', choices: ['O', 'X'] },
+    startsAt: h.party.now() - 1000,
+    endsAt: h.party.now() + 25000,
+  });
+  await h.party.create(second, bank.slice(0, 12));
   await wait('fresh session', () => b.live?.state?.sessionId === second.sessionId);
   await denied(data.get(path(b, 'partyPrivate/' + first.sessionId)));
+  await submit(b, 'answers', { answer: 1 });
+  await wait('402 answer', () => h.live.inputs.answers?.[b.uid]?.answer === 1);
+  await assert.rejects(
+    h.party.commit(second, { ...first, sessionId: second.sessionId, revision: 2 }, h.live.inputs),
+  );
+  assert.equal(state().config.edition, 402);
+  console.log('PASS 402 answer, refused mid-session migration');
   const ended = await h.connection.send('closeEvent');
   assert.ok(ended.ok);
   await denied(
@@ -393,7 +440,7 @@ try {
     }),
   );
   console.log(
-    'PASS party-net: 30 clients, late join, host reloads, duplicate tab, member boundaries, private bank, six rounds, rematch, void, awards',
+    'PASS party-net: 30 clients, late join, host reloads, duplicate tab, member boundaries, private bank, 20 questions, shortcut, 5 chapters and bonus, rematch, void, awards',
   );
 } finally {
   for (const c of clients) c.connection?.close();

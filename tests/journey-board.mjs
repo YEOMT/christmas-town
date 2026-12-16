@@ -1,4 +1,5 @@
-import { readFile, mkdir } from 'node:fs/promises';
+import { recordFrames } from './record-frames.mjs';
+import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { rewardKind } from '../dist/journey-tiles.js';
@@ -7,7 +8,12 @@ for (let n = 1; n <= 6; n++) {
   assert.equal(upperFace(n), n);
   const tiles = Array.from({ length: 20 }, (_, i) => rewardKind(n, i));
   assert.equal(tiles[0], 'start');
-  assert.equal(new Set(tiles).size, 11);
+  assert.equal(new Set(tiles).size, 12);
+  assert.deepEqual(
+    tiles.flatMap((t, i) => (t === 'shortcut' ? [i] : [])),
+    [8],
+  );
+  assert.equal(tiles[14], 'gift');
   assert.deepEqual(
     tiles,
     Array.from({ length: 20 }, (_, i) => rewardKind(1, i)),
@@ -38,7 +44,7 @@ try {
     });
   });
   await p.goto('https://local.test/');
-  await mkdir('test-results/402', { recursive: true });
+  await mkdir('test-results/403', { recursive: true });
   await p.evaluate(async () => {
     const { mountBoard } = await import('./journey-board.js');
     const { modelDefaults } = await import('./character-styles.js');
@@ -65,7 +71,7 @@ try {
   const sleep = (ms) => p.waitForTimeout(ms);
   const snap = async (name, delay = 80) => {
     await sleep(delay);
-    await p.screenshot({ path: 'test-results/402/board-' + name + '.jpg', quality: 91 });
+    await p.screenshot({ path: 'test-results/403/board-' + name + '.jpg', quality: 91 });
   };
   const draw = (data) => p.evaluate((data) => window.render(data), data);
   const paths = {
@@ -78,6 +84,66 @@ try {
   await draw({ paths, focus: 't0' });
   await snap('rolling', 480);
   await snap('choices', 2200);
+  for (const [width, height] of [
+    [320, 234],
+    [1024, 600],
+  ]) {
+    await p.setViewportSize({ width, height });
+    await draw({
+      paths: {
+        ...paths,
+        t2: { from: 7, die: 1, node: 8, steps: 1, granted: true, reward: 0, rollId: 'gate' },
+      },
+      reduced: true,
+    });
+    assert.match(
+      await p.locator('canvas').first().getAttribute('aria-label'),
+      /다음 턴 지름길 선택 가능/,
+    );
+    await snap('gate-' + width);
+  }
+  await p.evaluate(() => {
+    const source = document.querySelector('canvas');
+    const copy = document.createElement('canvas');
+    copy.width = 768;
+    copy.height = 450;
+    const g = copy.getContext('2d', { alpha: false });
+    const frames = [];
+    const handle = setInterval(() => {
+      g.drawImage(source, 0, 0, copy.width, copy.height);
+      frames.push({
+        at: performance.now() / 1000,
+        data: copy.toDataURL('image/jpeg', 0.93).split(',')[1],
+      });
+    }, 40);
+    window.finishClip = () => {
+      clearInterval(handle);
+      return frames;
+    };
+  });
+  await draw({
+    paths: {
+      ...paths,
+      t0: {
+        from: 8,
+        die: 2,
+        node: 15,
+        rollId: 'bridge',
+        shortcutUsed: true,
+        travelTrace: [8, 14, 15],
+        steps: 2,
+      },
+    },
+    focus: 't0',
+  });
+  await snap('bridge', 1370);
+  await snap('bridge-arrival', 1200);
+  const frames = await p.evaluate(() => window.finishClip());
+  assert.ok(frames.length > 15);
+  const video = await recordFrames(p, frames, 768, 450);
+  console.log('bridge clip bytes', video.length);
+  assert.ok(video.length > 8000);
+  await writeFile('test-results/403/bridge.webm', video);
   assert.equal(await p.locator('.journey-zoom').count(), 1);
   for (let i = 1; i <= 6; i++) {
     const paths = {

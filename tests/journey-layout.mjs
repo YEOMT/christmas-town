@@ -31,7 +31,7 @@ try {
   await p.evaluate(async () => {
     const { journeySession } = await import('./party-client.js'),
       { createParty, advance, standings4 } = await import('./party-core.js'),
-      { sampleBank } = await import('./party-content.js');
+      { hostBank } = await import('./covenant-host.js');
     const players = Array.from({ length: 24 }, (_, i) => ({
       name:
         ['예꼬미', '성탄절', '기쁜소식', '첫눈', '은하별', '새벽별'][Math.floor(i / 4)] +
@@ -41,7 +41,7 @@ try {
       species: ['cat', 'robot', 'dog', 'rabbit'][(i + Math.floor(i / 4)) % 4],
     }));
     const teams = Object.fromEntries(players.map((p, i) => [p.id, 't' + (i % 4)]));
-    const bank = sampleBank(2);
+    const bank = hostBank();
     let state = createParty(players, teams, bank);
     const frames = {};
     const show = (key, patch = {}, inputs = {}) =>
@@ -56,7 +56,24 @@ try {
     show('lobby', { phase: 'lobby' });
     show('prologue');
     next();
-    show('verse', { verseId: 4, round: 4 });
+    show('verse', { chapter: 4, sceneIndex: 0, round: 4 });
+    for (const step of ['verse', 'invitation', 'prayer', 'farewell'])
+      show('end-' + step, {
+        phase: 'epilogue',
+        chapter: 5,
+        round: 5,
+        stageKind: 'bonus',
+        closingStep: step,
+      });
+    for (const [index, q] of bank.slice(12, 16).entries())
+      show('prophecy' + index, {
+        phase: 'reveal',
+        round: 4,
+        chapter: 4,
+        index: 0,
+        question: q,
+        quiz: [{ correct: q.answer, byTeam: {}, explanation: q.explanation }],
+      });
     next();
     const answers = Object.fromEntries(players.map((p, i) => [p.id, { answer: i % 3 }]));
     show('quiz', {}, { answers });
@@ -71,6 +88,10 @@ try {
     next();
     next({ answers });
     next();
+    for (let j = 0; j < 2; j++) {
+      next({ answers });
+      next();
+    }
     show('board');
     const { resolveBoard } = await import('./journey-tiles.js');
     const roll = (dice) => {
@@ -81,6 +102,11 @@ try {
     };
     roll([1, 2, 3, 4]);
     show('choices');
+    const bridge = structuredClone(state);
+    const lead = bridge.teams[0];
+    Object.assign(lead, { position: 8, distance: 8, shortcutReady: true });
+    bridge.paths.t0 = { from: 8, rep: 'u0', since: 0, turnId: bridge.boardTurnId };
+    show('bridge', bridge);
     next();
     roll([6, 3, 1, 6]);
     next();
@@ -131,6 +157,8 @@ try {
     [1092, 614],
     [768, 1024],
     [390, 844],
+    [360, 720],
+    [844, 390],
     [360, 640],
     [320, 568],
   ]) {
@@ -139,12 +167,21 @@ try {
     await p.evaluate((h) => window.role(h), host);
     for (const name of [
       'prologue',
+      'prophecy0',
+      'prophecy1',
+      'prophecy2',
+      'prophecy3',
+      'end-verse',
+      'end-invitation',
+      'end-prayer',
+      'end-farewell',
       'verse',
       'quiz',
       'four',
       'reveal',
       'board',
       'choices',
+      'bridge',
       'ready',
       'result',
       'awards',
@@ -152,11 +189,18 @@ try {
     ]) {
       const info = await p.evaluate((name) => {
         window.view(name);
+        if (
+          name.startsWith('end-') &&
+          document.querySelector('.jy-hud,.jy-clock,.jy-prizes,.jy [data-do^=answer]')
+        )
+          throw Error('closing HUD');
         const panel = document.querySelector('.jy-panel'),
           d = document.querySelector('dialog[open]');
         const delta = (el) => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight];
         const rects = [
-          ...document.querySelectorAll('footer button:not([hidden]),.jy-choices button'),
+          ...document.querySelectorAll(
+            'footer button:not([hidden]),.jy-choices button,[data-do^=route-]',
+          ),
         ].map((e) => e.getBoundingClientRect());
         return {
           panel: delta(panel),
@@ -175,11 +219,17 @@ try {
       )
         failures.push({ width, name, ...info });
       if (
+        ([1366, 1920, 320, 390].includes(width) &&
+          ['prologue', 'bridge', 'prophecy1', 'end-verse', 'end-invitation', 'end-prayer'].includes(
+            name,
+          )) ||
         (width === 1366 &&
           ['quiz', 'choices', 'verse', 'ready', 'result', 'awards'].includes(name)) ||
         (width === 390 && ['four', 'choices'].includes(name))
       ) {
-        await p.waitForTimeout(name === 'awards' ? 2600 : 180);
+        await p.waitForTimeout(
+          name === 'awards' ? 2600 : /end-|prologue|verse|prophecy/.test(name) ? 1350 : 220,
+        );
         await p.screenshot({ path: out + '/stage-' + width + '-' + name + '.jpg', quality: 89 });
       }
     }

@@ -8,7 +8,7 @@ export const TILES = Object.freeze([
   'star',
   'steal',
   'gold',
-  'gift',
+  'shortcut',
   'gamble',
   'star',
   'share',
@@ -23,6 +23,8 @@ export const TILES = Object.freeze([
 ]);
 export const SIZE = TILES.length;
 export const tileName = {
+  shortcut: '별빛 다리',
+  bonus: '보너스',
   start: '출발',
   star: '별빛',
   gift: '선물',
@@ -59,7 +61,7 @@ export function balances(s) {
   return totals;
 }
 export function recoverScores(s) {
-  if (s?.config?.edition !== 402) return s;
+  if (![402, 403].includes(s?.config?.edition)) return s;
   const totals = balances(s);
   for (const t of s.teams) t.score = totals[t.id];
   return s;
@@ -76,6 +78,7 @@ export function book(s, id, kind, deltaByTeam, actorTeam, now, targetTeam = null
   }
   s.scoreEvents.push({
     eventId,
+    roundId: s.roundId,
     sessionId: s.sessionId,
     round: s.round,
     boardTurnId: s.phase === 'board' ? s.boardTurnId : null,
@@ -91,6 +94,13 @@ export function boardDelta(s, id, round = s.round) {
     .filter((e) => !e.void && e.round === round && e.boardTurnId)
     .reduce((n, e) => n + (e.deltaByTeam[id] || 0), 0);
 }
+export const canChoose = (t) => t?.position === 8 && t.shortcutReady === true;
+export function validRoll(t, v) {
+  if (!v || v.ok !== true) return false;
+  return canChoose(t)
+    ? Object.keys(v).length === 2 && ['normal', 'shortcut'].includes(v.route)
+    : Object.keys(v).length === 1;
+}
 export function resolveBoard(s, id, request, now, draw) {
   const p = s.paths[id],
     t = s.teams.find((v) => v.id === id),
@@ -105,15 +115,18 @@ export function resolveBoard(s, id, request, now, draw) {
   };
   function travel(n) {
     const old = t.laps;
-    t.distance += n;
-    t.position = t.distance % SIZE;
+    for (let i = 0; i < n; i++) {
+      t.distance += p.shortcutUsed && p.steps === 0 ? 6 : 1;
+      t.position = t.distance % SIZE;
+      p.travelTrace.push(t.position);
+      p.steps++;
+    }
     t.laps = Math.floor(t.distance / SIZE);
-    p.steps += n;
     p.node = t.position;
     if (t.laps > old) credit('lap', 20 * (t.laps - old));
   }
   if (!p.die) {
-    if (request.ok !== true || t.rollCount !== s.boardTurnIndex - 1)
+    if (!validRoll(t, request) || t.rollCount !== s.boardTurnIndex - 1)
       throw Error('다시 굴릴 수 없어요.');
     p.die = draw(6) + 1;
     p.rollId = prefix;
@@ -121,6 +134,11 @@ export function resolveBoard(s, id, request, now, draw) {
     p.effects = [];
     p.net = 0;
     p.steps = 0;
+    p.route = request.route ?? 'normal';
+    p.shortcutUsed = p.route === 'shortcut';
+    p.travelTrace = [t.position];
+    p.diceSteps = p.die;
+    t.shortcutReady = false;
     travel(p.die);
     if (TILES[p.node] === 'express') {
       credit('express', 0);
@@ -143,7 +161,9 @@ export function resolveBoard(s, id, request, now, draw) {
     credit('guard', 0, {}, v.id);
     return true;
   };
-  if (kind === 'steal') {
+  if (kind === 'shortcut') {
+    p.granted = t.shortcutReady = !(s.round === 5 && s.boardTurnIndex === 2);
+  } else if (kind === 'steal') {
     const v = active.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))[0];
     if (!v) credit(kind, 0);
     else if (!guard(v)) {

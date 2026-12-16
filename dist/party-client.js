@@ -1,6 +1,6 @@
 import { primeCountdown, releaseCountdown } from './snow-games.js';
 import { drawPortrait, drawAvatar } from './avatar.js';
-import { sampleBank, sampleCSV, parseBank, csv } from './party-content.js';
+import { parseBank, csv } from './party-content.js';
 import { createParty, advance, pendingAction, boardPending } from './party-core.js';
 import { safe, setupPage, btn, topbar, mainContent, footer } from './party-pages.js';
 import { gameRunner } from './party-runner.js';
@@ -22,7 +22,7 @@ function exportFile(name, text) {
 }
 export function resultCSV(s) {
   const rows = [
-    ['구분', '순위', '이름', '팀', '누적 별', '라운드', '퀴즈', '보드', '게임', '원기록', '상태'],
+    ['구분', '순위', '이름', '팀', '누적 별', '경기', '퀴즈', '보드', '게임', '원기록', '상태'],
   ];
   const { people, teams } = s.finalResults;
   const team = (id) => s.teams.find((t) => t.id === id).name;
@@ -38,7 +38,7 @@ export function resultCSV(s) {
           p.name,
           team(r.roster[p.id]),
           '',
-          r.round,
+          r.kind === 'bonus' ? '보너스' : r.round,
           i.quiz,
           r.paths[p.team]?.reward || 0,
           i.game,
@@ -49,12 +49,12 @@ export function resultCSV(s) {
   }
   rows.push(
     [],
-    ['사건 ID', '시대', '차례 ID', '종류', '주체', '대상', ...s.teams.map((t) => t.name), '상태'],
+    ['사건 ID', '경기', '차례 ID', '종류', '주체', '대상', ...s.teams.map((t) => t.name), '상태'],
   );
   for (const e of s.scoreEvents || [])
     rows.push([
       e.eventId,
-      e.round,
+      e.kind === 'bonus' ? '보너스' : e.round,
       e.boardTurnId || '',
       e.kind,
       team(e.actorTeam),
@@ -83,10 +83,12 @@ export function journeySession({
   const host = solo || getTown().hostId === id;
   const modal = document.createElement('dialog');
   modal.className = 'jy';
-  modal.setAttribute('aria-label', '약속의 여정');
+  modal.setAttribute('aria-label', '언약의 여정');
   document.body.appendChild(modal);
   const players = () => (solo ? [{ ...getProfile(), id }] : getTown().players);
-  const draft = { teams: {}, bank: sampleBank(), sample: true, quizSeconds: 25 };
+  let content, ownAnswer;
+  const answerKey = (s) => 'journey:my-answer:' + s.sessionId + ':' + id;
+  const draft = { teams: {}, bank: [], sample: true, quizSeconds: 25 };
   const runner = gameRunner(net, id, getProfile, notice);
   let celebrate = false,
     finishShow,
@@ -206,6 +208,7 @@ export function journeySession({
       players: present(),
       draft,
       stored: snap?.state,
+      ownChoice: ownAnswer?.choice,
       personal,
       celebrate,
       practiced: practiceKey === snap?.state?.phaseId,
@@ -260,6 +263,7 @@ export function journeySession({
       } catch {}
     }
     const ctx = context();
+    if (s?.phase === 'epilogue') stopShow();
     if (view === 'setup') {
       lastPlayers = '';
       modal.innerHTML = setupPage(ctx) + '<div class="jy-notice" role="status"></div>';
@@ -272,7 +276,7 @@ export function journeySession({
           (!!s.roster[id] && s.phase === 'game') ||
           !host,
       );
-      const mode = reading ? 'reading' : s.phase === 'board' ? 'board' : 'stage';
+      const mode = reading ? 'story' : s.phase === 'board' ? 'board' : 'stage';
       if (lastKey !== s.phaseId) {
         board?.destroy();
         board = null;
@@ -283,7 +287,7 @@ export function journeySession({
           '<header></header><main class="jy-main jy-' +
           mode +
           '"><div class="jy-scene"></div><div class="jy-panel"></div></main><footer></footer><div class="jy-manage" hidden></div><div class="jy-notice" role="status"></div>';
-        if (mode !== 'stage' || s.phase === 'awards' || (s.phase === 'closed' && s.finalResults))
+        if (mode === 'board' || s.phase === 'awards' || (s.phase === 'closed' && s.finalResults))
           board = mountBoard(q('.jy-scene'));
       }
       q('header').innerHTML = topbar(s, ctx);
@@ -306,7 +310,7 @@ export function journeySession({
       const ready = false;
       board?.update({
         round: s.round || 1,
-        verseIndex: s.verseId,
+
         viewerTeam: team,
         teams: s.teams
           .filter((t) => reading || s.paths[t.id])
@@ -390,7 +394,7 @@ export function journeySession({
         ? ''
         : s.phase === 'result'
           ? btn('rematch', '이 경기 무효 · 전원 재경기') +
-            btn('void', '기술 장애 · 이번 라운드 무효')
+            btn('void', s.stageKind === 'bonus' ? '보너스만 무효' : '기술 장애 · 이번 장 무효')
           : ['game', 'board', 'ready', 'quiz'].includes(s.phase)
             ? btn('skip', '현재 단계 마감')
             : '') +
@@ -426,17 +430,27 @@ export function journeySession({
       gauge?.classList.toggle('urgent', left > 0 && left <= 5);
       if (s.phase === 'quiz' && left <= 0 && !s.paused && q('[data-do=next]'))
         q('[data-do=next]').disabled = false;
-      if (left <= 0 && s.phase === 'quiz')
+      if (left <= 0 && s.phase === 'quiz') {
         modal.querySelectorAll('[data-do^=answer-]').forEach((b) => (b.disabled = true));
+        const hint = q('footer > span');
+        if (hint && !s.paused && hint.textContent !== '정답 공개를 기다려요')
+          hint.textContent = '정답 공개를 기다려요';
+      }
       if (s.phase === 'game' && left < -15) {
         const b = !s.paused && q('[data-do=next]');
         if (b) b.disabled = false;
       }
     }
     modal.querySelectorAll('.proxy').forEach((b) => {
-      const seconds = Math.ceil((s.paths[b.dataset.do.slice(6)].since + 10000 - now) / 1000);
+      const [, team, route] = b.dataset.do.split('-');
+      const seconds = Math.ceil((s.paths[team].since + 10000 - now) / 1000);
       b.disabled = seconds > 0;
-      b.textContent = seconds > 0 ? seconds + '초 후 대리' : '대신 선택';
+      const label = route
+        ? '지름길'
+        : s.teams.find((t) => t.id === team).shortcutReady
+          ? '일반길'
+          : '대신 선택';
+      b.textContent = label + (seconds > 0 ? ' ' + seconds + '초' : '');
     });
   }
   function tick() {
@@ -537,9 +551,14 @@ export function journeySession({
       return render();
     }
     if (action === 'template')
-      return exportFile('Christmas-Town-quiz.csv', sampleCSV(draft.bank.length / 6));
-    if (action.startsWith('sample')) {
-      draft.bank = sampleBank(Number(action.at(-1)));
+      return exportFile('Covenant_Journey_Quiz_20_Questions.csv', content.sampleCSV());
+    if (action === 'template-json')
+      return exportFile(
+        'Covenant_Journey_Quiz_20_Questions.json',
+        JSON.stringify(content.sampleBank(), null, 2),
+      );
+    if (action === 'sample') {
+      draft.bank = content.hostBank();
       draft.sample = true;
       return render();
     }
@@ -564,6 +583,8 @@ export function journeySession({
           render();
         }
       });
+    if (['route-normal', 'route-shortcut'].includes(action))
+      return submit('rolls', { ok: true, route: action.slice(6) });
     if (action === 'roll') return submit('rolls', { ok: true });
     if (action === 'ready') {
       if (s.gameId === 'reaction') primeCountdown();
@@ -571,7 +592,8 @@ export function journeySession({
     }
     if (action.startsWith('box-')) return submit('boxes', { box: +action.slice(4) });
     if (action.startsWith('answer-')) return submit('answers', { answer: +action.slice(7) });
-    if (action.startsWith('proxy-')) return command({ type: 'process', team: action.slice(6) });
+    if (action.startsWith('proxy-'))
+      return command({ type: 'process', team: action.split('-')[1], route: action.split('-')[2] });
     const warning = {
       approve: '중단된 기록을 0점으로 확정할까요?',
       skip:
@@ -579,7 +601,10 @@ export function journeySession({
           ? '남은 팀의 차례만 대신 진행할까요?'
           : '지금 마감할까요? 아직 받지 못한 기록은 0점으로 처리해요.',
       rematch: '이번 종목의 모든 기록을 무효로 하고 전원이 다시 할까요?',
-      void: '이번 라운드의 퀴즈, 보드, 게임을 모두 0점으로 처리할까요?',
+      void:
+        s.stageKind === 'bonus'
+          ? '보너스만 무효로 할까요?'
+          : '이번 장의 퀴즈, 보드, 게임을 모두 0점으로 처리할까요?',
       abort: '시상 없이 모두 마을로 돌아갈까요? 지금 진행 중인 경기는 복구할 수 없어요.',
     };
     if (warning[action] && !confirm(warning[action])) return;
@@ -600,6 +625,22 @@ export function journeySession({
     }
     return command({ type: action });
   }
+  modal.addEventListener('keydown', (e) => {
+    if (
+      !['prologue', 'verse', 'epilogue'].includes(snap?.state?.phase) ||
+      manage ||
+      e.repeat ||
+      e.altKey ||
+      e.ctrlKey ||
+      e.metaKey
+    )
+      return;
+    const action = { ArrowLeft: 'back', ArrowRight: 'next' }[e.key];
+    if (action) {
+      e.preventDefault();
+      q('footer [data-do="' + action + '"]')?.click();
+    }
+  });
   modal.addEventListener('click', (e) => {
     const b = e.target.closest('[data-do]');
     if (b && !b.disabled) click(b.dataset.do).catch(notice);
@@ -622,7 +663,7 @@ export function journeySession({
     try {
       const file = el.files[0];
       if (file.size > 131072) throw Error('128KB 이하만 불러올 수 있어요.');
-      const bank = parseBank(await file.text());
+      const bank = content.hostBank(parseBank(await file.text()));
       draft.bank = bank;
       draft.sample = false;
       render();
@@ -658,10 +699,31 @@ export function journeySession({
         if (cached?.session === next.state.sessionId && cached.teams) draft.teams = cached.teams;
       } catch {}
     }
-    if (next.state && next.state.config?.edition !== 402 && next.state.phase !== 'closed') {
+    if (next.state && next.state.config?.edition !== 403 && next.state.phase !== 'closed') {
       if (!snap?.state) notice('이전 버전의 여정입니다. 새 모임을 열어 주세요.');
       setGate(false);
       return;
+    }
+    const current = next.state;
+    if (current?.phase === 'quiz' || current?.phase === 'reveal') {
+      const tag = current.roundId + '-' + current.index;
+      const choice = next.inputs.answers?.[id]?.answer;
+      if (Number.isInteger(choice)) {
+        ownAnswer = { tag, choice };
+        try {
+          sessionStorage.setItem(answerKey(current), JSON.stringify(ownAnswer));
+        } catch {}
+      } else if (ownAnswer?.tag !== tag) {
+        try {
+          ownAnswer = JSON.parse(sessionStorage.getItem(answerKey(current)));
+        } catch {}
+        if (ownAnswer?.tag !== tag) ownAnswer = null;
+      }
+    } else if (current?.phase === 'closed') {
+      ownAnswer = null;
+      try {
+        sessionStorage.removeItem(answerKey(current));
+      } catch {}
     }
     snap = next;
     setGate(canEnter());
@@ -682,7 +744,7 @@ export function journeySession({
   });
   return {
     isOpen: canEnter,
-    open() {
+    async open() {
       if (!snap) return showError('행사 연결을 확인하고 있어요. 잠시 후 다시 눌러 주세요.');
       if (!host) {
         if (!canEnter()) return showError('다음 여정을 기다려 주세요.');
@@ -690,6 +752,15 @@ export function journeySession({
           net.enter(snap.state).catch(notice);
           return;
         }
+      }
+      if (host && !active() && !content) {
+        try {
+          content = await import('./covenant-host.js');
+          draft.bank = content.hostBank();
+        } catch {
+          return showError('문제 파일을 열지 못했어요. 다시 접속해 주세요.');
+        }
+        if (closed) return;
       }
       show(active() ? 'party' : 'setup');
     },

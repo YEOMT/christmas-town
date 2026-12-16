@@ -1823,3 +1823,304 @@ dialog.jy .jy-choices .picked:not(.good) {
     color: #ffdf91;
   }
 }
+
+/* Covenant journey · illustrated spreads and the quiet closing service */
+.jy .jy-story .jy-scene,
+.jy[data-phase='epilogue'] > header,
+.jy[data-phase='epilogue'] > footer:empty {
+  display: none;
+}
+.jy .jy-story .jy-panel,
+.jy[data-phase='reveal'] .jy-panel {
+  padding: clamp(10px, 2vh, 28px) 3vw;
+}
+.jy .cj-page {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1.13fr 1fr;
+  width: 100%;
+  max-width: 96vw;
+  gap: 3.2vw;
+  margin: auto;
+}
+.jy .cj-page article {
+  display: grid;
+  align-content: center;
+  gap: clamp(8px, 1.6vh, 26px);
+  text-align: center;
+  text-wrap: balance;
+}
+.jy .cj-page h1,
+.jy .cj-answer {
+  font-size: clamp(27px, min(3.5vw, 5.7vh), 76px);
+  font-weight: 900;
+  letter-spacing: -0.05em;
+  line-height: 1.19;
+  margin: 0;
+}
+.jy .cj-art {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.5;
+  object-fit: cover;
+  border-radius: clamp(14px, 2vw, 40px);
+  box-shadow:
+    0 0 0 1px #f2d3929c,
+    0 12px 36px #070e2d71;
+}
+.jy .cj-book,
+.jy .cj-page cite,
+.jy .cj-answer {
+  color: #ffda8b;
+  font-style: normal;
+}
+.jy .cj-page cite {
+  font-size: 1.13em;
+}
+.jy .cj-page blockquote {
+  font-size: clamp(22px, min(2.22vw, 3.95vh), 54px);
+  font-family: 'Batang', 'AppleMyungjo', serif;
+  font-weight: bold;
+  line-height: 1.58;
+  letter-spacing: -0.034em;
+  margin: 0;
+  color: #fffdf8;
+}
+.jy .cj-page p {
+  margin: 0;
+}
+.jy .cj-caption {
+  font-size: clamp(18px, min(2.05vw, 3.4vh), 42px);
+  color: #d8e7fb;
+  line-height: 1.55;
+}
+.jy .cj-page blockquote + .cj-caption {
+  font-size: 1em;
+}
+.jy .cj-credit {
+  font-size: max(12px, 0.72em);
+  color: #b8c6df;
+}
+.jy .cj-reveal {
+  margin: auto;
+  width: 100%;
+  display: grid;
+  text-align: center;
+  gap: 1.6vh;
+}
+.jy .cj-reveal .cj-art {
+  max-height: 47vh;
+}
+.jy .cj-reveal .cj-page {
+  grid-template-columns: 0.88fr 1.12fr;
+}
+.jy .cj-reveal .cj-page blockquote {
+  font-size: clamp(18px, min(1.97vw, 3.45vh), 42px);
+}
+.jy .cj-scores {
+  display: flex;
+  justify-content: center;
+  gap: 0.5em;
+}
+.jy .cj-scores > div {
+  border-radius: 1em;
+  background: #ffffff11;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  text-align: left;
+  align-items: center;
+  gap: 0.2em 0.4em;
+  padding: 0.55em 0.9em;
+  min-width: 0;
+}
+.jy .cj-scores .jy-team {
+  grid-column: 1/-1;
+}
+.jy .cj-scores > div > span:not(.jy-team) {
+  font-size: 0.85em;
+}
+.jy .jy-question .cj-art {
+  width: clamp(62px, 10vw, 138px);
+  max-height: 10vh;
+  border-radius: 12px;
+}
+.jy .jy-context {
+  gap: 0.6em;
+}
+.jy .jy-table.cj-bonus > div {
+  grid-template-columns: 2fr 1fr 1fr;
+}
+.jy .jy-teamline aside:has([data-do^='route-']) {
+  display: flex;
+  gap: 0.35em;
+  flex-wrap: wrap;
+}
+.jy .jy-teamline aside [data-do^='route-'],
+.jy .jy-teamline .proxy {
+  min-height: 44px;
+  min-width: 44px;
+  flex: 1;
+  padding: 6px;
+  font-size: max(14px, 0.92em);
+}
+.jy .cj-close {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin: auto;
+}
+.jy .cj-close .cj-art {
+  position: fixed;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  filter: brightness(0.52);
+  object-position: 50% 72%;
+  z-index: -1;
+  border-radius: 0;
+}
+.jy .cj-close article {
+  width: min(92%, 48em);
+  padding: 1.3em;
+  border-radius: 2em;
+  background: linear-gradient(#101a33b0, #0b1121dc);
+  box-shadow: 0 0 55px #101a33a6;
+}
+.jy .cj-close h1 {
+  color: #ffdb92;
+}
+.jy .cj-close blockquote {
+  font-size: clamp(24px, min(3.35vw, 6vh), 78px);
+}
+.jy .cj-close .cj-caption {
+  color: #fffdf6;
+}
+.jy .cj-close.invitation .cj-caption {
+  font-size: clamp(18px, min(2.1vw, 3.65vh), 48px);
+}
+.jy .cj-close.invitation p + p {
+  margin-top: 0.35em;
+}
+.jy .cj-close.prayer .cj-caption {
+  font-size: clamp(18px, min(2.4vw, 4.1vh), 55px);
+}
+.jy[data-phase='epilogue'] > footer {
+  background: #10192ad9;
+  border: 0;
+}
+.jy[data-phase='epilogue'] > footer button.primary {
+  background: #ffefd4;
+  color: #243048;
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.still) .jy .cj-answer {
+    animation: cj-answer 0.4s ease-out both;
+  }
+  html:not(.still) .jy .cj-page {
+    animation: cj-rise 0.65s ease-out both;
+  }
+  html:not(.still) .jy .cj-reveal .cj-page {
+    animation-delay: 0.47s;
+  }
+  html:not(.still) .jy .cj-close {
+    animation: cj-light 1.2s ease-out both;
+  }
+}
+@keyframes cj-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes cj-light {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes cj-answer {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+  70% {
+    transform: scale(1.03);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (max-aspect-ratio: 1/1), (max-width: 630px) {
+  .jy .cj-page:not(.cj-close),
+  .jy .cj-reveal .cj-page {
+    grid-template-columns: 100%;
+    gap: 12px;
+  }
+  .jy .cj-page:not(.cj-close) .cj-art {
+    max-height: 32dvh;
+    max-width: 54dvh;
+    margin: auto;
+  }
+  .jy .cj-page article {
+    gap: 8px;
+  }
+  .jy .cj-page h1,
+  .jy .cj-answer {
+    font-size: clamp(22px, 5.9vw, 38px);
+  }
+  .jy .cj-page blockquote {
+    font-size: clamp(18px, 5vw, 30px);
+    line-height: 1.49;
+  }
+  .jy .cj-caption {
+    font-size: clamp(17px, 4.7vw, 27px);
+  }
+  .jy .cj-close article {
+    width: 100%;
+    padding: 0.75em;
+    border-radius: 1em;
+  }
+  .jy .cj-scores {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    font-size: 14px;
+  }
+  .jy .cj-scores > div {
+    padding: 0.42em 0.65em;
+  }
+  .jy .cj-reveal .cj-page .cj-art {
+    max-height: 21dvh;
+    max-width: 36dvh;
+  }
+  .jy .cj-reveal .cj-page blockquote {
+    font-size: 17px;
+  }
+  .jy .cj-scores > div:only-child {
+    grid-column: 1/-1;
+  }
+  .jy .cj-reveal {
+    gap: 8px;
+  }
+  .jy .jy-question .cj-art {
+    width: 55px;
+  }
+  .jy[data-phase='epilogue'] > footer,
+  .jy[data-phase='verse'] > footer {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .jy:is([data-phase='epilogue'], [data-phase='verse']) > footer button {
+    padding: 6px 9px;
+    font-size: 15px;
+    min-height: 44px;
+  }
+}

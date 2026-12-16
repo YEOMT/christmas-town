@@ -58,7 +58,7 @@ const errors = [],
   external = [];
 const screen = async (p, label) => {
   await p.waitForTimeout(450);
-  await p.screenshot({ path: 'test-results/402/net-' + label + '.jpg', quality: 91 });
+  await p.screenshot({ path: 'test-results/403/net-' + label + '.jpg', quality: 91 });
 };
 const openPage = async (uid, width, height) => {
   const p = await browser.newPage({
@@ -114,6 +114,8 @@ const openPage = async (uid, width, height) => {
     const file = new URL(rel, root);
     if (!file.href.startsWith(root.href)) return r.abort();
     const js = (body) => r.fulfill({ body, contentType: 'text/javascript' });
+    if (uid === 'partyGuest' && rel === 'covenant-host.js')
+      errors.push('guest loaded private bank');
     if (rel === 'mock-sdk.js') return js(sdk);
     if (rel === 'firebase-config.js') {
       const source = await readFile(file, 'utf8');
@@ -148,11 +150,11 @@ const enter = async (p, name) => {
   await p.waitForFunction(() => performance.getEntriesByName('town:sceneReady').length);
 };
 try {
-  await mkdir('test-results/402', { recursive: true });
+  await mkdir('test-results/403', { recursive: true });
   const h = await openPage('partyHost', 1366, 768);
   await h.goto(home + '?via=firebase');
   await h.locator('[data-view=create]').tap();
-  await h.locator('#event-entry-value').fill('약속의 여정 리허설');
+  await h.locator('#event-entry-value').fill('언약의 여정 리허설');
   await h.locator('.event-entry-form [type=submit]').tap();
   await enter(h, '진행자');
   await h.locator('#host-btn').tap();
@@ -176,14 +178,14 @@ try {
   await screen(h, 'teams');
   await screen(g, 'lobby-guest');
   await click(h, 'next');
-  await text(g, '프롤로그');
+  await text(g, '창세기 1:1');
   console.log('QR, host and guest OK');
   await screen(g, 'prologue');
   await click(h, 'next');
-  await text(g, '창세기 22');
+  await text(g, '에덴에서 일어난 일');
   assert.equal(
-    await h.locator('section.jy-reading').innerText(),
-    await g.locator('section.jy-reading').innerText(),
+    await h.locator('section.cj-page').innerText(),
+    await g.locator('section.cj-page').innerText(),
   );
   await click(h, 'next');
   await click(g, 'answer-0');
@@ -191,7 +193,7 @@ try {
   await screen(h, 'quiz-host');
   await screen(g, 'quiz-guest');
   await g.reload();
-  await text(g, '내 답을 보냈어요');
+  await text(g, '답변 접수 완료');
   assert.ok(await g.locator('[data-do=answer-0]').isDisabled());
   await h.reload();
   await text(h, '1 / 1명 응답');
@@ -204,6 +206,13 @@ try {
   await click(h, 'next');
   await text(g, '맞혔어요');
   await click(h, 'next');
+  for (const answer of [2, 1]) {
+    await click(g, 'answer-' + answer);
+    await text(h, '1 / 1명 응답');
+    await click(h, 'next');
+    await text(g, '맞혔어요');
+    await click(h, 'next');
+  }
   for (let turn = 1; turn <= 2; turn++) {
     await click(g, 'roll');
     await h.locator('.jy-num').waitFor();
@@ -220,22 +229,30 @@ try {
     assert.equal(await g.locator('[data-do=roll]').count(), 0);
     await g
       .locator('[data-do^=box-],.jy-teamline strong')
-      .filter({ hasText: /★|선물|상자|[123]/ })
+      .filter({ hasText: /★|선물|상자|[123]|지름길/ })
       .first()
       .waitFor();
     if (await g.locator('[data-do^=box-]').count())
       await g.locator('[data-do^=box-]').first().tap();
-    await h.locator('.jy-teamline strong').filter({ hasText: '★' }).waitFor();
+    await h
+      .locator('.jy-teamline strong')
+      .filter({ hasText: /★|지름길/ })
+      .waitFor();
     await click(h, 'next');
   }
+  await click(g, 'practice');
+  await g.locator('.snow-tap').tap();
+  await g.waitForTimeout(640);
+  await g.locator('.snow-tap').tap();
+  await g.getByText('돌아가기', { exact: true }).last().waitFor();
+  await g.waitForTimeout(720);
+  await g.locator('.snow-tap').tap();
   await click(g, 'ready');
   await text(h, '1 / 1명 준비됨');
   await screen(h, 'ready');
   await click(h, 'next');
-  await g.locator('.ct-game-dialog[open] .ob-action').waitFor();
-  assert.equal(await g.locator('.sf-angle-slider').count(), 0);
-  await g.locator('.ct-game-dialog[open] .ob-action').tap();
-  await screen(g, 'starlight');
+  await g.locator('.snow-tap').waitFor();
+  await screen(g, 'reaction');
   // After reload the previous physics state is unavailable. Only a technical
   // result may be persisted; a new game must not be launched from the receipt.
   await g.reload();

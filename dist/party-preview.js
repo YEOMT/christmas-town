@@ -1,6 +1,7 @@
+import { validRoll } from './journey-tiles.js';
 // Same command contract as the Firebase session, confined to one rehearsal tab.
 export function rehearsalGateway(id) {
-  const key = 'christmas-town:journey402:preview';
+  const key = 'christmas-town:journey403:preview';
   let saved = { state: null, inputs: {}, bank: [] },
     update;
   try {
@@ -40,6 +41,16 @@ export function rehearsalGateway(id) {
         (state.paused && type !== 'results')
       )
         throw Error('이미 접수됐거나 마감된 동작이에요.');
+      if (
+        type === 'rolls' &&
+        (state.phase !== 'board' ||
+          state.paths[state.roster[id]]?.rep !== id ||
+          !validRoll(
+            state.teams.find((t) => t.id === state.roster[id]),
+            value,
+          ))
+      )
+        throw Error('이동 경로를 확인해 주세요.');
       if (type === 'answers' && Date.now() > state.endsAt) throw Error('답변 시간이 끝났어요.');
       saved.inputs = { ...inputs, [type]: { [id]: value } };
       publish();

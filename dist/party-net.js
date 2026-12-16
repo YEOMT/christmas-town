@@ -30,10 +30,12 @@ function wireState(s) {
     choices: s.question?.choices?.length || 0,
   };
   state.scores = Object.fromEntries(
-    s.teams.map(({ id, score, distance, position, laps, shieldCharges, rollCount }) => [
-      id,
-      { score, distance, position, laps, shieldCharges, rollCount },
-    ]),
+    s.teams.map(
+      ({ id, score, distance, position, laps, shieldCharges, rollCount, shortcutReady }) => [
+        id,
+        { score, distance, position, laps, shieldCharges, rollCount, shortcutReady },
+      ],
+    ),
   );
   for (const k of [
     'sessionId',
@@ -41,6 +43,11 @@ function wireState(s) {
     'phase',
     'revision',
     'round',
+    'chapter',
+    'sceneVersion',
+    'sceneIndex',
+    'stageKind',
+    'closingStep',
     'roundId',
     'boardTurnId',
     'boardTurnIndex',
@@ -54,6 +61,7 @@ function wireState(s) {
     'paused',
   ])
     if (s[k] != null) state[k] = s[k];
+  if (s.stageKind === 'bonus') delete state.paths;
   return JSON.parse(JSON.stringify(state));
 }
 function unpack(state, inputs) {
@@ -100,6 +108,27 @@ export function firebaseParty({ sdk, at, id, connectionId, host, now }) {
   const failed = () => publish('파티에 연결하지 못했어요. 방 상태와 연결을 확인해 주세요.');
   function accept(raw, records) {
     const next = raw ? recoverScores(JSON.parse(raw.json)) : null;
+    if (next?.config?.edition === 403) {
+      const indexed = wireState(next);
+      if (
+        [
+          'edition',
+          'chapter',
+          'stageKind',
+          'sceneIndex',
+          'sceneVersion',
+          'closingStep',
+          'roundId',
+          'phaseId',
+          'phase',
+          'revision',
+          'gameId',
+          'rulesVersion',
+        ].some((k) => indexed[k] !== raw[k]) ||
+        !same(indexed.scores, raw.scores)
+      )
+        return failed();
+    }
     const tag = next ? next.sessionId + ':' + next.phaseId : 'empty';
     if (host) inputs = unpack(next, records);
     if (phaseKey === tag) {

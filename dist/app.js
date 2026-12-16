@@ -901,7 +901,7 @@ function showTravel() {
         world.go('tree');
       },
     ],
-    ['약속의 여정', 'compass', visitJourney],
+    ['언약의 여정', 'compass', visitJourney],
     ['게임', 'gamepad-2', showCafeGames],
     ['말씀', 'book-open', showJournal],
     ['지도', 'map', showMap],
@@ -999,7 +999,7 @@ function showAllStops() {
   const quick = {
     plaza: [
       ['트리 꾸미기', 'tree-pine', 'tree'],
-      ['약속의 여정', 'compass', 'journey'],
+      ['언약의 여정', 'compass', 'journey'],
       ['눈길 스키', 'mountain-snow', 'ski'],
       ['펭귄 볼링', 'circle-dot', 'bowling'],
       ['번개 두더지', 'zap', 'reaction'],
@@ -1148,7 +1148,7 @@ function showTownMenu() {
     ]);
   if (inChurch())
     items.push(['예배 좌석', 'armchair', showSeats], ['악기 연주', 'music-2', showInstruments]);
-  items.unshift(['약속의 여정', 'compass', host() || soloPreview ? openJourney : visitJourney]);
+  items.unshift(['언약의 여정', 'compass', host() || soloPreview ? openJourney : visitJourney]);
   if (host() || localOnly())
     items.push([localOnly() ? '행사 진행 연습' : '진행자 메뉴', 'crown', showHost]);
   if (!localOnly()) items.push(['친구 초대', 'qr-code', showInvite]);
@@ -1916,7 +1916,7 @@ function showHost() {
       (partyBridge
         ? '<button class="btn gold jy-open" id="host-party">' +
           icon('compass') +
-          '약속의 여정 · ' +
+          '언약의 여정 · ' +
           (soloPreview ? '혼자 연습' : '여정관 열기') +
           '</button>'
         : '') +
