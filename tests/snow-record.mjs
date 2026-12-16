@@ -1,3 +1,4 @@
+import { recordFrames } from './record-frames.mjs';
 import { browser, page, out, start, tap, assert, writeFile, errors } from './snow-browser.mjs';
 // Record actual Chrome compositor frames, including controls and results.
 // Re-encode the captured frames in Chromium, without system-wide screen capture.
@@ -32,12 +33,18 @@ async function clip(id) {
     await tap();
     await waitAt(2280);
     await tap();
-    assert.equal(await page.locator('.snow-tap').getAttribute('aria-disabled'),'true');
+    assert.equal(await page.locator('.snow-tap').getAttribute('aria-disabled'), 'true');
     await waitAt(7780);
   } else {
-    await page.waitForSelector('canvas[aria-label="두더지가 나타났어요"]', { timeout: 8500 });
-    await page.waitForTimeout(200);
-    await tap();
+    // Do not spend the visible interval waiting for locator stability during recording.
+    const pad = await page.locator('.snow-tap').boundingBox();
+    await page.waitForFunction(
+      () => document.querySelector('canvas')?.getAttribute('aria-label') === '두더지가 나타났어요',
+      null,
+      { timeout: 10000, polling: 'raf' },
+    );
+    await page.waitForTimeout(160);
+    await page.touchscreen.tap(pad.x + pad.width / 2, pad.y + pad.height / 2);
     await page.waitForTimeout(820);
     assert.equal(await page.evaluate(() => results[0]?.status), 'ok');
   }
@@ -52,48 +59,7 @@ async function clip(id) {
     'fps',
   );
   assert.ok(count > 15);
-  const webm = await page.evaluate(async (frames) => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 390;
-    canvas.height = 844;
-    const ctx = canvas.getContext('2d');
-    const stream = canvas.captureStream(30);
-    const recorder = new MediaRecorder(stream, {
-      mimeType: 'video/webm;codecs=vp8',
-      videoBitsPerSecond: 1800000,
-    });
-    const chunks = [];
-    recorder.ondataavailable = (e) => chunks.push(e.data);
-    const done = new Promise((resolve) => (recorder.onstop = resolve));
-    const images = await Promise.all(
-      frames.map(async ({ data }) => {
-        const img = new Image();
-        img.src = 'data:image/jpeg;base64,' + data;
-        await img.decode();
-        return img;
-      }),
-    );
-    ctx.drawImage(images[0], 0, 0, 390, 844);
-    recorder.start();
-    const start = performance.now();
-    for (const [i, f] of frames.entries()) {
-      const dt = (f.at - frames[0].at) * 1000 - (performance.now() - start);
-      if (dt > 1) await new Promise((r) => setTimeout(r, dt));
-      ctx.drawImage(images[i], 0, 0, 390, 844);
-    }
-    await new Promise((r) => setTimeout(r, 460));
-    recorder.stop();
-    await done;
-    for (const track of stream.getTracks()) track.stop();
-    const blob = new Blob(chunks, { type: 'video/webm' });
-    return new Promise((resolve) => {
-      const fr = new FileReader();
-      fr.onload = () => resolve(fr.result.split(',')[1]);
-      fr.readAsDataURL(blob);
-    });
-  }, frames);
-  const bytes = Buffer.from(webm, 'base64');
-  assert.ok(bytes.length > 10000);
+  const bytes = await recordFrames(page, frames, 390, 844);
   await writeFile(out + 'snow-' + id + '.webm', bytes);
   console.log(id, bytes.length, 'bytes');
 }

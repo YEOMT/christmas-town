@@ -5,7 +5,7 @@ const browser = await chromium.launch({
   channel: 'chrome',
   args: ['--no-proxy-server', '--enable-unsafe-swiftshader'],
 });
-const out = 'test-results/402/';
+const out = (process.env.SNOW_SHOTS || 'test-results/403') + '/';
 await mkdir(out, { recursive: true });
 const page = await browser.newPage({
   viewport: { width: 390, height: 844 },

@@ -85,6 +85,15 @@ export function gameRunner(net, id, getProfile, notice) {
     const current = () => phase === s.phaseId;
     const post = async () => {
       if (posting || !queue || !current() || net.now() > s.endsAt + 15000) return { ok: false };
+      // A reload or early exit during the countdown creates a technical
+      // receipt before RTDB opens the results window. Persist it now and
+      // submit once after the synchronized start, just like an in-game finish.
+      const wait = s.startsAt - net.now();
+      if (wait > 0) {
+        clearTimeout(retry);
+        retry = setTimeout(post, wait + 100);
+        return { ok: false, error: '시작 신호에 맞춰 기록을 보낼게요.' };
+      }
       posting = true;
       try {
         await net.submit(s, 'results', queue);

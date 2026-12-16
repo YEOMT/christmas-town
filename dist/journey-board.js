@@ -555,7 +555,9 @@ export function mountBoard(container) {
                   '팀 ' +
                   team.name +
                   (p?.die ? ' ' + p.die + '칸' : '') +
-                  (p?.reward ? ' · ' + p.reward + '점' : '')
+                  (p?.reward ? ' · ' + p.reward + '점' : '') +
+                  (p?.granted ? ' · 다음 턴 지름길 선택 가능' : '') +
+                  (p?.shortcutUsed ? ' · 별빛 다리 이용' : '')
                 );
               })
               .join(', '),
@@ -625,8 +627,8 @@ export function mountBoard(container) {
         if (n === 0) gateway(g, x, y, k);
       }
       const [mx, my] = bridgePoint(points, 0.5);
-      const label = teams.some((v) => v.shortcutReady)
-        ? '다음 턴 지름길 선택 가능'
+      const label = teams.some((v) => v.shortcutReady && !paths[v.id]?.die)
+        ? '일반길 또는 지름길 선택'
         : '8 → 14  별빛 다리';
       const font = Math.max(11, 15 * k),
         width = font * (label.length * 0.86 + 1);
@@ -830,6 +832,46 @@ export function mountBoard(container) {
             g.restore();
           }
         }
+      }
+
+      // Keep the bridge destination visible. Share one callout when several
+      // teams land together, with a pointer in each team's colour.
+      const arrivals = groups[8].filter(({ team, at }) => at && paths[team.id]?.granted);
+      if (arrivals.length) {
+        const [x, y] = points[8];
+        const size = Math.max(10, 14 * k);
+        const half = size * 4.15;
+        const cx = Math.max(x - w * 0.045, w * 0.195 + half);
+        const top = y + Math.max(20, 57 * k);
+        const ink = '#232044';
+        const gold = '#ffdc88';
+        for (const { team, px, py } of arrivals) {
+          const tail = clamp(px, cx - half + size, cx + half - size);
+          polygon(
+            g,
+            [
+              [tail - size * 0.62, top + 1],
+              [px, py + 15 * k],
+              [tail + size * 0.62, top + 1],
+            ],
+            team.color || gold,
+            gold,
+            Math.max(1, k),
+          );
+        }
+        rect(
+          g,
+          cx - half,
+          top,
+          half * 2,
+          size * 3.15,
+          size * 0.82,
+          ink,
+          gold,
+          Math.max(1, k * 1.6),
+        );
+        text(g, '다음 턴', cx, top + size * 0.93, size, gold);
+        text(g, '지름길 선택 가능', cx, top + size * 2.19, size, '#fffdf1');
       }
 
       for (const { team, i, e } of poses) {

@@ -1,3 +1,4 @@
+import { recordFrames } from './record-frames.mjs';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
@@ -83,28 +84,42 @@ try {
   await draw({ paths, focus: 't0' });
   await snap('rolling', 480);
   await snap('choices', 2200);
-  await p.evaluate(() => {
-    const stream = document.querySelector('canvas').captureStream(30);
-    const recorder = new MediaRecorder(stream, {
-        mimeType: 'video/webm',
-        videoBitsPerSecond: 2300000,
-      }),
-      chunks = [];
-    const data = new Promise(
-      (resolve) =>
-        (recorder.onstop = () => {
-          stream.getTracks().forEach((t) => t.stop());
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result.split(',')[1]);
-          reader.readAsDataURL(new Blob(chunks));
-        }),
+  for (const [width, height] of [
+    [320, 234],
+    [1024, 600],
+  ]) {
+    await p.setViewportSize({ width, height });
+    await draw({
+      paths: {
+        ...paths,
+        t2: { from: 7, die: 1, node: 8, steps: 1, granted: true, reward: 0, rollId: 'gate' },
+      },
+      reduced: true,
+    });
+    assert.match(
+      await p.locator('canvas').first().getAttribute('aria-label'),
+      /다음 턴 지름길 선택 가능/,
     );
-    recorder.ondataavailable = (e) => chunks.push(e.data);
+    await snap('gate-' + width);
+  }
+  await p.evaluate(() => {
+    const source = document.querySelector('canvas');
+    const copy = document.createElement('canvas');
+    copy.width = 768;
+    copy.height = 450;
+    const g = copy.getContext('2d', { alpha: false });
+    const frames = [];
+    const handle = setInterval(() => {
+      g.drawImage(source, 0, 0, copy.width, copy.height);
+      frames.push({
+        at: performance.now() / 1000,
+        data: copy.toDataURL('image/jpeg', 0.93).split(',')[1],
+      });
+    }, 40);
     window.finishClip = () => {
-      recorder.stop();
-      return data;
+      clearInterval(handle);
+      return frames;
     };
-    recorder.start();
   });
   await draw({
     paths: {
@@ -123,7 +138,10 @@ try {
   });
   await snap('bridge', 1370);
   await snap('bridge-arrival', 1200);
-  const video = Buffer.from(await p.evaluate(() => window.finishClip()), 'base64');
+  const frames = await p.evaluate(() => window.finishClip());
+  assert.ok(frames.length > 15);
+  const video = await recordFrames(p, frames, 768, 450);
+  console.log('bridge clip bytes', video.length);
   assert.ok(video.length > 8000);
   await writeFile('test-results/403/bridge.webm', video);
   assert.equal(await p.locator('.journey-zoom').count(), 1);

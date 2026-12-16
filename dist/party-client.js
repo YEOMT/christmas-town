@@ -430,8 +430,12 @@ export function journeySession({
       gauge?.classList.toggle('urgent', left > 0 && left <= 5);
       if (s.phase === 'quiz' && left <= 0 && !s.paused && q('[data-do=next]'))
         q('[data-do=next]').disabled = false;
-      if (left <= 0 && s.phase === 'quiz')
+      if (left <= 0 && s.phase === 'quiz') {
         modal.querySelectorAll('[data-do^=answer-]').forEach((b) => (b.disabled = true));
+        const hint = q('footer > span');
+        if (hint && !s.paused && hint.textContent !== '정답 공개를 기다려요')
+          hint.textContent = '정답 공개를 기다려요';
+      }
       if (s.phase === 'game' && left < -15) {
         const b = !s.paused && q('[data-do=next]');
         if (b) b.disabled = false;
