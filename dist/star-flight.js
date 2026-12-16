@@ -135,17 +135,8 @@ export function drawStarCourseObject(g, o, sx, sy, scale, time, state = null) {
           0.9,
         );
         g.restore();
-        shape(
-          g,
-          [
-            [mark, y - 12],
-            [mark + 13, y - 17],
-            [mark, y - 23],
-          ],
-          '#9ff6ea',
-          '#9ff6ea',
-          1,
-        );
+        // The ribbon fragments follow their own box, in object-local coordinates.
+        if (age < 1.1) drawStar(g, x, y - 3 - age * 4, 1.15, '#fff1ac');
       }
     }
     g.restore();
@@ -698,7 +689,7 @@ export function starFlightStation(ctx) {
   const angleValue = ctx.element('output', '', '42.0°');
   angleLabel.append(slider, angleValue);
   controls.append(ctx.element('summary', '', '정밀 각도 설정'), angleLabel);
-  ctx.footer.append(controls);
+  if (!ctx.party) ctx.footer.append(controls);
   const note = ctx.footer.querySelector('.ob-control-note');
   note.textContent = 'Space 또는 화면 누르기';
   let phase = 'angle',
@@ -1381,6 +1372,7 @@ export function starFlightStation(ctx) {
   }
   if (ctx.autoStart) k.begin();
   paint();
+  let settling = false;
   const update = (dt) => {
     if (!k.step(dt)) {
       paint();
@@ -1423,9 +1415,14 @@ export function starFlightStation(ctx) {
         k.setHint('힘을 너무 줬어요. 별이 짧게 날아가요.');
         k.tone(55, 0.1);
       }
-      if (phaseTime > 4.2) fire();
+      if (!ctx.party && phaseTime > 4.2) fire();
     } else if (phase === 'flight') {
-      advanceStarView(body, world, d, phaseTime);
+      advanceStarView(
+        body,
+        world,
+        settling ? 0.1 : d,
+        settling ? Math.max(21, phaseTime) : phaseTime,
+      );
       const localGround = groundHeight(body.x);
       const desiredZoom = clamp(218 / Math.max(68, body.y - localGround + 20), 0.55, 3.2);
       zoom += (desiredZoom - zoom) * (1 - Math.exp(-d * 3));
@@ -1438,6 +1435,8 @@ export function starFlightStation(ctx) {
       // Keep the star visible through fast rebounds and tall jumps.
       cameraX = clamp(cameraX, body.x - 465 / zoom, body.x - 61 / zoom);
       cameraY = clamp(cameraY, body.y - 218 / zoom, body.y + 6 / zoom);
+      if (!Number.isFinite(cameraX + cameraY + zoom) || zoom < 0.5 || zoom > 4)
+        throw Error('star: camera');
       if (!reduced && !body.stopped) trail.push({ x: body.x, y: body.y, life: 0.9 });
       for (const e of body.events)
         if (e.id > lastEvent) {
@@ -1490,13 +1489,8 @@ export function starFlightStation(ctx) {
     paint();
   };
   update.settle = () => {
-    if (phase === 'flight') {
-      // Finish only a star already in flight, using the same fixed-step trajectory.
-      for (let n = 0; !body.stopped && n < 1200; n++)
-        advanceStarView(body, world, 1 / 10, (phaseTime += 0.1));
-      if (body.stopped) observe();
-    }
-    return phase === 'observe';
+    settling = phase === 'flight';
+    return settling || phase === 'observe';
   };
   return update;
 }

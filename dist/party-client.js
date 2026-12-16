@@ -1,7 +1,8 @@
-import { drawPortrait } from './avatar.js';
+import { primeCountdown, releaseCountdown } from './snow-games.js';
+import { drawPortrait, drawAvatar } from './avatar.js';
 import { sampleBank, sampleCSV, parseBank, csv } from './party-content.js';
-import { createParty, advance, boardPending } from './party-core.js';
-import { setupPage, btn, topbar, mainContent, footer } from './party-pages.js';
+import { createParty, advance, pendingAction, boardPending } from './party-core.js';
+import { safe, setupPage, btn, topbar, mainContent, footer } from './party-pages.js';
 import { gameRunner } from './party-runner.js';
 import { mountBoard } from './journey-board.js';
 import { rehearsalGateway } from './party-preview.js';
@@ -46,6 +47,21 @@ export function resultCSV(s) {
         ]);
     }
   }
+  rows.push(
+    [],
+    ['사건 ID', '시대', '차례 ID', '종류', '주체', '대상', ...s.teams.map((t) => t.name), '상태'],
+  );
+  for (const e of s.scoreEvents || [])
+    rows.push([
+      e.eventId,
+      e.round,
+      e.boardTurnId || '',
+      e.kind,
+      team(e.actorTeam),
+      e.targetTeam ? team(e.targetTeam) : '',
+      ...s.teams.map((t) => e.deltaByTeam[t.id] ?? ''),
+      e.void ? 'void' : 'ok',
+    ]);
   return csv(rows);
 }
 export function journeySession({
@@ -72,6 +88,43 @@ export function journeySession({
   const players = () => (solo ? [{ ...getProfile(), id }] : getTown().players);
   const draft = { teams: {}, bank: sampleBank(), sample: true, quizSeconds: 25 };
   const runner = gameRunner(net, id, getProfile, notice);
+  let celebrate = false,
+    finishShow,
+    organ,
+    editing = null;
+  const stopShow = () => {
+    celebrate = false;
+    clearTimeout(finishShow);
+    if (organ) {
+      organ.close().catch(() => {});
+      organ = null;
+    }
+  };
+  function fanfare() {
+    stopShow();
+    celebrate = true;
+    if (effects() && globalThis.AudioContext)
+      try {
+        const ctx = (organ = new AudioContext());
+        for (const [i, hz] of [392, 523.25, 659.25, 784, 1046.5, 1318.5].entries()) {
+          const o = ctx.createOscillator(),
+            g = ctx.createGain(),
+            at = ctx.currentTime + [0, 0.82, 1.64, 1.76, 1.88, 2][i];
+          o.frequency.value = hz;
+          o.type = 'triangle';
+          g.gain.setValueAtTime(0.0001, at);
+          g.gain.exponentialRampToValueAtTime(0.08, at + 0.025);
+          g.gain.exponentialRampToValueAtTime(0.0001, at + 0.85);
+          o.connect(g).connect(ctx.destination);
+          o.start(at);
+          o.stop(at + 0.91);
+        }
+      } catch {}
+    finishShow = setTimeout(() => {
+      stopShow();
+      if (modal.open && snap?.state?.phase === 'awards') render();
+    }, 3500);
+  }
   let snap,
     board,
     view = '',
@@ -154,11 +207,14 @@ export function journeySession({
       draft,
       stored: snap?.state,
       personal,
+      celebrate,
       practiced: practiceKey === snap?.state?.phaseId,
       authLimited: connection.persistentAuth === false,
     };
   }
   function leave() {
+    stopShow();
+    releaseCountdown();
     clearInterval(timer);
     clearTimeout(notifyTimeout);
     lastKey = view = '';
@@ -190,6 +246,19 @@ export function journeySession({
       rememberTeams();
       lastPlayers = rosterTag();
     }
+    if (
+      s?.phase === 'awards' &&
+      lastKey !== s.phaseId &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      try {
+        const tag = 'jy:celebrate:' + s.sessionId;
+        if (!sessionStorage.getItem(tag)) {
+          sessionStorage.setItem(tag, '1');
+          fanfare();
+        }
+      } catch {}
+    }
     const ctx = context();
     if (view === 'setup') {
       lastPlayers = '';
@@ -208,6 +277,7 @@ export function journeySession({
         board?.destroy();
         board = null;
         manage = false;
+        editing = null;
         lastKey = s.phaseId;
         modal.innerHTML =
           '<header></header><main class="jy-main jy-' +
@@ -233,7 +303,7 @@ export function journeySession({
       panel.scrollTop = prevScroll;
       const team = s.roster[id],
         p = s.paths[team];
-      const ready = !!p?.die && !p.node && p.rep === id && !s.paused && !ctx.inputs.routes?.[id];
+      const ready = false;
       board?.update({
         round: s.round || 1,
         verseIndex: s.verseId,
@@ -248,15 +318,12 @@ export function journeySession({
               {},
           })),
         paths: s.paths,
-        focus: ready ? team : '',
+        focus: team || '',
         scene: s.phase === 'board' ? 'board' : 'verse',
         sound: !reading && effects(),
         reduced:
           document.documentElement.classList.contains('still') ||
           matchMedia('(prefers-reduced-motion: reduce)').matches,
-        onChoose: (n) => {
-          if (ready && snap.state.phaseId === s.phaseId) submit('routes', { node: n });
-        },
       });
       const drawer = q('.jy-manage');
       drawer.hidden = !manage || !ctx.control;
@@ -275,12 +342,49 @@ export function journeySession({
       const p = ctx.players.find((p) => p.id === canvas.dataset.face);
       if (p) drawPortrait(canvas, p);
     }
+    for (const c of modal.querySelectorAll('[data-victor]')) {
+      const v = s.participants[c.dataset.victor];
+      if (v)
+        drawAvatar(c.getContext('2d'), v.look || {}, 80, 165, 2.42, {
+          direction: 'front',
+          emotion: 'joy',
+          time: 1,
+          step: 0,
+        });
+    }
     if (window.lucide) window.lucide.createIcons({ attrs: { 'aria-hidden': 'true' }, root: modal });
     updateTime();
   }
   function managePanel(s) {
+    if (editing)
+      return (
+        '<h2>팀 이름</h2>' +
+        editing
+          .map(
+            (n, i) =>
+              '<label>' +
+              (i + 1) +
+              '팀 <input data-name="' +
+              i +
+              '" maxlength="24" value="' +
+              safe(n) +
+              '"></label>',
+          )
+          .join('') +
+        btn('saveNames', '저장', 'primary') +
+        btn('manage', '취소')
+      );
+    const online = present(),
+      kind = { quiz: 'answers', ready: 'ready', game: 'results' }[s.phase];
+    const absent = Object.keys(s.roster).filter((u) => !online.some((p) => p.id === u));
+    const missing = kind ? Object.keys(s.roster).filter((u) => !snap.inputs[kind]?.[u]) : [];
+    const list = (ids) => safe(ids.map((u) => s.participants[u].name).join(' · '));
     return (
       '<h2>진행 관리</h2>' +
+      (absent.length ? '<p>연결 끊김 ' + absent.length + '명 · ' + list(absent) + '</p>' : '') +
+      (missing.length ? '<p>미제출 ' + missing.length + '명 · ' + list(missing) + '</p>' : '') +
+      (s.phase === 'quiz' && !s.paused ? btn('extend', '15초 연장') : '') +
+      (s.review && !s.paused ? btn('approve', '중단 기록 0점 승인') : '') +
       btn(s.paused ? 'resume' : 'pause', s.paused ? '진행 재개' : '진행 일시정지') +
       (s.paused
         ? ''
@@ -297,6 +401,10 @@ export function journeySession({
   function updateTime() {
     const s = snap?.state;
     if (!s || view !== 'party') return;
+    if (s.phase === 'board' && !s.paused) {
+      const next = q('[data-do=next]');
+      if (next) next.disabled = !!board?.moving() || Object.values(s.paths).some(pendingAction);
+    }
     const now = net.now(),
       clock = q('[data-clock]');
     if (clock) {
@@ -382,6 +490,22 @@ export function journeySession({
   }
   async function click(action) {
     const s = snap?.state;
+    if (action === 'celebrate') {
+      if (celebrate) stopShow();
+      else fanfare();
+      render();
+      return;
+    }
+    if (action === 'rename') {
+      editing = s.teams.map((t) => t.name);
+      manage = true;
+      render();
+      q('input[data-name]')?.focus();
+      return;
+    }
+    if (action === 'saveNames') {
+      return command({ type: 'rename', names: editing });
+    }
     if (action === 'claim') {
       if (confirm('이 창에서 행사를 진행할까요? 다른 진행 창은 보기만 할 수 있어요.'))
         await net.claim();
@@ -424,10 +548,12 @@ export function journeySession({
       return exportFile('journey-' + s.sessionId + '.json', JSON.stringify(s, null, 2));
     if (action === 'csv') return exportFile('journey-' + s.sessionId + '.csv', resultCSV(s));
     if (action === 'teams' || action === 'individual') {
+      stopShow();
       personal = action === 'individual';
       return render();
     }
     if (action === 'manage') {
+      editing = null;
       manage = !manage;
       return render();
     }
@@ -439,13 +565,19 @@ export function journeySession({
         }
       });
     if (action === 'roll') return submit('rolls', { ok: true });
-    if (action === 'ready') return submit('ready', { ok: true });
-    if (action.startsWith('path-')) return submit('routes', { node: +action.slice(5) });
+    if (action === 'ready') {
+      if (s.gameId === 'reaction') primeCountdown();
+      return submit('ready', { ok: true });
+    }
     if (action.startsWith('box-')) return submit('boxes', { box: +action.slice(4) });
     if (action.startsWith('answer-')) return submit('answers', { answer: +action.slice(7) });
     if (action.startsWith('proxy-')) return command({ type: 'process', team: action.slice(6) });
     const warning = {
-      skip: '지금 마감할까요? 아직 받지 못한 기록은 0점으로 처리해요.',
+      approve: '중단된 기록을 0점으로 확정할까요?',
+      skip:
+        s.phase === 'board'
+          ? '남은 팀의 차례만 대신 진행할까요?'
+          : '지금 마감할까요? 아직 받지 못한 기록은 0점으로 처리해요.',
       rematch: '이번 종목의 모든 기록을 무효로 하고 전원이 다시 할까요?',
       void: '이번 라운드의 퀴즈, 보드, 게임을 모두 0점으로 처리할까요?',
       abort: '시상 없이 모두 마을로 돌아갈까요? 지금 진행 중인 경기는 복구할 수 없어요.',
@@ -471,6 +603,10 @@ export function journeySession({
   modal.addEventListener('click', (e) => {
     const b = e.target.closest('[data-do]');
     if (b && !b.disabled) click(b.dataset.do).catch(notice);
+  });
+  modal.addEventListener('input', (e) => {
+    if (editing && e.target.hasAttribute('data-name'))
+      editing[+e.target.dataset.name] = e.target.value;
   });
   modal.addEventListener('change', async (e) => {
     const el = e.target;
@@ -521,6 +657,11 @@ export function journeySession({
         const cached = JSON.parse(sessionStorage.getItem(lobbyKey));
         if (cached?.session === next.state.sessionId && cached.teams) draft.teams = cached.teams;
       } catch {}
+    }
+    if (next.state && next.state.config?.edition !== 402 && next.state.phase !== 'closed') {
+      if (!snap?.state) notice('이전 버전의 여정입니다. 새 모임을 열어 주세요.');
+      setGate(false);
+      return;
     }
     snap = next;
     setGate(canEnter());

@@ -3,7 +3,7 @@
 import { once } from 'node:events';
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
@@ -11,6 +11,7 @@ import { PNG } from 'pngjs';
 import jsQR from 'jsqr';
 import { BUILD_ID } from '../dist/firebase-config.js';
 
+await mkdir('test-results', { recursive: true });
 const directory = await mkdtemp(join(tmpdir(), 'town-entry-check-'));
 const child = spawn(process.execPath, ['server.mjs'], {
   cwd: new URL('../', import.meta.url),
@@ -209,7 +210,7 @@ try {
   await host.locator('#chat-input').fill('예배당에서 만나요');
   await host.locator('#chat-send').tap();
   await guest.locator('#chat-log').filter({ hasText: '예배당에서 만나요' }).waitFor();
-  await guest.screenshot({ path: 'evidence/notice.jpg' });
+  await guest.screenshot({ path: 'test-results/notice.jpg' });
   await host.locator('#dialog-x').tap();
   await hostMenu.tap();
   await host.locator('#chat-pause').tap();
@@ -231,14 +232,14 @@ try {
     await guest.locator('.journal-progress').textContent(),
     /내가 찾은 말씀 1\/12 · 우리가 찾은 말씀 3\/12/,
   );
-  await guest.screenshot({ path: 'evidence/verse12.jpg' });
+  await guest.screenshot({ path: 'test-results/verse12.jpg' });
   await guest.locator('#dialog-x').tap();
   console.log('PASS host pause, announcement and independent story progress');
   await guest.locator('#town-menu').tap();
   await guest.getByRole('button', { name: '실시간 랭킹' }).tap();
   await guest.locator('#rank-filter').selectOption('official');
   assert.match(await guest.locator('#rank-body').innerText(), /공식 경기 기록이 없습니다/);
-  await guest.screenshot({ path: 'evidence/official-ranking.jpg' });
+  await guest.screenshot({ path: 'test-results/official-ranking.jpg' });
   await guest.locator('#dialog-x').tap();
 
   await guest.reload();
@@ -277,7 +278,7 @@ try {
   await hostMenu.tap();
   await host.locator('#host-destination').selectOption('church');
   await host.locator('#host-travel').tap();
-  await host.screenshot({ path: 'evidence/round-warning.jpg' });
+  await host.screenshot({ path: 'test-results/round-warning.jpg' });
   await host.getByText('취소 · 경기 계속').tap();
   assert.ok(await guest.locator('.ct-game-dialog[open]').isVisible());
   await host.locator('#end-round').tap();

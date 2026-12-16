@@ -9,7 +9,7 @@ export const places = [
   ['gifts', '◆', '예물', '#ffb788'],
   ['starlight', '★', '베들레헴 언덕', '#ffdb68'],
   ['ski', '❄', '눈길 스키', '#9be1ff'],
-  ['bowling', '●', '스노우 볼링', '#ebceff'],
+  ['bowling', '●', '펭귄 볼링', '#ebceff'],
   ['reaction', 'ϟ', '번개 두더지', '#ffd48c'],
   ['cafe', '♨', '카페', '#fff4ec'],
   ['pasture', '♣', '목자 들판', '#a6dbc4'],

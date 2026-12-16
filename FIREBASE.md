@@ -1,12 +1,6 @@
-# Firebase 연결 안내 · 서버에 기록을 보관하는 인터넷 모임
+# Firebase 연결과 검증 · v4.0.2
 
-**4.0.1-rc.1 기본 설정에서는 GitHub Pages에서 진행자 브라우저로 QR 모임을 열 수 있습니다.** [진행자 안내](DEPLOY.md)를 먼저 확인하세요. 이미 Firebase 모드로 운영 중이라면 새 캐릭터와 공식 기록이 저장되도록 함께 제공된 `database.rules.json`을 확인하고 갱신해 주세요. 여러 기기에서 **약속의 여정**을 연습할 때에는 Node 방과 브라우저 방도 지원합니다. Firebase로 여정 기록을 보관하려면 아래 설정이 필요합니다.
-
-이 구성은 **GitHub Pages + Firebase Spark**를 사용합니다. 사이트 화면은 GitHub가 제공하고, Firebase의 익명 로그인과 Realtime Database가 같은 행사방의 사람·채팅·좌석·기록을 연결합니다. Node 서버를 켜 둔 컴퓨터나 Render 유료 서버는 필요하지 않습니다.
-
-**현재 연결 상태**는 `dist/firebase-config.js`에서 확인합니다. 기본 `auto`에서 공개 설정 다섯 개를 모두 채우면 GitHub Pages의 새 모임은 Firebase를 사용합니다. 설정하지 않으면 GitHub Pages에서 WebRTC로 진행자 기기에 연결합니다. 이미 열린 방은 다른 방식으로 이전되지 않습니다.
-
-아래 순서대로 무료 **Firebase Spark**를 연결합니다. 교회 Wi-Fi에서 운영할 때는 행사 PC의 **Node 서버**로도 공동 접속할 수 있습니다. 이때는 PC의 같은 네트워크용 주소로 만든 QR을 사용합니다. [교회 Wi-Fi 운영 순서](DEPLOY.md#교회-wi-fi에서-node-서버-사용)
+공개 HTTPS 모임은 **dsclimb100**의 익명 인증과 [Realtime Database](https://console.firebase.google.com/project/dsclimb100/database/dsclimb100-default-rtdb/rules)를 사용합니다. 웹 앱 설정은 `dist/firebase-config.js`, 데이터베이스 주소는 `https://dsclimb100-default-rtdb.firebaseio.com`입니다. 2026년 12월 16일에 `yeomt.github.io`를 승인 도메인에 추가하고 규칙을 게시했습니다. 콘솔을 다시 열어 파일 내용과 비교했습니다. [검증 범위](RELEASE-4.0.2.md)를 확인하세요. GitHub Pages 전환은 별도입니다.
 
 ## 비용이 생기지 않도록 유지할 설정
 
@@ -16,25 +10,18 @@
 
 행사 전에 프로젝트의 사용량과 [동시 연결 한도](https://firebase.google.com/docs/database/usage/limits)를 확인하세요. 여러 탭을 열면 연결 수가 늘 수 있습니다. 예배당 정원 30명은 게임 내부의 제한입니다. [Firebase 가격표](https://firebase.google.com/pricing) · [Spark 요금제와 한도](https://firebase.google.com/docs/projects/billing/firebase-pricing-plans) · [GitHub Pages 무료 저장소 조건](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)
 
-## 새 프로젝트에 연결하는 순서
+## 규칙 확인과 재게시
 
-1. Firebase Console에서 전용 프로젝트를 만들고 **Spark**인지 확인합니다. 기존 다른 앱의 프로젝트와 데이터베이스를 덮어쓰지 않습니다.
-2. 프로젝트에 웹 앱을 등록합니다. 웹 앱의 설정 객체에서 `apiKey`, `authDomain`, `databaseURL`, `projectId`, `appId`를 `dist/firebase-config.js`에 넣습니다. `databaseURL`은 다음 단계에서 만들어지는 실제 주소를 사용합니다.
-3. **Authentication → 로그인 방법 → 익명**을 사용 설정합니다. 필요한 경우 승인된 도메인에 배포 주소의 호스트인 `yeomt.github.io`를 추가합니다. 참가자에게 Google 계정을 요구하지 않습니다. [익명 로그인 설정](https://firebase.google.com/docs/auth/web/anonymous-auth)
-4. **Realtime Database**를 만들고 초기 보안 모드는 **잠금 모드**를 선택합니다. 서울 사용자를 위한 가까운 지역이 있으면 그 지역을 선택합니다. 생성된 데이터베이스 URL을 웹 설정에 넣습니다. [Realtime Database 웹 설정](https://firebase.google.com/docs/database/web/start)
-5. Realtime Database의 **규칙** 탭에 이 폴더의 `database.rules.json` 전체를 넣고 게시합니다. 이 파일은 새로운 전용 데이터베이스용입니다. 다른 앱이 들어 있는 데이터베이스의 기존 규칙을 통째로 바꾸지 않습니다.
-6. `PUBLIC_APP_URL`에 본인이 관리하는 HTTPS 게임 주소를 지정하세요. 저장소에 지정한 주소는 [크리스마스 타운](https://yeomt.github.io/christmas-town/)입니다. 이 주소의 운영 버전은 이번 로컬 검증본과 다를 수 있습니다. Node.js 22 이상에서 `npm ci` 후 `npm run build:standalone`으로 파일을 다시 만들고 `town-build.json`을 포함한 같은 버전의 `dist/` 폴더를 GitHub Pages에 배포합니다. 저장소의 Pages 워크플로는 main에 푸시하면 실행되므로 배포 승인 후 진행하세요. 첫 화면에서 **모임 만들기**를 누르고, 꾸미기를 마친 뒤 진행 화면의 QR을 다른 휴대폰으로 엽니다. 서로 다른 기기에서 같은 접속 인원·채팅·게임 진행을 보는지 확인합니다.
-
-Firebase 웹 설정 객체는 공개 앱을 식별하는 값입니다. 서비스 계정 JSON, 개인 키, CLI 로그인 토큰을 이 파일이나 GitHub 저장소에 넣지 않습니다. 실제 데이터 쓰기 권한은 익명 인증 UID와 데이터베이스 규칙이 제한합니다.
-
-CLI로 규칙을 게시할 때는 이 폴더에서 실행합니다. `PROJECT_ID`를 실제 전용 프로젝트 ID로 바꿉니다.
+1. [Authentication](https://console.firebase.google.com/project/dsclimb100/authentication/settings)에서 익명 로그인이 켜져 있고 승인된 도메인에 `yeomt.github.io`가 있는지 확인합니다. 웹 앱 식별자만 공개합니다. 서비스 계정 파일과 로그인 토큰을 저장소, 화면 캡처, 로그에 남기지 마세요.
+2. 진행 중인 행사를 마친 후 기존 규칙과 필요한 기록을 백업합니다. 로컬 검사를 먼저 실행하세요. `firebase.json`은 `database.rules.json`을 가리킵니다.
+3. Firebase 콘솔에서 **Realtime Database → 규칙**으로 이동해 해당 파일 전체를 붙여 넣고 게시합니다. 또는 프로젝트 루트에서 권한이 있는 계정으로 아래 명령을 실행합니다. 한 가지 방법만 사용하면 됩니다.
 
 ```powershell
 firebase login
-firebase deploy --only database --project PROJECT_ID
+firebase deploy --only database --project dsclimb100
 ```
 
-`firebase.json`에는 데이터베이스 규칙과 로컬 에뮬레이터만 정의되어 있습니다. 이 명령은 유료 서버나 함수를 만들지 않습니다.
+4. 콘솔을 새로고침해 파일 일치를 확인하고 새 테스트 방에서 두 브라우저로 QR, 새로고침, 점수, 마감을 확인하세요. [Firebase CLI](https://firebase.google.com/docs/cli)와 [규칙의 상속 및 검증](https://firebase.google.com/docs/database/security/core-syntax)을 참고하세요.
 
 ## Firebase 모임 운영
 
@@ -53,6 +40,13 @@ firebase deploy --only database --project PROJECT_ID
 - `ribbons/{uid}/{location}`은 개인별 말씀 기록입니다. 여러 사람이 같은 쪽지를 찾아도 공동 수첩에는 한 장으로 집계합니다. 이전 `candles` 값은 무시하며 신규 기록은 차단합니다. 좌석과 정원은 각각 별도 예약을 쓰고, 접속 키와 함께 연결 종료 시 반납합니다.
 - 규칙은 쓰는 사람의 권한과 기록 형식 및 점수 범위를 검사합니다. 경기 중 발생한 물리 동작은 참가자의 브라우저에서 계산합니다. 경기 결과는 친목 행사 기준으로 사용해 주세요.
 
+### 약속의 여정
+
+- 서버가 인증한 방 개설자의 UID와 현재 제어 탭이 일치해야 진행할 수 있습니다. 문제은행은 `partyPrivate`에 두고, 참여자는 공개 상태와 본인 입력만 구독합니다. 퀴즈 정답은 공개 단계에만 전송됩니다.
+- `party/live` 트랜잭션이 팀별 합계·거리·보호막·진행 단계와 점수 원장을 함께 저장합니다. 주사위, 선물, 점수 계산은 진행자 앱이 담당합니다. 서버 규칙은 다른 참가자의 직접 변경과 재제출을 차단합니다. 임의로 변조한 진행자 코드나 참가자 물리 계산을 서버에서 재실행해 판별하지 않습니다.
+- `edition=402`인 새 여정만 진행하세요. 이전 여정을 덮어써 변환하지 않습니다. 두 번 굴릴 때마다 단계와 차례 ID가 바뀝니다. 스키와 볼링은 종목 규칙 2를 적용합니다. 기본 마을 통신 버전 4와 마을 공식 기록은 유지합니다.
+- 익명 계정은 브라우저 저장소에 묶입니다. 같은 프로필과 같은 주소로 다시 열고, 시크릿 창 또는 데이터 삭제를 피하세요. 행사 중에는 개설자 탭을 하나만 유지하세요. 운영 방을 마감해도 데이터는 남습니다.
+
 ## 로컬 검증
 
 Node.js 22 이상에서 `npm ci`를 실행합니다. 자바와 로컬 Firebase Realtime Database 에뮬레이터가 필요합니다. 에뮬레이터 JAR이 기본 캐시에 없으면 `FIREBASE_DATABASE_EMULATOR_JAR` 환경 변수에 경로를 지정하고, 이미 실행 중이라면 `FIREBASE_DATABASE_EMULATOR_HOST`에 `127.0.0.1:포트`를 넣습니다. 아래 검사는 로컬 테스트용 `demo-` 네임스페이스에서만 데이터를 초기화합니다.
@@ -69,12 +63,4 @@ node tests/entry-ui.mjs
 - 방 검사는 Node 서버에 최대 31개 독립 연결을 만듭니다. 화면 검사는 LAN 주소가 있는 컴퓨터에서 Chrome 또는 Playwright Chromium으로 실제 두 가지 QR 화면을 판독하고 독립된 브라우저에서 입장과 양방향 채팅을 확인합니다.
 - 실기기 점검은 행사장 Wi-Fi 및 이동통신을 함께 사용해 주세요. 휴대폰에서 QR 스캔, 채팅, 화면 잠금과 복귀, 예배당 입장, 쪽지와 장식 공유, 경기와 마감을 작은 모임부터 차례로 확인하세요.
 
-### 4.0.1-rc.1 파티 연결과 업데이트 순서
-
-- [진행자 안내](HOST-4.md) · [검증 범위](RELEASE-4.0.1.md). 이번 버전은 공개 웹 설정을 비워 두었습니다. 프로젝트의 웹 앱 설정과 익명 인증, HTTPS 주소, 새 RTDB 규칙이 모두 준비된 뒤 새 방을 만드세요. 서비스 계정이나 비공개 키를 소스에 넣지 마세요.
-- **Firebase 모임에서 생성한 QR**에는 `via=firebase`가 붙습니다. 이 링크는 설정이 빠진 빌드에서 다른 종류의 방으로 연결되지 않습니다. PC와 폰에 같은 버전을 열고 방 이름과 팀, 현재 단계가 일치하는지 확인하세요.
-- `towns/{room}/party/control`에 운영 탭을, `party/live/state`에 현재 단계와 라운드 기록을, `party/live/inputs`에 현재 입력을 둡니다. 여정관 입장 표시는 `party/visits/{uid}`에 현재 세션 ID로 기록하며, 진행자와 해당 사용자만 읽을 수 있습니다. 문제 파일은 `partyPrivate/{sessionId}`에 별도로 저장하고 일반 참가자의 읽기를 차단합니다. 연습 문제는 클라이언트에 포함되어 있으므로 행사 문제로 사용할 때는 파일을 따로 준비하세요.
-- 기존 `official35` 기록은 여정의 점수와 분리합니다. 새 여정을 열기 전에 직전 시상의 결과 파일을 저장하세요. 이전 문제 파일 등은 방 데이터와 함께 보존될 수 있습니다. 행사 후 보존 기간에 맞추어 운영자가 불필요한 방 데이터를 정리하세요.
-- 실제 인증 전 브라우저 두 창으로 시험하려면 로컬 에뮬레이터를 준비하고 PowerShell에서 `$env:PARTY_BROWSER_ONLY='1'`을 설정한 후 `npm run test:rules`를 실행하세요. 전체 규칙 검사에는 이 환경 변수를 해제합니다.
-
-기존 행사가 끝난 뒤 별도 테스트 환경에 함께 제공한 규칙과 클라이언트를 적용해 보세요. 서로 다른 계정으로 QR 입장, 공지, 좌석, 쪽지, 공식 점수 제출과 시상까지 확인한 뒤 운영 규칙과 사이트를 함께 갱신하세요. 기존 규칙만 유지하면 새 필드와 기록 제출이 거부될 수 있습니다. 자동화 검증에는 로컬 에뮬레이터를 사용합니다. 실제 행사 방을 테스트에 쓰지 마세요.
+`$env:PARTY_BROWSER_ONLY="1"`을 설정하고 `npm run test:rules`를 실행하면 Chrome 두 세션이 에뮬레이터에서 QR과 복구를 검사합니다. 전체 규칙 검사 전에는 이 환경 변수를 해제하세요. 두 검사는 실제 운영 계정에 접근하지 않습니다.

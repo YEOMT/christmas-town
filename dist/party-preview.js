@@ -1,6 +1,6 @@
 // Same command contract as the Firebase session, confined to one rehearsal tab.
 export function rehearsalGateway(id) {
-  const key = 'christmas-town:journey4:preview';
+  const key = 'christmas-town:journey402:preview';
   let saved = { state: null, inputs: {}, bank: [] },
     update;
   try {

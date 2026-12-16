@@ -12,28 +12,27 @@ import {
 const v = (x, y, z) => new Vec3(x, y, z);
 const UP = v(0, 1, 0);
 const dt = 1 / 180;
-export const deck = 10,
+export const deck = 14.5,
+  laneEnd = deck + 4.85,
   lane = 2.04,
   radius = 0.365,
   pinBase = 0.405;
+export function beyondPit(p) {
+  return p.z > laneEnd || p.y < -0.1 || Math.abs(p.x) > 2.66;
+}
 export function standing(pin) {
   const p = pin.position;
   return (
     Math.abs(p.x) < lane + 0.03 &&
     p.z > -0.5 &&
-    p.z < 14.8 &&
+    p.z < laneEnd - 0.05 &&
     p.y > 0.3 &&
     pin.quaternion.vmult(UP).y > 0.73
   );
 }
 export function pinsScore(throws) {
-  return throws.reduce(
-    (total, frame) =>
-      total +
-      frame.reduce((sum, n) => sum + n, 0) +
-      (frame[0] === 10 ? 2 : frame[0] + frame[1] === 10 ? 1 : 0),
-    0,
-  );
+  const [first = 0, second = 0] = throws[0] || [];
+  return first === 10 ? 12 : first + second === 10 ? 11 : Math.min(10, first + second);
 }
 export function createAlley({ practice = false, hit = () => {} } = {}) {
   const world = new World({ gravity: v(0, -9.81, 0), allowSleep: true });
@@ -49,8 +48,8 @@ export function createAlley({ practice = false, hit = () => {} } = {}) {
   ])
     world.addContactMaterial(new ContactMaterial(a, b, { friction, restitution }));
   const floor = new Body({
-    shape: new Box(v(lane, 0.1, 7.9)),
-    position: v(0, -0.1, 6.95),
+    shape: new Box(v(lane, 0.1, (laneEnd + 0.95) / 2)),
+    position: v(0, -0.1, (laneEnd - 0.95) / 2),
     material: wood,
   });
   world.addBody(floor);
@@ -75,7 +74,7 @@ export function createAlley({ practice = false, hit = () => {} } = {}) {
         pin.addEventListener('collide', ({ contact, body }) => {
           if (body !== floor) {
             const force = Math.abs(contact.getImpactVelocityAlongNormal());
-            if (force > 0.65) hit(force);
+            if (force > 0.65) hit(force, body.material === marble ? 'ball' : 'chain');
           }
         });
         world.addBody(pin);
@@ -98,8 +97,11 @@ export function createAlley({ practice = false, hit = () => {} } = {}) {
     score: 0,
     last: null,
   };
-  m.launch = (x, power) => {
+  m.launch = (x, power, hook = 0) => {
+    if (![x, power, hook].every(Number.isFinite)) return false;
+
     if (m.rolling || m.expired || m.done) return false;
+    m.hook = Math.max(-1, Math.min(1, hook));
     const speed = 6.2 + Math.max(0, Math.min(1, power)) * 6.8;
     const ball = new Body({
       mass: 4.15,
@@ -110,7 +112,7 @@ export function createAlley({ practice = false, hit = () => {} } = {}) {
       angularDamping: 0.08,
     });
     ball.velocity.set((Math.max(-2.45, Math.min(2.45, x)) * speed) / deck, 0, speed);
-    ball.angularVelocity.set(speed / radius, 0, -ball.velocity.x / radius);
+    ball.angularVelocity.set(speed / radius, m.hook * 17, -ball.velocity.x / radius);
     world.addBody(ball);
     Object.assign(m, { ball, rolling: true, gutter: false, last: null });
     elapsed = settled = carry = 0;
@@ -135,19 +137,7 @@ export function createAlley({ practice = false, hit = () => {} } = {}) {
       gutter: m.gutter && count === 0,
       bonus: count === 10 && result.length === 1 ? '스트라이크' : !m.pins.length ? '스페어' : '',
     };
-    if (m.expired || practice) {
-      m.done = true;
-      return;
-    }
-    if (!m.pins.length || result.length === 2) {
-      if (m.frames.length === 2) {
-        m.done = true;
-        return;
-      }
-      for (const p of m.pins) world.removeBody(p);
-      m.pins = rack();
-      m.frames.push([]);
-    }
+    m.done = m.expired || !m.pins.length || result.length === 2;
   }
   m.end = () => {
     m.expired = true;
@@ -155,11 +145,25 @@ export function createAlley({ practice = false, hit = () => {} } = {}) {
   };
   m.step = (seconds) => {
     if (!m.rolling) return;
+    if (!Number.isFinite(seconds) || seconds <= 0) return;
     carry += seconds;
-    while (carry + 1e-9 >= dt && m.rolling) {
+    for (let i = 0; i < 48 && carry + 1e-9 >= dt && m.rolling; i++) {
       carry -= dt;
       elapsed += dt;
+      // Gyroscopic side spin grips progressively down-lane. The normal rolling
+      // constraint converts lateral impulse into an actual change in rotation.
+      const b = m.ball;
+      if (!m.gutter && b.position.y <= radius + 0.04 && b.position.z < deck) {
+        const spin = Math.max(-1, Math.min(1, b.angularVelocity.y / 17));
+        const speed = Math.max(0, b.velocity.z);
+        const accel =
+          ((spin * speed * speed) / (deck * deck)) * (1.45 + (2.8 * b.position.z) / deck);
+        b.applyImpulse(v(b.mass * accel * dt, 0, 0));
+      }
       world.step(dt);
+      // A pin or ball that has crossed the visible pit cannot strike the rack from outside.
+      for (const pin of m.pins) if (beyondPit(pin.position)) pin.collisionFilterMask = 0;
+      if (beyondPit(b.position)) b.collisionFilterMask = 0;
       const ball = m.ball,
         p = ball.position;
       if (!m.gutter && Math.abs(p.x) > lane) {
@@ -171,7 +175,8 @@ export function createAlley({ practice = false, hit = () => {} } = {}) {
         p.y = Math.max(radius - 0.22, p.y);
         ball.velocity.x = 0;
       }
-      const out = p.z > 13.5 || p.y < -0.45 || (m.gutter && p.z > 12.7) || elapsed > 3.35;
+      const out =
+        p.z > deck + 3.5 || p.y < -0.45 || (m.gutter && p.z > deck + 2.7) || elapsed > 4.15;
       // Require a quiet interval. An airborne pin out of bounds cannot delay the next throw.
       const quiet =
         out &&

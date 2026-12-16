@@ -159,7 +159,7 @@ try {
     return p;
   }
   const host = await page(1320, 830);
-  await host.goto(home);
+  await host.goto(home + '?via=peer');
   await host.locator('[data-view=create]').tap();
   assert.equal(sockets.size, 0);
   await host.locator('#event-entry-value').fill('겨울 모임');
@@ -176,7 +176,8 @@ try {
   const invitation = jsQR(new Uint8ClampedArray(image.data), image.width, image.height)?.data;
   assert.equal(invitation, await host.locator('.event-url').inputValue());
   assert.equal(invitation, host.url());
-  assert.equal(new URL(invitation).searchParams.size, 1);
+  assert.equal(new URL(invitation).searchParams.get('via'), 'peer');
+  assert.equal(new URL(invitation).searchParams.size, 2);
   const guest = await page(390, 844);
   await guest.goto(invitation);
   await guest.locator('#wardrobe-title').filter({ hasText: '겨울 모임' }).waitFor();
@@ -218,7 +219,7 @@ try {
   await host.locator('#host-btn').tap();
   await host.locator('#town-dialog[open]').waitFor({ state: 'detached' });
   const other = await page(390, 844);
-  await other.goto(home + '?room=CT-ABCD-2345');
+  await other.goto(home + '?via=peer&room=CT-ABCD-2345');
   await other.locator('#town-dialog').filter({ hasText: '모임을 찾지 못했어요' }).waitFor();
   assert.equal(await other.locator('.wardrobe-dialog').count(), 0);
   assert.equal(await other.locator('.event-qr-card').count(), 0);

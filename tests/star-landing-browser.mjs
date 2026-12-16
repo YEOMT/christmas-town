@@ -24,6 +24,7 @@ try {
     timeout: 60000,
   });
   for (const [angle, width, height, points] of [
+    [38, 1366, 768, 13737],
     [41, 390, 844, STAR_FINISH_METRES * 10],
     [34, 1366, 810, 6434],
     [42, 360, 720, 0],
@@ -65,7 +66,9 @@ try {
       localStorage.setItem('christmas-town:effects', 'off');
       openGame({
         id: 'starlight',
-        mode: 'challenge',
+        mode: angle === 38 ? 'official' : 'challenge',
+        round: { id: 'deadline', startsAt: 1000, endsAt: 56000 },
+        now: () => window.clock ?? 1001,
         profile: { record: { rawScore: 12800 }, friendMarks: [9900, 7200] },
         onFinish: (row) => {
           rows.push(row);
@@ -77,9 +80,9 @@ try {
       slider.value = String(angle);
       slider.dispatchEvent(new Event('input'));
       document.querySelector('.ob-action').click();
-      for (let i = 0; i < 33; i++) advance(100);
+      for (let i = 0; i < (angle === 38 ? 31 : 33); i++) advance(100);
     }, angle);
-    assert.equal(await page.locator('.ob-score').textContent(), '102%');
+    assert.equal(await page.locator('.ob-score').textContent(), angle === 38 ? '96%' : '102%');
     // Allow for the same 110 ms anti-double-tap interval as on a real device.
     await page.waitForTimeout(130);
     const state = await page.evaluate(() => {
@@ -88,6 +91,7 @@ try {
       const metres = () => Number(counter.textContent.replace(/[,m]/g, ''));
       let peak = 0;
       document.querySelector('.ob-action').click();
+      window.clock = 56001;
       for (let frame = 0; frame < 500; frame++) {
         advance(100);
         peak = Math.max(peak, metres());
@@ -99,7 +103,7 @@ try {
     const record = formatRecord(points, 'starlight');
     assert.equal(state.distance, record);
     assert.ok(state.label.includes('별이 멈춘 거리 ' + record.slice(0, -1) + '미터'));
-    if (angle !== 41) assert.ok(state.peak > points / 10);
+    if (![38, 41].includes(angle)) assert.ok(state.peak > points / 10);
     for (const ms of [250, 250, 250, 249]) await page.evaluate((ms) => advance(ms), ms);
     assert.equal(await page.evaluate(() => rows.length), 0);
     assert.equal(await page.locator('.ob-score').textContent(), record);
@@ -118,7 +122,7 @@ try {
       (await page.locator('.ct-game-dialog').innerText()).includes('개인 최고 경신'),
       points > 12800,
     );
-    if (angle === 41) await page.screenshot({ path: 'evidence/star-record.jpg' });
+    if (angle === 41) await page.screenshot({ path: out + '/star-record.jpg' });
     const image = await page.locator('.ctg-result-art').evaluate(async (img) => {
       await img.decode();
       return img.getAttribute('src');

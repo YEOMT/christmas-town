@@ -12,7 +12,7 @@ export const festivalVenues = {
   journey: { title: '약속의 여정', x: 1744, y: 875, w: 151, d: 163, approach: 961 },
   ski: { title: '눈길 스키', x: 986, y: 766, w: 88, d: 69, approach: 842 },
   reaction: { title: '번개 두더지', x: 2455, y: 793, w: 95, d: 77, approach: 868 },
-  bowling: { title: '스노우 볼링', x: 2340, y: 1628, w: 94, d: 90, approach: 1704 },
+  bowling: { title: '펭귄 볼링', x: 2340, y: 1628, w: 94, d: 90, approach: 1704 },
 };
 const venueList = Object.values(festivalVenues);
 const venueEntries = Object.entries(festivalVenues);

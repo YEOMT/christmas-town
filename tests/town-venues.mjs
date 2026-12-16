@@ -74,7 +74,7 @@ try {
       console.log(mode, 'hall passed');
       for (const [id, name] of [
         ['reaction', '번개 두더지'],
-        ['bowling', '스노우 볼링'],
+        ['bowling', '펭귄 볼링'],
         ['ski', '눈길 스키'],
       ]) {
         await tap('#travel-open');

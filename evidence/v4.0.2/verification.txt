@@ -1,0 +1,163 @@
+Christmas Town v4.0.2 · 2026-12-16 · selected console output
+
+[npm ci]
+added 147 packages in 43s
+
+[Before patch · main · Chrome · 38 degrees at 96%]
+page.evaluate: ReferenceError: mark is not defined
+    at drawStarCourseObject (http://localhost/star-flight.js:141:14)
+
+[npm run test:star]
+38 {
+  peak: 1373.7,
+  distance: '1,373.7m',
+  label: '별이 멈춘 거리 1,373.7미터, 튕김 8회, 가속 3회.'
+}
+41 {
+  peak: 1700,
+  distance: '1,700.0m',
+  label: '베들레헴 도착. 별이 멈춘 거리 1,700.0미터, 튕김 8회, 가속 2회.'
+}
+34 {
+  peak: 1301.6,
+  distance: '643.4m',
+  label: '별이 멈춘 거리 643.4미터, 튕김 22회, 가속 4회.'
+}
+42 {
+  peak: 660.2,
+  distance: '0.0m',
+  label: '별이 멈춘 거리 0.0미터, 튕김 15회, 가속 1회.'
+}
+Star landing and score checks passed.
+
+[npm test]
+ℹ tests 111
+ℹ pass 111
+ℹ fail 0
+ℹ skipped 0
+
+[npm run test:rules]
+Host/ribbon database rules: 77 permission, timing and immutable collection assertions passed.
+Tree Firebase rules: 10 assertions passed (exact coordinates, legacy, malformed/off-tree rejection, immutable placement).
+Firebase emulator: 101 permission and schema assertions passed.
+Firebase SDK + RTDB emulator passed: 2/10/30/31 clients, QR room permissions, presence, concurrent seat, occupancy, notes, tree, chat, duplicate score, ceremony and close.
+party-net 1 starlight 28 game entries
+party-net 2 tower 29 game entries
+party-net 3 ski 29 game entries
+party-net 4 reaction 29 game entries
+party-net 5 gifts 29 game entries
+party-net 6 bowling 29 game entries
+PASS party-net: 30 clients, late join, host reloads, duplicate tab, member boundaries, private bank, six rounds, rematch, void, awards
+
+[Emulator + Chrome · PARTY_BROWSER_ONLY=1]
+QR, host and guest OK
+Guest and host reload OK
+PASS party-browser: actual QR, two Chrome contexts, shared text, quiz answers + reload, both rolls + reload, in-play refresh, technical result, no second attempt, village return
+
+[Production dsclimb100 · isolated Chrome contexts · local static files · signed-out by deleting disposable test identities]
+Created test room QR
+QR, host and guest OK
+Guest and host reload OK
+RTDB rejected score
+RTDB rejected die
+Guest cannot modify score, die or read answer bank
+Guest reconnected
+PASS party-browser: actual QR, two Chrome contexts, shared text, quiz answers + reload, both rolls + reload, in-play refresh, technical result, no second attempt, village return
+Closed own test room true
+Deleted test sign-in true
+Deleted test sign-in true
+
+[npm run test:room]
+PASS three local clients same layout and concurrent official submissions
+Node LAN passed: 2/10/30/31 SSE attendees, different rooms, host recovery, seat competition, chat and closure.
+
+[npm run test:entry]
+PASS host pause, announcement and independent story progress
+Standalone HTML passed without local storage, session storage or external network requests.
+LAN host walked with and without drawer, mobile layout passed, actual card and projector QR decoded. Guest privacy, games, five wardrobe sizes, Korean compose, chat, rejoin and profile retry passed (WebGL fallback).
+
+[npm run test:peer]
+Pages + real WebRTC passed: actual QR, two contexts, chat, dropped channel recovery, reload, unknown room rejected, private hall entry, quiz and reveal. Local signalling only.
+
+[npm run test:journey-board]
+PASS six stored die faces, 216 circuits, 9 illustrations, host and phone zoom, teardown
+
+[npm run test:journey-layout]
+views 95 issues [] []
+
+[npm run test:journey-lan]
+PASS LAN host, participant, invitation, team, quiz, board, game ready, host reload and close.
+
+[npm run test:town-venues]
+3d hall passed
+3d reaction walk, practice and return passed
+3d bowling walk, practice and return passed
+3d ski walk, practice and return passed
+map hall passed
+map reaction walk, practice and return passed
+map bowling walk, practice and return passed
+map ski walk, practice and return passed
+
+[npm run test:arcade-layout -- --record]
+PASS 1366 768 all six scenes and controls
+PASS 390 844 all six scenes and controls
+PASS 360 640 all six scenes and controls
+PASS 844 390 all six scenes and controls
+PASS 1024 600 all six scenes and controls
+PASS 768 1024 all six scenes and controls
+PASS 1280 720 all six scenes and controls
+PASS 320 568 all six scenes and controls
+PASS 1920 1080 all six scenes and controls
+PASS official legacy games
+PASS thumbnails, practice start and replay, touch, click, key repeat, official single submission
+
+[npm run test:snow-screens]
+PASS early, double, hidden, keyboard repeat and cleanup
+layout 390 844 bowling
+layout 360 640 ski
+layout 390 844 reaction
+layout 768 1024 bowling
+layout 1366 768 ski
+layout 1920 1080 reaction
+layout 844 390 bowling
+
+[npm run test:snow-record]
+reaction 271 captured frames 34 fps
+reaction 372369 bytes
+ski 332 captured frames 34 fps
+ski 1013843 bytes
+bowling 556 captured frames 57 fps
+bowling 1232732 bytes
+
+[npm run test:party-tour]
+round 1
+  gameId: 'starlight',
+  rulesVersion: 5,
+  rawScore: 6772,
+  status: 'ok',
+round 2
+  gameId: 'tower',
+  rulesVersion: 3,
+  rawScore: 100,
+  status: 'ok',
+round 3
+  gameId: 'ski',
+  rulesVersion: 2,
+  rawScore: 1024,
+  status: 'ok',
+round 4
+  gameId: 'reaction',
+  rulesVersion: 1,
+  rawScore: 1287,
+  status: 'ok',
+round 5
+  gameId: 'gifts',
+  rulesVersion: 4,
+  rawScore: 0,
+  status: 'ok',
+round 6
+  gameId: 'bowling',
+  rulesVersion: 2,
+  rawScore: 5,
+  status: 'ok',
+PASS complete six-round rehearsal, downloads, return, archive

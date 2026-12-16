@@ -9,7 +9,7 @@ cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
 });
 async function clip(id) {
   frames = [];
-  await start(id, 2000);
+  await start(id, id === 'reaction' ? 3300 : 2000);
   await cdp.send('Page.startScreencast', {
     format: 'jpeg',
     quality: 86,
@@ -30,7 +30,10 @@ async function clip(id) {
     await tap();
     await waitAt(1430);
     await tap();
-    await waitAt(6300);
+    await waitAt(2280);
+    await tap();
+    assert.equal(await page.locator('.snow-tap').getAttribute('aria-disabled'),'true');
+    await waitAt(7780);
   } else {
     await page.waitForSelector('canvas[aria-label="두더지가 나타났어요"]', { timeout: 8500 });
     await page.waitForTimeout(200);

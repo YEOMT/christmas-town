@@ -38,7 +38,7 @@ try {
         ' ' +
         ((i % 4) + 1),
       id: 'u' + i,
-      species: ['cat', 'robot', 'dog', 'rabbit'][i % 4],
+      species: ['cat', 'robot', 'dog', 'rabbit'][(i + Math.floor(i / 4)) % 4],
     }));
     const teams = Object.fromEntries(players.map((p, i) => [p.id, 't' + (i % 4)]));
     const bank = sampleBank(2);
@@ -72,13 +72,17 @@ try {
     next({ answers });
     next();
     show('board');
-    const paths = structuredClone(state.paths);
-    Object.values(paths).forEach((path, i) =>
-      Object.assign(path, { die: i + 1, rollId: 'die' + i }),
-    );
-    show('choices', { paths });
-    Object.values(paths).forEach((path, i) => Object.assign(path, { node: 1, reward: 10 }));
-    state.paths = paths;
+    const { resolveBoard } = await import('./journey-tiles.js');
+    const roll = (dice) => {
+      for (const [i, id] of Object.keys(state.paths).entries()) {
+        resolveBoard(state, id, { ok: true }, Date.now(), () => dice[i] - 1);
+        if (state.paths[id].awaitBox) resolveBoard(state, id, { box: 1 }, Date.now(), () => 2);
+      }
+    };
+    roll([1, 2, 3, 4]);
+    show('choices');
+    next();
+    roll([6, 3, 1, 6]);
     next();
     const ready = Object.fromEntries(players.map((p) => [p.id, { ok: true }]));
     show('ready', {}, { ready });
@@ -128,6 +132,7 @@ try {
     [768, 1024],
     [390, 844],
     [360, 640],
+    [320, 568],
   ]) {
     const host = width >= 1000;
     await p.setViewportSize({ width, height });
@@ -174,7 +179,7 @@ try {
           ['quiz', 'choices', 'verse', 'ready', 'result', 'awards'].includes(name)) ||
         (width === 390 && ['four', 'choices'].includes(name))
       ) {
-        await p.waitForTimeout(180);
+        await p.waitForTimeout(name === 'awards' ? 2600 : 180);
         await p.screenshot({ path: out + '/stage-' + width + '-' + name + '.jpg', quality: 89 });
       }
     }

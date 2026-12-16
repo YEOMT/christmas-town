@@ -58,7 +58,8 @@ export function invitationURL(address, room, origin) {
   url.pathname = here.pathname.replace(/\/index\.html?$/i, '/');
   url.search = url.hash = '';
   url.searchParams.set('room', room);
-  if (here.searchParams.get('via') === 'firebase') url.searchParams.set('via', 'firebase');
+  const via = here.searchParams.get('via');
+  if (['peer', 'firebase'].includes(via)) url.searchParams.set('via', via);
   return url.href;
 }
 export async function inviteTargets(room, address, getLan) {

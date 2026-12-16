@@ -6,7 +6,7 @@ const browser = await chromium.launch({
   channel: 'chrome',
   args: ['--no-proxy-server', '--disable-background-networking'],
 });
-const out = 'evidence/v4-polish';
+const out = 'test-results/402';
 const page = await browser.newPage({ viewport: { width: 1366, height: 768 }, hasTouch: true });
 page.setDefaultTimeout(14000);
 const errors = [];
@@ -148,6 +148,14 @@ try {
     await page.locator('.ctg-field').waitFor();
     await inspect(id, 1366, 768);
     if (id === 'starlight') {
+      assert.equal(await page.locator('.sf-angle-controls').count(), 0);
+      const action = page.locator('.ob-action');
+      await action.tap();
+      await wait(250);
+      assert.equal(await action.innerText(), '지금 날리기');
+      await action.tap();
+      assert.equal(await action.isDisabled(), true);
+      await start('starlight', 'practice');
       await page.locator('.sf-angle-controls summary').click();
       await inspect(id, 1366, 768);
     }
@@ -186,6 +194,9 @@ try {
   await wait(130);
   await page.keyboard.down('Space');
   await page.keyboard.up('Space');
+  assert.equal(await button.innerText(), '방향 고정');
+  await field.click();
+  await wait(130);
   assert.equal(await button.innerText(), '굴리기');
   await field.click();
   assert.equal(await button.getAttribute('aria-disabled'), 'true');

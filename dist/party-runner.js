@@ -54,7 +54,7 @@ export function gameRunner(net, id, getProfile, notice) {
         active = null;
         if (!practice && !completed && phase === s.phaseId)
           done({
-            status: 'technical',
+            status: 'left',
             rawScore: 0,
             seconds: 0,
             detail: '경기 도중 창이 닫혔어요.',
@@ -74,6 +74,8 @@ export function gameRunner(net, id, getProfile, notice) {
     const attemptId = s.attempts[id],
       key = 'journey:receipt:' + s.sessionId + ':' + id;
     if (inputs.results?.[id]) {
+      // A receipt remains final even as Firebase clears the previous phase's input subtree.
+      launching = attemptId;
       clearTimeout(retry);
       store(key, null);
       return;
@@ -132,7 +134,7 @@ export function gameRunner(net, id, getProfile, notice) {
       }
       return;
     }
-    if (s.paused || net.now() >= s.endsAt || net.now() < s.startsAt - 3200 || net.now() < tryAfter)
+    if (s.paused || net.now() >= s.endsAt || net.now() < s.startsAt - 3700 || net.now() < tryAfter)
       return;
     launching = attemptId;
     net
@@ -146,7 +148,11 @@ export function gameRunner(net, id, getProfile, notice) {
           (s.gameId === 'reaction' && net.now() > s.startsAt + 300)
         )
           return finish({ status: 'technical', detail: '시작 화면을 제때 표시하지 못했어요.' });
-        run(s, false, finish);
+        try {
+          run(s, false, finish);
+        } catch {
+          return finish({ status: 'technical', detail: '경기 화면을 열지 못했어요.' });
+        }
       })
       .catch(() => {
         if (current()) {

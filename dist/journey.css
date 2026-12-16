@@ -1448,3 +1448,378 @@ dialog.jy .jy-choices .picked:not(.good) {
     font-size: 1.48em;
   }
 }
+
+/* Shared scoreboard and the award stage. */
+.jy > header:has(.jy-hud) {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 1.2em;
+  padding: 8px 1.5vw;
+}
+.jy-headline {
+  font-size: 0.84em;
+  display: grid;
+  gap: 0.16em;
+}
+.jy-headline > b {
+  font-size: 0.87em;
+  color: var(--muted);
+}
+.jy-hud {
+  display: flex;
+  gap: 0.5em;
+}
+.jy-hud section {
+  border-left: 5px solid var(--team);
+  background: linear-gradient(102deg, color-mix(in srgb, var(--team) 21%, #142442), #132441);
+  border-radius: 9px;
+  padding: 0.32em 0.6em;
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.17em 0.35em;
+  font-size: clamp(14px, 1.24vw, 30px);
+}
+.jy-hud b {
+  font-size: 1em;
+  overflow-wrap: anywhere;
+  line-height: 1.1;
+}
+.jy-hud strong,
+.jy-hud small {
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.jy-hud strong {
+  color: #ffdd8a;
+  font-size: 1.17em;
+  line-height: 1;
+}
+.jy-hud span,
+.jy-hud small {
+  font-size: 0.84em;
+  color: #deebff;
+}
+.jy-hud svg {
+  height: 1em;
+  width: 1em;
+  color: #ffd57e;
+}
+.jy .jy-manage {
+  max-height: 82dvh;
+  overflow: auto;
+}
+.jy .jy-manage label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0.25em;
+}
+.jy .jy-manage input {
+  font: inherit;
+  padding: 0.45em;
+  border-radius: 8px;
+  min-width: 0;
+  flex: 1;
+}
+.jy .jy-prizes {
+  width: min(100%, 1100px);
+  padding: 0.6em 1em;
+  overflow: visible;
+  background:
+    radial-gradient(ellipse at 50% 75%, #74453477, transparent 67%),
+    linear-gradient(#142342d9, #32254aee);
+  border-radius: 24px;
+}
+.jy-podium {
+  position: relative;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  gap: 1.2%;
+  height: clamp(188px, 40dvh, 545px);
+  background: radial-gradient(ellipse at 50% 96%, #ffd88e44 1%, transparent 65%);
+}
+.jy-podium .medal {
+  --metal: #ffe59b;
+  --shade: #aa5425;
+  --high: 48%;
+  width: min(30%, 32vh);
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  min-width: 0;
+}
+.jy-podium .m2 {
+  --metal: #edf8ff;
+  --shade: #637c9b;
+  --high: 39%;
+}
+.jy-podium .m3 {
+  --metal: #ffc8a3;
+  --shade: #943f28;
+  --high: 32%;
+}
+.jy-podium .plinth {
+  height: var(--high);
+  border-radius: 9% 9% 6% 6%;
+  background: linear-gradient(
+    to right,
+    var(--shade),
+    var(--metal) 10%,
+    var(--metal) 86%,
+    var(--shade)
+  );
+  position: relative;
+  color: #301f35;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  line-height: 1.15;
+  gap: 0.1em;
+  box-shadow:
+    inset 0 -6px 0 #50222855,
+    0 9px 10px #080f2d77;
+  border-top: 3px solid white;
+  font-size: clamp(14px, 2.35vh, 30px);
+}
+.plinth:before {
+  content: '';
+  position: absolute;
+  top: -13px;
+  left: 0;
+  right: 0;
+  height: 20px;
+  background: var(--metal);
+  border-radius: 50%;
+  border: 2px solid white;
+  box-shadow: 0 3px var(--shade);
+}
+.jy .jy-prizes .plinth strong {
+  color: #301f35;
+  font-size: 1.15em;
+  position: relative;
+  overflow-wrap: anywhere;
+}
+.jy .plinth b {
+  font-size: 0.93em;
+  position: relative;
+  line-height: 1;
+  padding: 0.22em 0.78em;
+  color: white;
+  border: 2px solid var(--tint);
+  border-radius: 20px;
+  background: #102340;
+  align-self: center;
+}
+.jy .plinth span {
+  font-weight: 900;
+}
+.figures {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  height: 47%;
+  position: relative;
+  z-index: 2;
+}
+.figures canvas {
+  width: min(55%, 16vh);
+  height: auto;
+  max-height: 100%;
+  object-fit: contain;
+  object-position: bottom;
+  flex: none;
+  filter: drop-shadow(0 4px 2px #3a1e3677);
+}
+.figures canvas + canvas {
+  margin-left: -19%;
+}
+.figures canvas:nth-child(2) {
+  z-index: 1;
+  transform: scale(1.13);
+  transform-origin: 50% 100%;
+}
+.figures:has(canvas:nth-child(3)) canvas {
+  width: 44%;
+}
+.jy-honour {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.8em;
+  margin: 0.65em 0;
+  font-size: 0.9em;
+}
+.jy .jy-honour button {
+  font-size: 0.9em;
+  padding: 0.4em 0.9em;
+}
+.jy .jy-prizes .jy-row {
+  margin: 0.35em auto;
+}
+.jy .jy-podium.reveal .medal {
+  animation: rise402 0.65s cubic-bezier(0.17, 0.88, 0.42, 1.22) var(--delay) both;
+}
+.jy-podium .m1 .figures:before {
+  content: '✦';
+  position: absolute;
+  color: #ffd879;
+  font-size: 1.9em;
+  top: 3%;
+  left: 0;
+  text-shadow:
+    0 0 22px gold,
+    4em 0.6em 4px #ffd879bb;
+}
+.jy-podium.reveal .m1:after {
+  content: '';
+  position: absolute;
+  inset: 0 -40%;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse, #ffdc74 9%, transparent 10%) 0 0 / 29px 35px,
+    radial-gradient(circle, #ffc282 7%, transparent 8%) 8px 16px / 39px 33px;
+  animation: gold402 1.7s 1.7s both;
+}
+@keyframes rise402 {
+  from {
+    transform: translateY(25%);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes gold402 {
+  0% {
+    opacity: 0;
+    transform: scale(0.25);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    background-position:
+      80px 200px,
+      -43px 240px;
+    opacity: 0;
+  }
+}
+.jy .jy-teamline strong {
+  overflow-wrap: anywhere;
+}
+.jy-review {
+  color: #ffdd8a;
+}
+@media (max-width: 850px) {
+  .jy > header:has(.jy-hud) {
+    gap: 0.4em;
+    padding: 5px 10px;
+  }
+  .jy-headline {
+    font-size: clamp(12px, 3.2vw, 16px);
+  }
+  .jy-hud section {
+    font-size: 14px;
+    padding: 0.3em 0.5em;
+  }
+  .jy-hud:has(section:nth-child(2)) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .jy-hud:has(section:nth-child(2)) section {
+    font-size: 12px;
+  }
+  .jy > header:has(.jy-hud section:nth-child(2)) .jy-headline {
+    display: none;
+  }
+  .jy > header:has(.jy-hud section:nth-child(2)) {
+    grid-template-columns: 1fr;
+  }
+  .jy .jy-podium {
+    height: min(32dvh, 62vw);
+  }
+  .jy .jy-podium .medal {
+    width: 32%;
+    --high: 56%;
+  }
+  .jy .jy-podium .m2 {
+    --high: 48%;
+  }
+  .jy .jy-podium .m3 {
+    --high: 41%;
+  }
+  .jy .plinth {
+    font-size: 12px;
+  }
+  .jy .jy-prizes {
+    padding: 0.25em;
+  }
+  .jy .jy-honour {
+    gap: 0.35em;
+    flex-wrap: wrap;
+  }
+  .jy .jy-roster-title {
+    flex-wrap: wrap;
+  }
+}
+@media (max-height: 660px) and (min-width: 900px) {
+  .jy .jy-podium {
+    height: 33dvh;
+  }
+  .jy .jy-honour {
+    margin: 0.25em 0;
+  }
+  .jy .jy-prizes .jy-row {
+    margin: 0.2em auto;
+  }
+  .jy .jy-team-list {
+    gap: 5px;
+  }
+  .jy .jy-teamline {
+    padding: 0.45em 0.6em;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jy-podium *,
+  .jy-podium *:after {
+    animation: none !important;
+  }
+}
+
+.jy-progress-list {
+  display: none;
+}
+@media (orientation: portrait) and (min-height: 770px) and (max-width: 630px) {
+  .jy-progress-list {
+    display: grid;
+    gap: 12px;
+    padding: 12px 8px 5px;
+    font-size: 14px;
+  }
+  .jy-progress-list > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 4.8em;
+    align-items: center;
+    text-align: right;
+    padding-bottom: 9px;
+    background: linear-gradient(to right, var(--tint) var(--progress), #ffffff24 var(--progress))
+      bottom left/100% 4px no-repeat;
+  }
+  .jy-progress-list .jy-team {
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .jy-progress-list strong {
+    color: #ffdf91;
+  }
+}

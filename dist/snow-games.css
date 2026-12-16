@@ -421,3 +421,18 @@
     font-size: 0.95rem;
   }
 }
+
+.snow-game .snow-note.snow-count {
+  bottom: 54%;
+  transform: translate(-50%, 50%);
+  background: radial-gradient(ellipse, #1d3252ec, #13223cdc);
+  padding: 0.23em 0.6em;
+  border-radius: 1em;
+  border: 3px solid #ffdf91;
+  color: #ffe49a;
+  letter-spacing: -0.04em;
+  font-size: clamp(44px, min(13vw, 16vh), 160px);
+  line-height: 1.1;
+  text-shadow: 0 0.05em #a04c34;
+  box-shadow: 0 12px 46px #e998424a;
+}

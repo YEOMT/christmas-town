@@ -4,7 +4,7 @@ const sparkle =
 const present =
   '<rect x="-35" y="-10" width="70" height="22" rx="4" fill="#ce554d"/><rect x="-37" y="-12" width="74" height="7" rx="2" fill="#fc8869"/><path stroke="#ffd782" stroke-width="9" d="M0-12V12"/>';
 const pin =
-  '<path fill="ivory" d="M-6 0 Q-10-9-6-16 Q-2-23-5-28 A5 5 0 1 1 5-28 Q2-23 6-16 Q10-9 6 0Z"/><path stroke="#da504a" stroke-width="5" d="M-4-23H4"/>';
+  '<g transform="translate(0 -11)"><ellipse rx="8" ry="11" fill="#142744"/><ellipse cy="2" rx="6" ry="8" fill="#fff"/><circle cy="-9" r="7" fill="#293c60"/><ellipse cy="-8" rx="6" ry="4.5" fill="#fff"/><path stroke="#132a43" stroke-linecap="round" stroke-width="2.5" d="M-3-9h.1M3-9h.1"/><path d="M-3-7h6L0-4Z" fill="#ff9424"/><path stroke="#e63756" stroke-width="3" d="M-7-3H7"/></g>';
 const loop = (prop, values) =>
   '<animateTransform attributeName="transform" type="' +
   prop +
