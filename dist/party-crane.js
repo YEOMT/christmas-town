@@ -977,7 +977,7 @@ export function craneStation(ui) {
     b.setAttribute('aria-label', title);
     b.dataset.dir = dir;
     ui.listen(b, 'pointerdown', (e) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || e.isPrimary === false) return;
       e.preventDefault();
       b.setPointerCapture(e.pointerId);
       press(e.pointerId, dir);
@@ -991,6 +991,7 @@ export function craneStation(ui) {
     window,
     'keydown',
     (e) => {
+      if (ui.ctx.canInput?.() === false || e.target?.closest?.('button.arcade-start')) return;
       if (e.altKey || e.metaKey || e.ctrlKey || !(dirs[e.code] || e.code === 'Space')) return;
       e.preventDefault();
       e.stopPropagation();
@@ -1023,7 +1024,7 @@ export function craneStation(ui) {
   }
   function draw(dt) {
     if (done) return;
-    m.step(dt);
+    if (dt > 0) m.step(dt);
 
     for (const event of m.events.splice(0)) {
       if (event.kind === 'prize') {

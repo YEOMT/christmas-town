@@ -39,13 +39,14 @@ test('All twelve Christmas readings are distinct and cover the actual trail in s
   assert.equal(new Set(verses.map((v) => v.text)).size, 12);
   assert.deepEqual(verses.map((v) => v.id).sort(), RIBBON_LOCATIONS.map((v) => v.id).sort());
   assert.deepEqual(
-    verses.filter((v) => !v.url).map((v) => v.text),
+    [2, 4, 5, 6, 8].map((i) => verses[i].text),
     [...NATIVITY_TEXTS],
   );
   verses.forEach((v, i) => {
     assert.equal(v.chapter, i < 6 ? '오실 예수님' : '오신 예수님');
-    assert.ok(v.location && v.reflection && v.text && v.credit);
-    if (v.url) assert.match(v.url, /^https:\/\/ebible.org\/engwebp\/[A-Z0-9]+\.htm#V\d+$/);
+    assert.ok(v.location && v.text && v.ref);
+    assert.equal(v.credit, '성경전서 개역개정판 · 대한성서공회');
+    assert.ok(!('reflection' in v || 'url' in v));
   });
 });
 test('Only the three featured games have stations, score entries and playable icons', async () => {

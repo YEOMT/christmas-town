@@ -182,7 +182,7 @@ try {
   console.log('QR, host and guest OK');
   await screen(g, 'prologue');
   await click(h, 'next');
-  await text(g, '에덴에서 일어난 일');
+  await text(g, '창세기 3:6');
   assert.equal(
     await h.locator('section.cj-page').innerText(),
     await g.locator('section.cj-page').innerText(),
@@ -213,7 +213,7 @@ try {
     await text(g, '맞혔어요');
     await click(h, 'next');
   }
-  for (let turn = 1; turn <= 2; turn++) {
+  {
     await click(g, 'roll');
     await h.locator('.jy-num').waitFor();
     const die = await h.locator('.jy-num').innerText();
@@ -275,7 +275,7 @@ try {
   assert.deepEqual(external, []);
   assert.deepEqual(errors, []);
   console.log(
-    'PASS party-browser: actual QR, two Chrome contexts, shared text, quiz answers + reload, both rolls + reload, in-play refresh, technical result, no second attempt, village return',
+    'PASS party-browser: actual QR, two Chrome contexts, shared text, quiz answers + reload, one roll + reload, in-play refresh, technical result, no second attempt, village return',
   );
 } catch (error) {
   for (const c of browser.contexts())

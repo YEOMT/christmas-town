@@ -25,11 +25,11 @@ const wait = (n) => p.waitForTimeout(n);
 const tap = (sel) => p.locator(sel).first().tap();
 const action = (a) => tap('[data-do="' + a + '"]');
 const snap = () =>
-  p.evaluate(() => JSON.parse(sessionStorage.getItem('christmas-town:journey403:preview')));
+  p.evaluate(() => JSON.parse(sessionStorage.getItem('christmas-town:journey404:preview')));
 const phase = (f) =>
   p.waitForFunction(
     (f) =>
-      JSON.parse(sessionStorage.getItem('christmas-town:journey403:preview'))?.state.phase === f,
+      JSON.parse(sessionStorage.getItem('christmas-town:journey404:preview'))?.state.phase === f,
     f,
   );
 const shot = async (name) => {
@@ -80,10 +80,15 @@ try {
         await action('answer-0');
         await move('reveal');
         if (n === 1 && !i) await shot('reveal-small');
+        if (n === 2 || (n === 5 && i > 0)) {
+          await move('verse');
+          assert.equal((await snap()).state.sceneIndex, i + 1);
+          if (n === 5 && i === 2) await shot('cross');
+        }
         await move(i === 3 ? 'board' : 'quiz');
       }
       if (n === 1) await shot('board-solo');
-      for (let turn = 1; turn <= 2; turn++) {
+      {
         await action((await snap()).state.teams[0].shortcutReady ? 'route-shortcut' : 'roll');
         for (let k = 0; k < 70; k++) {
           await wait(200);
@@ -98,7 +103,7 @@ try {
           await p.setViewportSize({ width: 1366, height: 768 });
           await shot('board-after');
         }
-        await move(turn === 1 ? 'board' : 'ready');
+        await move('ready');
       }
     }
     if (n === 1) await shot('ready-demo');
@@ -157,7 +162,7 @@ try {
     }
     await p.waitForFunction(
       () =>
-        JSON.parse(sessionStorage.getItem('christmas-town:journey403:preview')).inputs.results
+        JSON.parse(sessionStorage.getItem('christmas-town:journey404:preview')).inputs.results
           ?.rehearsal,
       null,
       { timeout: 95000 },
@@ -184,7 +189,7 @@ try {
     if (type === 'json') assert.deepEqual(JSON.parse(contents), s);
     else assert.ok(contents.includes(s.finalResults.people[0].name));
   }
-  for (const step of ['verse', 'invitation', 'prayer', 'farewell']) {
+  for (const step of ['verse', 'prayer', 'farewell']) {
     await move('epilogue');
     assert.equal((await snap()).state.closingStep, step);
     await shot('closing-' + step);

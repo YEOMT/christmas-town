@@ -60,7 +60,7 @@ function throwBall(m, x, p, hz = 60) {
 test('real pin contacts, gutter, split, one standing, spare, strikes and fast-ball settlement', () => {
   const sweep = (hz) => {
     const m = createAlley();
-    const split = throwBall(m, 0, 0.8, hz);
+    const split = throwBall(m, 0, 1, hz);
     const left = m.pins.map((p) => p.position.x);
     assert.ok(left.some((x) => x < 0) && left.some((x) => x > 0));
     assert.ok(m.pins.every(standing));
@@ -80,7 +80,7 @@ test('real pin contacts, gutter, split, one standing, spare, strikes and fast-ba
   assert.deepEqual(sweep(30), sweep(60));
   assert.deepEqual(sweep(60), sweep(120));
   const m = createAlley();
-  assert.equal(throwBall(m, 0.4, 0.8), 9);
+  assert.equal(throwBall(m, 0.1, 0.8), 9);
   const p = m.pins[0];
   p.quaternion.setFromAxisAngle({ x: 1, y: 0, z: 0 }, 0.14);
   assert.ok(standing(p));

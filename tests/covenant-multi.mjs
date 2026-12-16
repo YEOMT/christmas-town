@@ -124,6 +124,7 @@ try {
   await next();
   for (let n = 0; n < 4; n++)
     assert.equal(Object.values(state().roster).filter((id) => id === 't' + n).length, 4);
+  const rotations = new Map();
   let quizzes = 0,
     turns = 0,
     games = [],
@@ -140,6 +141,14 @@ try {
       quizzes++;
     } else if (s.phase === 'board') {
       turns++;
+      assert.equal(s.boardTurnIndex, 1);
+      assert.equal(Object.keys(s.paths).length, 4);
+      for (const [team, path] of Object.entries(s.paths)) {
+        const reps = rotations.get(team) || [];
+        if (turns < 5) assert.ok(!reps.includes(path.rep));
+        reps.push(path.rep);
+        rotations.set(team, reps);
+      }
       for (let stage = 0; stage < 2; stage++) {
         const paths = Object.values(state().paths).filter(pendingAction);
         if (!paths.length) break;
@@ -195,12 +204,13 @@ try {
   }
   assert.equal(state().phase, 'closed');
   assert.equal(quizzes, 20);
-  assert.equal(turns, 10);
+  assert.equal(turns, 5);
+  assert.equal([...rotations.values()].flat().length, 20);
   assert.deepEqual(games, ['reaction', 'ski', 'bowling', 'starlight', 'gifts', 'tower']);
-  assert.deepEqual(steps, ['verse', 'invitation', 'prayer', 'farewell']);
+  assert.deepEqual(steps, ['verse', 'prayer', 'farewell']);
   assert.deepEqual(errors, []);
   console.log(
-    'PASS Chrome host QR, four teams of four LAN clients, 320 answers, 40 rolls, 96 official receipts, podium, four closing steps',
+    'PASS Chrome host QR, four teams of four LAN clients, 320 answers, 20 rolls, 96 official receipts, podium, three closing steps',
   );
 } catch (error) {
   console.error(errors, guests[0]?.packet?.state?.phase);

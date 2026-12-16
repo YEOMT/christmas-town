@@ -1,7 +1,7 @@
 import { validRoll } from './journey-tiles.js';
 // Same command contract as the Firebase session, confined to one rehearsal tab.
 export function rehearsalGateway(id) {
-  const key = 'christmas-town:journey403:preview';
+  const key = 'christmas-town:journey404:preview';
   let saved = { state: null, inputs: {}, bank: [] },
     update;
   try {

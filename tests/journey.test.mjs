@@ -78,12 +78,14 @@ test('the 20 authored cards and templates match and use local art', () => {
     ['미가 5:2', '스가랴 9:9', '이사야 7:14', '이사야 53:5'],
   );
   for (const { art } of [
-    ...CHAPTERS.flatMap((c) => c.scenes),
-    ...Object.values(CLOSING),
-    ...hostBank().map((q) => q.explanation),
+    ...CHAPTERS.flatMap((c) => [...c.scenes, ...Object.values(c.after || {})]),
+    ...Object.values(CLOSING).filter((v) => v.art),
+    ...hostBank()
+      .map((q) => q.explanation)
+      .filter(Boolean),
   ])
     assert.ok(existsSync('dist/art/cj-' + art + '.webp'));
-  assert.equal(hostBank().filter((q) => q.explanation.verse).length, 4);
+  assert.equal(hostBank().filter((q) => q.explanation?.verse).length, 4);
 });
 test('five chapters and bonus with frozen denominators, timed proxy, immutable dice, ties, missing score and late admission', () => {
   const players = ['one', 'two', 'three', 'four', 'five'].map((id) => ({ name: id, id }));
@@ -127,12 +129,27 @@ test('five chapters and bonus with frozen denominators, timed proxy, immutable d
         act();
         assert.deepEqual(s.quiz.at(-1).explanation, bank[(i - 1) * 4 + j].explanation);
         act();
+        if (i === 2 || (i === 5 && j > 0)) {
+          const before = structuredClone(s.scoreEvents);
+          assert.equal(s.phase, 'verse');
+          assert.equal(s.sceneIndex, j + 1);
+          assert.equal(s.endsAt, 0);
+          assert.equal(
+            currentScene(s).art,
+            (i === 2
+              ? ['noah', 'abraham', 'exodus', 'sinai']
+              : ['', 'disciples', 'cross', 'resurrection'])[j],
+          );
+          assert.throws(() => act('back'));
+          act();
+          assert.deepEqual(s.scoreEvents, before);
+        }
       }
       assert.equal(s.phase, 'board');
       ctx.inputs = {};
       assert.throws(() => act('process', { team: 't0' }));
-      for (let turn = 1; turn <= 2; turn++) {
-        assert.equal(s.boardTurnIndex, turn);
+      {
+        assert.equal(s.boardTurnIndex, 1);
         for (const team of Object.keys(s.paths)) {
           while (pendingAction(s.paths[team])) {
             ctx.now += 10001;
@@ -199,7 +216,7 @@ test('five chapters and bonus with frozen denominators, timed proxy, immutable d
     assert.equal(s.endsAt, 0);
     if (step === 'prayer') {
       act('back');
-      assert.equal(s.closingStep, 'invitation');
+      assert.equal(s.closingStep, 'verse');
       act();
     }
   }

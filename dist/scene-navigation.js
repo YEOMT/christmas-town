@@ -39,7 +39,9 @@ export function distance(area, a, b) {
 // A small visibility graph gives the café two routes around each table.
 // The rectangles include clearance so the avatar's feet stay off the chairs.
 const tables = [0.276, 0.724].map((x) => [x - 0.054, x + 0.054, 0.754, 0.858]);
-const corners = tables.flatMap(([l, r, t, b]) => [l, r].flatMap((x) => [t, b].map((y) => ({ x, y }))));
+const corners = tables.flatMap(([l, r, t, b]) =>
+  [l, r].flatMap((x) => [t, b].map((y) => ({ x, y }))),
+);
 function cafeFloor({ x, y }) {
   x = Math.max(0.06, Math.min(0.94, x));
   y = Math.max(0.61, Math.min(0.96, y));
@@ -143,6 +145,10 @@ function plazaTarget([id, label, , , , , x, y]) {
   let kind = id,
     value;
   if (id.startsWith('bench:')) kind = 'rest';
+  if (id === 'market') {
+    kind = 'treat';
+    value = 'potato';
+  }
   if (hints[id]) {
     kind = 'hint';
     value = hints[id];
@@ -155,7 +161,7 @@ function plazaTarget([id, label, , , , , x, y]) {
   return { id, label, kind, value, at };
 }
 const cafeTargets = [
-  ['drink', '코코아 받기', 0.512, 0.641, 'treat'],
+  ['drink', '음료대', 0.512, 0.641, 'treat'],
   ['games', '오락기', 0.871, 0.637],
   ['chair:0', '왼쪽 테이블', 0.208, 0.806, 'rest'],
   ['chair:1', '오른쪽 테이블', 0.656, 0.806, 'rest'],
@@ -176,7 +182,8 @@ const churchTargets = [
   ...SANCTUARY_SEATS.map(({ id, row, side, position, standX: x, standY: y }) => ({
     id: 'seat:' + id,
     kind: 'seat',
-    label: (side === 'left' ? '왼쪽' : '오른쪽') + ' ' + (row + 1) + '열 ' + (position + 1) + '번 자리',
+    label:
+      (side === 'left' ? '왼쪽' : '오른쪽') + ' ' + (row + 1) + '열 ' + (position + 1) + '번 자리',
     at: { x, y },
     value: id,
   })),

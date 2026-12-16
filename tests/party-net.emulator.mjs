@@ -2,7 +2,7 @@
 // uses only the RTDB emulator's mock tokens. Production Auth is never invoked.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { setMaxListeners } from 'node:events';
+import { getEventListeners, setMaxListeners } from 'node:events';
 import * as apps from 'firebase/app';
 import * as data from 'firebase/database';
 import { connectFirebaseTown } from '../dist/firebase-net.js';
@@ -13,8 +13,10 @@ if (!/^(127\.0\.0\.1|localhost):\d+$/.test(host)) throw Error('Expected a local 
 const ns = 'demo-town-party-net';
 const origin = 'http://' + host;
 globalThis.window = new EventTarget();
-// Every SDK client normally gets its own browser window.
-setMaxListeners(128, window);
+// 30 clients plus host/guest reloads share one fake window. The SDK creates
+// new online/offline monitors when connecting, retrying and deleting each app.
+// Check our own pagehide subscriptions separately after every client closes.
+setMaxListeners(40 * 5, window);
 const rules = await readFile(new URL('../database.rules.json', import.meta.url), 'utf8');
 async function configure(path, method, body) {
   const result = await fetch(origin + '/' + path + '.json?ns=' + ns, {
@@ -173,7 +175,7 @@ try {
     const { state: s, inputs } = h.live;
     // Deterministically stop the first four teams at 8 for the cross-chapter route.
     const orig = crypto.getRandomValues;
-    if (type === 'process' && s.round === 1)
+    if (type === 'process' && s.round <= 2)
       crypto.getRandomValues = (arr) =>
         arr instanceof Uint32Array ? arr.fill(3) : orig.call(crypto, arr);
     const next = advance(
@@ -193,6 +195,7 @@ try {
   const byId = (id) => guests.find((g) => g.uid === id);
   await move();
   await reload();
+  let firstTurn;
   for (let round = 1; round <= 6; round++) {
     assert.equal(state().round, Math.min(round, 5));
     assert.equal(Object.keys(state().roster).length, guests.length);
@@ -201,6 +204,19 @@ try {
       for (let i = 0; i < 4; i++) {
         assert.equal(state().phase, 'quiz');
         const quiz = state();
+        if (round === 2 && i === 0) {
+          const premature = {
+            ...quiz,
+            revision: quiz.revision + 1,
+            phase: 'verse',
+            sceneIndex: 1,
+            quiz: [{ correct: 0 }],
+          };
+          await assert.rejects(
+            h.party.commit(quiz, premature, h.live.inputs),
+            /permission_denied/i,
+          );
+        }
         if (round === 1 && !i) {
           late = await client(29).join();
           await wait(
@@ -245,18 +261,31 @@ try {
           );
         }
         await move();
+        if (round === 2 || (round === 5 && i > 0)) {
+          assert.equal(state().phase, 'verse');
+          assert.equal(state().sceneIndex, i + 1);
+          if (i === 2) await reload();
+          await move();
+        }
       }
       assert.equal(state().phase, 'board');
       if (round === 1) {
+        await assert.rejects(
+          h.party.commit(
+            state(),
+            { ...state(), boardTurnIndex: 2, revision: state().revision + 1 },
+            h.live.inputs,
+          ),
+          /permission_denied/i,
+        );
         const reps = new Set(Object.values(state().paths).map((path) => path.rep));
         const supporter = guests.find((g) => !reps.has(g.uid));
         assert.ok(supporter);
         await assert.rejects(submit(supporter, 'rolls', { ok: true }));
       }
-      const firstTurn = structuredClone(state());
-      for (let turn = 1; turn <= 2; turn++) {
-        assert.equal(state().boardTurnIndex, turn);
-        if (round === 2 && turn === 1) {
+      {
+        assert.equal(state().boardTurnIndex, 1);
+        if (round === 3) {
           assert.ok(state().teams.every((t) => t.shortcutReady));
           await reload();
         }
@@ -269,11 +298,11 @@ try {
           boardTurnId: state().boardTurnId,
           value: { ok: true },
         };
-        if (turn === 2) {
-          assert.notEqual(firstTurn.phaseId, state().phaseId);
+        if (firstTurn) {
           await denied(data.set(ref, { ...receipt, boardTurnId: firstTurn.boardTurnId }));
           await assert.rejects(rep.party.submit(firstTurn, 'rolls', { ok: true }));
         }
+        firstTurn = structuredClone(state());
         await denied(data.set(ref, { ...receipt, value: { ok: true, die: 6 } }));
         await denied(data.set(ref, { ...receipt, roundId: 'old' }));
         await denied(data.set(path(rep, 'party/live/state/scores/t1/score'), 999));
@@ -308,9 +337,7 @@ try {
           if (round === 1 && step === 0) await reload();
           assert.ok(++step <= 3);
         }
-        assert.ok(
-          state().teams.every((t) => t.rollCount === turn && t.position === t.distance % 20),
-        );
+        assert.ok(state().teams.every((t) => t.rollCount === 1 && t.position === t.distance % 20));
         await move();
       }
     }
@@ -399,15 +426,44 @@ try {
   assert.deepEqual(standings4(state()), state().finalResults);
   await reload();
   assert.deepEqual(state().finalResults, b.live.state.finalResults);
-  for (const step of ['verse', 'invitation', 'prayer', 'farewell']) {
+  for (const step of ['verse', 'prayer', 'farewell']) {
     await move();
     assert.equal(b.live.state.closingStep, step);
-    if (step === 'prayer') await reload();
+    if (step === 'prayer') {
+      await reload();
+      await assert.rejects(
+        h.party.commit(
+          state(),
+          { ...state(), closingStep: 'invitation', revision: state().revision + 1 },
+          h.live.inputs,
+        ),
+        /permission_denied/i,
+      );
+    }
   }
   await move();
   assert.equal(state().phase, 'closed');
   await assert.rejects(h.party.create(first, bank));
-  console.log('PASS 403 full closing');
+  console.log('PASS 404 full closing');
+  // Old clients may finish an old session, but cannot adopt new phases mid-journey.
+  const legacy = createParty(players, teams, bank);
+  legacy.config.edition = legacy.sceneVersion = 403;
+  await h.party.create(legacy, bank);
+  await wait('403 lobby', () => b.live?.state?.sessionId === legacy.sessionId);
+  await assert.rejects(
+    h.party.commit(
+      legacy,
+      { ...legacy, config: first.config, sceneVersion: 404, revision: legacy.revision + 1 },
+      h.live.inputs,
+    ),
+    /permission_denied/i,
+  );
+  await h.party.commit(
+    legacy,
+    { ...legacy, phase: 'closed', revision: legacy.revision + 1 },
+    h.live.inputs,
+  );
+  await wait('403 closed', () => b.live.state.phase === 'closed');
   const second = createParty(players, teams, bank);
   // Simulate an unmodified 402 client's indexed fields in a separate session.
   second.config.edition = 402;
@@ -444,6 +500,7 @@ try {
   );
 } finally {
   for (const c of clients) c.connection?.close();
+  assert.equal(getEventListeners(window, 'pagehide').length, 0);
   await delay(350);
   await Promise.all(clients.map(({ app }) => apps.deleteApp(app)));
 }

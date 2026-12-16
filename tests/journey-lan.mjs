@@ -123,7 +123,7 @@ try {
   }
   await phase(g, 'board');
   await g.locator('.jy-hud').filter({ hasText: '푸른별' }).waitFor();
-  for (let i = 0; i < 2; i++) {
+  {
     await doIt(g, 'roll');
     await g.locator('.jy-num').waitFor();
     if (await g.locator('[data-do^=path-]').count())

@@ -34,6 +34,7 @@ try {
       window.openArea=area=>{
         window.controller?.destroy();
         window.controller=createWorld(canvas,{
+          onAction:g=>{window.near=g?.id;window.kind=g?.kind},
           profile:{id:'guest',name:'눈꽃별',species:'rabbit',hat:'santa'},
           onInteract:(kind,value)=>{if(kind!=='region')actions.push([kind,value]);},
         },area);
@@ -63,6 +64,9 @@ try {
   async function tap(x, y, kind) {
     const prev = await page.evaluate(() => actions.length);
     await page.touchscreen.tap(x, y);
+    await page.waitForFunction((expected) => window.kind === expected, kind, { timeout: 10000 });
+    assert.equal(await page.evaluate(() => actions.length), prev);
+    await page.evaluate(() => controller.interact(window.near));
     await page.waitForFunction((n) => actions.length > n, prev, { timeout: 6000 });
     assert.equal(await page.evaluate(() => actions.at(-1)[0]), kind);
     assert.deepEqual(errors, []);

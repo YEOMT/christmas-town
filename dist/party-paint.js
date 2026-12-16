@@ -24,15 +24,19 @@ export function shade(hex, factor) {
   );
 }
 const scenery = new Map();
-export function drawScenery(g, id, x, y, w, h) {
+export function warmScenery(id) {
   if (typeof Image === 'undefined') return false;
   if (!scenery.has(id)) {
     const picture = new Image();
     picture.decoding = 'async';
-    picture.src=asset('art/party-'+id+'-night.webp');
+    picture.src = asset('art/party-' + id + '-night.webp');
     scenery.set(id, picture);
   }
-  const picture = scenery.get(id);
+  return scenery.get(id);
+}
+export function drawScenery(g, id, x, y, w, h) {
+  const picture = warmScenery(id);
+  if (!picture) return false;
   if (picture.complete === false || !(picture.naturalWidth || picture.width)) return false;
   g.drawImage(picture, x, y, w, h);
   return true;

@@ -514,11 +514,6 @@ export function snowPainter(canvas, id, lite, cover = false) {
       },
       m.done ? -0.92 : 0.36,
     );
-    if (!cover && !m.done && !m.demo) {
-      const y = Math.max(68, h * 0.13);
-      rect(196, y - 29, 208, 58, '#0a2139ad', 29);
-      label(up ? '지금!' : '기다려요', 300, y + 1, 35, cream);
-    }
   }
   function penguin(x, y, s, angle, scarf) {
     draw(

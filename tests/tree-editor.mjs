@@ -46,6 +46,7 @@ try {
   await p.locator('#starting').waitFor({ state: 'hidden' });
   await tap('#travel-open');
   await p.getByRole('button', { name: '트리 꾸미기', exact: true }).tap();
+  await tap('#near-action[data-id=tree]');
   await p.locator('#tree-placement').waitFor();
   const mode = await p.locator('#tree-placement').getAttribute('data-render');
   console.log('Tree renderer:', mode);

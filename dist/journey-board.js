@@ -556,7 +556,7 @@ export function mountBoard(container) {
                   team.name +
                   (p?.die ? ' ' + p.die + '칸' : '') +
                   (p?.reward ? ' · ' + p.reward + '점' : '') +
-                  (p?.granted ? ' · 다음 턴 지름길 선택 가능' : '') +
+                  (p?.granted ? ' · 다음 장 지름길 선택 가능' : '') +
                   (p?.shortcutUsed ? ' · 별빛 다리 이용' : '')
                 );
               })
@@ -580,7 +580,7 @@ export function mountBoard(container) {
       }
       if (e.node !== current.node) {
         e.node = current.node;
-        e.walk = current.node != null && !fresh && !still ? e.roll + 980 : -1e5;
+        e.walk = current.node != null && !fresh && !still ? e.roll + 1545 : -1e5;
         const extra = e.shortcut ? 535 : 0;
         e.stop = e.walk + e.steps * 255 + extra;
         const crossing = e.track.indexOf(0, 1);
@@ -870,7 +870,7 @@ export function mountBoard(container) {
           gold,
           Math.max(1, k * 1.6),
         );
-        text(g, '다음 턴', cx, top + size * 0.93, size, gold);
+        text(g, '다음 장', cx, top + size * 0.93, size, gold);
         text(g, '지름길 선택 가능', cx, top + size * 2.19, size, '#fffdf1');
       }
 
@@ -886,7 +886,7 @@ export function mountBoard(container) {
           if (sound && audio) boardChime(audio, 'dice');
         }
         const spin = clamp(elapsed / 845),
-          drift = ease(clamp((elapsed - 1040) / 355));
+          drift = ease(clamp((elapsed - 1545) / 355));
         const color = team.color || '#487e90';
         const dock = dieDock(w, h, k, i, teams.length);
         const x = lerp(w * 0.5 + k * (i - (teams.length - 1) * 0.5) * 134, dock.targetX, drift);
@@ -908,8 +908,8 @@ export function mountBoard(container) {
             color,
             r * 0.14,
           );
-          oval(g, x - r * 1.14, y + r * 1.17, r * 0.56, r * 0.56, color);
-          text(g, tag, x - 1.14 * r, y + 1.17 * r, r * 0.76, '#152137');
+          oval(g, x - r * 1.38, y + r * 1.43, r * 0.48, r * 0.48, color);
+          text(g, tag, x - r * 1.38, y + r * 1.43, r * 0.65, '#152137');
           g.restore();
         }
         if (drift > 0)

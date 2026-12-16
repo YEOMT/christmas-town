@@ -1349,3 +1349,161 @@ body:has(#town-dialog.host-docked[open]) #plaza {
   padding: 6px 0;
   word-break: keep-all;
 }
+
+#town-actions {
+  position: absolute;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  right: max(14px, env(safe-area-inset-right));
+  z-index: 5;
+  display: flex;
+  align-items: flex-end;
+  gap: 9px;
+  pointer-events: none;
+}
+#town-actions[hidden],
+#town-actions [hidden],
+#round-invite[hidden],
+.photo-mode #round-invite,
+.photo-mode #town-actions {
+  display: none;
+}
+#town-actions button,
+#round-invite {
+  color: #442339;
+  font-weight: 850;
+  border: 2px solid #fff4c8;
+  background: linear-gradient(#ffefb5, #ffc069);
+  box-shadow:
+    0 4px #a85a39,
+    0 8px 16px #16162e52;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  cursor: pointer;
+}
+#town-actions button:active {
+  transform: translateY(3px);
+}
+#near-action {
+  border-radius: 30px;
+  min-height: 58px;
+  position: relative;
+  padding: 8px 16px;
+  font-size: 18px;
+  min-width: 106px;
+}
+#near-action small:not(:empty) {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  border-radius: 16px;
+  padding: 5px 10px;
+  color: #fff3da;
+  background: #1b203bea;
+  font-size: 13px;
+  white-space: nowrap;
+}
+#town-actions #town-food {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #253753;
+  padding: 0;
+}
+#town-food canvas {
+  position: static;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#warm {
+  border-radius: 50%;
+  padding: 3px;
+  background: conic-gradient(#ffc85c var(--time), #43385287 0);
+  color: #ffda82;
+}
+#warm:before {
+  content: '';
+}
+#warm {
+  font-size: 0;
+}
+#warm:after {
+  content: '♨';
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #322c42;
+  font-size: 20px;
+}
+#round-invite {
+  position: absolute;
+  top: 24%;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 28px;
+  min-height: 52px;
+  padding-inline: 20px;
+  z-index: 6;
+}
+#stage .camera-tool {
+  left: max(12px, env(safe-area-inset-left));
+  right: auto;
+  transform: none;
+}
+#stage:has(#near-action:not([hidden])) #outdoors,
+#stage:has(#town-food:not([hidden])) #outdoors {
+  display: none;
+}
+@media (max-width: 620px) {
+  #stage .camera-tool {
+    gap: 4px;
+  }
+  #stage .camera-tool button {
+    width: 42px;
+    height: 42px;
+  }
+  #town-actions {
+    gap: 6px;
+    right: max(10px, env(safe-area-inset-right));
+  }
+  #warm {
+    position: absolute;
+    right: 0;
+    bottom: 108px;
+  }
+  #near-action {
+    font-size: 17px;
+    padding-inline: 12px;
+  }
+  #stage #outdoors {
+    left: 60%;
+    transform: translateX(-50%);
+  }
+}
+@media (max-height: 490px) {
+  #stage .camera-tool,
+  #stage .town-host-button:not([hidden]) ~ .camera-tool {
+    bottom: 14px;
+    top: auto;
+    left: max(120px, 25%);
+    display: flex;
+    gap: 4px;
+  }
+  #stage .town-host-button {
+    top: 67px;
+    left: max(10px, env(safe-area-inset-left));
+    right: auto;
+  }
+  #stage #outdoors {
+    top: 65px;
+    bottom: auto;
+    left: auto;
+    right: 15px;
+    transform: none;
+  }
+}

@@ -728,6 +728,34 @@ export function makeDoll(profile) {
 }
 
 const yaw = { front: 0, right: pi / 2, back: pi, left: -pi / 2 };
+function holdSnack(arm, kind) {
+  const root = joint(arm, 0, -0.47, 0.025);
+  if (kind === 'cocoa') {
+    const red = '#e62432';
+    piece(root, 'body', red, 0, 0, 0, 0.184, 0.315, 0.184, pi);
+    ell(root, '#ffe0a2', 0, 0.152, 0, 0.196, 0.031, 0.196);
+    ell(root, '#673223', 0, 0.17, 0, 0.169, 0.023, 0.169);
+    for (const side of [-1, 1])
+      box(root, cream, 0.067 * side, 0.193, side * 0.04, 0.083, 0.06, 0.08);
+    piece(root, 'ring', red, 0.194, 0, 0, 0.11, 0.115, 0.178);
+    dot(root, gold, 0, 0, 0.163, 0.06, 0.06, 0.018);
+  } else {
+    box(root, '#d68344', 0, -0.037, 0, 0.362, 0.324, 0.251);
+    box(root, '#ffc781', 0, 0.1, 0, 0.396, 0.083, 0.28);
+    dot(root, cream, 0, -0.052, 0.126, 0.074, 0.074, 0.01);
+    for (const d of [-1, 1]) {
+      ell(root, '#973861', d * 0.083, 0.205, 0, 0.103, 0.19, 0.092, -0.31 * d);
+      ell(root, '#ffce4b', d * 0.122, 0.33, 0, 0.083, 0.061, 0.08, -0.31 * d);
+    }
+  }
+  const steam = Array.from({ length: 4 }, (_, i) => {
+    const point = joint(root, 0, 0.32, 0);
+    dot(point, '#fff3cd', 0, 0, 0, 0.022, 0.047, 0.023);
+    return point;
+  });
+  return { root, kind, steam };
+}
+
 export function animateDoll(doll, pose) {
   const { root, body, head, face, arms, legs, shins, tail, icon, p } = doll;
   const {
@@ -798,6 +826,27 @@ export function animateDoll(doll, pose) {
       arm.rotation.order = 'YXZ';
       arm.rotation.y = -s * (0.47 + (clap ? 0.24 * swing : 0));
     }
+  }
+  if (doll.snack && pose.food !== doll.snack.kind) {
+    arms[1].remove(doll.snack.root);
+    doll.snack = null;
+  }
+  if (pose.food) {
+    const arm = arms[1],
+      sip = pose.sip || 0;
+    const snack = (doll.snack ??= holdSnack(arm, pose.food));
+    arm.rotation.set(-1.22 - 0.72 * sip + foot * 0.055, -0.7 * sip, 0.14 * (1 - sip), 'YXZ');
+    snack.root.quaternion.copy(arm.quaternion).invert();
+    snack.root.rotateX(-0.48 * sip);
+    snack.steam.forEach((part, i) => {
+      const u = (t * 0.84 + i * 0.25) % 1;
+      part.position.set(
+        (i % 2 ? 1 : -1) * 0.054 + 0.02 * Math.sin(u * 7),
+        0.24 + (pose.food === 'potato' ? 0.16 : 0) + u * 0.27,
+        0,
+      );
+      part.scale.setScalar(Math.sin(u * pi));
+    });
   }
   tail.rotation.z = 0.4 * Math.sin(t * 4) + foot * 0.43;
   tail.visible = !seated;

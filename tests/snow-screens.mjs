@@ -3,10 +3,11 @@ try {
   await start('reaction', 3400);
   await page.getByText('3', { exact: true }).waitFor();
   await page.touchscreen.tap(160, 300);
-  for (const n of ['2', '1', 'START!']) {
+  for (const n of ['2', '1', '치기']) {
     await page.getByText(n, { exact: true }).waitFor();
     assert.deepEqual(await page.evaluate(() => results), []);
   }
+  assert.equal(await page.locator('.snow-count').count(), 0);
   await shot('start');
   await page.evaluate(() => controller.close());
   await start('reaction', 1050);

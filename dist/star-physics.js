@@ -558,20 +558,21 @@ export function bestStarDistance(body) {
 
 // Only change playback time. Every collision still runs at STAR_STEP, including
 // fast-forward through rolls, backward motion and unusually long flights.
-export function advanceStarView(body, world, dt, age) {
+export function advanceStarView(body, world, dt, age, settling = false) {
   const slow = body.vx <= 5 || (body.time - body.supportedAt < 0.12 && Math.abs(body.vy) < 3);
   const nearManger = world.finishX != null && world.finishX - body.x < 100;
-  const speed = nearManger
-    ? 2.2
-    : age > 20
-      ? 16
-      : age > 14
-        ? 8
-        : slow && age > 1.5
-          ? 5
-          : age > 2.5
-            ? 2.6
-            : STAR_FLIGHT_SPEED;
+  const speed =
+    nearManger && !settling
+      ? 2.2
+      : age > 20
+        ? 16
+        : age > 14
+          ? 8
+          : slow && age > 1.5
+            ? 5
+            : age > 2.5
+              ? 2.6
+              : STAR_FLIGHT_SPEED;
   validateStar(body);
   if (!Number.isFinite(dt + age)) throw new RangeError('star: clock');
   // Cap work per animation frame and carry pending simulated time forward.

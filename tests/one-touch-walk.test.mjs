@@ -98,7 +98,7 @@ test('both café tables block straight paths, but the avatar can walk around the
 
 // Drive the actual pointer handlers and animation loop with a deterministic
 // clock; only the view, room and browser surfaces are test doubles.
-function fixture(t, area = 'plaza') {
+function fixture(t, area = 'plaza', mobile = false) {
   let nextFrame = 0,
     clock = 0,
     paused = false,
@@ -159,6 +159,10 @@ function fixture(t, area = 'plaza') {
   controller = createController(
     canvas,
     {
+      touchMode: () => mobile,
+      onAction: (g) => {
+        view.near = g?.id;
+      },
       profile: me,
       isJourneyOpen: () => gate,
       onInteract: (kind, value) => {
@@ -181,7 +185,7 @@ function fixture(t, area = 'plaza') {
       for (const fn of list) fn(clock);
     }
   };
-  const pointer = (type, dx = 0, id = 1, pointerType = 'touch') => {
+  const pointer = (type, dx = 0, id = 1, pointerType = mobile ? 'touch' : 'mouse') => {
     canvas.dispatchEvent(
       Object.assign(new Event(type), {
         pointerType,
@@ -211,6 +215,7 @@ function fixture(t, area = 'plaza') {
     pointer,
     tap,
     win,
+    nearby: () => view.near,
     frame: () => frame,
     panCount: () => panCount,
     setGate: (open) => {
@@ -225,14 +230,14 @@ function fixture(t, area = 'plaza') {
   };
 }
 
-test('a tap holds the original hit, pauses behind a menu and completes exactly once', (t) => {
+test('a mouse click holds the original hit, pauses behind a menu and completes exactly once', (t) => {
   const f = fixture(t);
   f.target('church');
   f.pointer('pointerdown');
   f.ticks();
   assert.equal(f.frame().pressed, 'church');
   f.target('tree');
-  f.pointer('pointerup', 11);
+  f.pointer('pointerup', 5);
   f.pointer('lostpointercapture');
   assert.equal(f.messages[0], '행복한제자교회로 이동 중');
   f.ticks(8);
@@ -394,4 +399,89 @@ test('the hall reflects host changes and all four festival lots route from one t
   f.setGate(false);
   f.ticks();
   assert.equal(f.frame().journeyOpen, false);
+});
+
+test('touch travels only, checks the current target again and opens exactly once', (t) => {
+  const f = fixture(t, 'plaza', true);
+  f.tap('ski');
+  f.ticks(480);
+  assert.equal(f.nearby(), 'ski');
+  assert.deepEqual(f.actions, []);
+  f.controller.interact('bowling');
+  f.ticks(3);
+  assert.deepEqual(f.actions, []);
+  f.controller.interact('ski');
+  f.controller.interact('ski');
+  f.ticks(10);
+  assert.deepEqual(
+    f.actions.map((x) => x.kind),
+    ['ski'],
+  );
+});
+test('local rest locks touch, keys and map until stand, teleport clears rest', (t) => {
+  for (const [area, id] of [
+    ['plaza', 'bench:0'],
+    ['plaza', 'bench:1'],
+    ['cafe', 'chair:0'],
+    ['cafe', 'chair:1'],
+    ['cafe', 'hearth'],
+  ]) {
+    const f = fixture(t, area, true);
+    f.tap(id);
+    f.ticks(540);
+    assert.equal(f.nearby(), id);
+    f.controller.interact(id);
+    f.ticks(10);
+    const p = f.controller.snapshot();
+    assert.ok(f.frame().local.sitting);
+    f.tap({ x: 0.5, y: 0.5 });
+    f.win.dispatchEvent(Object.assign(new Event('keydown'), { key: 'w' }));
+    f.ticks(15);
+    assert.equal(f.controller.go(spaces[area].start), false);
+    assert.deepEqual(f.controller.snapshot(), p);
+    assert.equal(f.nearby(), 'stand');
+    f.controller.interact('stand');
+    f.ticks(5);
+    assert.deepEqual(f.controller.snapshot(), p);
+    assert.equal(f.frame().local.sitting, false);
+    f.controller.go(id, false);
+    f.ticks(10);
+    f.controller.setPosition(f.me);
+    f.ticks(3);
+    assert.equal(f.frame().local.sitting, false);
+    f.controller.destroy();
+  }
+});
+test('the former oven routes to a single snack stall', (t) => {
+  const f = fixture(t);
+  assert.ok(f.controller.go('oven'));
+  f.ticks(540);
+  assert.deepEqual(f.actions, [{ kind: 'treat', value: 'potato' }]);
+  assert.equal(goals.plaza.has('oven'), false);
+});
+
+test('warmth changes walking and path speed once, expires and never affects the chapel', (t) => {
+  for (const area of ['plaza', 'cafe', 'church']) {
+    const f = fixture(t, area);
+    for (const keys of [true, false]) {
+      const walk = (until) => {
+        f.controller.setPosition({ ...f.me, ...spaces[area].start });
+        f.controller.setFood(null, 0, until);
+        const start = f.controller.snapshot();
+        if (keys) f.win.dispatchEvent(Object.assign(new Event('keydown'), { key: 'w' }));
+        else f.tap({ ...start, y: start.y - 0.12 });
+        f.ticks(3);
+        if (keys) f.win.dispatchEvent(Object.assign(new Event('keyup'), { key: 'w' }));
+        return distance(area, start, f.controller.snapshot());
+      };
+      const base = walk(0);
+      assert.ok(base > 0, area);
+      assert.ok(
+        Math.abs(walk(Date.now() + 20000) / base - (area === 'church' ? 1 : 1.15)) < 1e-5,
+        area + ' ' + keys,
+      );
+      assert.ok(Math.abs(walk(Date.now() - 1) - base) < 1e-5);
+    }
+    f.controller.destroy();
+  }
 });
