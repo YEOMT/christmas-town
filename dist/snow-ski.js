@@ -1,15 +1,17 @@
 const STEP = 1 / 120;
 const limit = (a, b, x) => Math.max(a, Math.min(b, x));
+export const skiSpeed = (t) => 12 + 0.3 * t + 0.0025 * t * t;
 function slalom(seed) {
   let state = (seed >>> 0) ^ 0x6d769fed;
   const next = () => ((state = Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
   const objects = [];
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 30; i++) {
     const z = 16 + i * 26;
     const sign = i % 2 ? -1 : 1,
-      x = (3.5 + next() * 1.65) * sign;
-    const width = 3.18 - 0.047 * i;
-    objects.push({ kind: 'gate', z, x, width });
+      x = (4.08 + next() * 1.08) * sign;
+    const golden = [8, 12, 17, 22, 27].includes(i);
+    const width = golden ? 1.48 : 3.18 - 0.038 * i;
+    objects.push({ kind: 'gate', z, x, width, golden });
     // An S turn through the next gate is always clear on the inside.
     if (i > 0)
       objects.push({
@@ -35,6 +37,7 @@ export function createSlalom(seed, practice = false) {
     dir: 1,
     time: 0,
     gates: 0,
+    golden: 0,
     crashes: 0,
     score: 0,
     slow: 0,
@@ -67,8 +70,7 @@ export function createSlalom(seed, practice = false) {
       m.immune = Math.max(0, m.immune - STEP);
       m.slow = Math.max(0, m.slow - STEP);
       m.v =
-        (12 + 0.218 * m.time) *
-        (m.slow > 0 ? 1 - 0.83 * Math.sin(((m.slow / 0.6) * Math.PI) / 2) : 1);
+        skiSpeed(m.time) * (m.slow > 0 ? 1 - 0.83 * Math.sin(((m.slow / 0.6) * Math.PI) / 2) : 1);
       if (m.slow > 0.25) m.x += (m.resetX - m.x) * STEP * 7;
       else m.x += m.lean * m.v * 0.446 * STEP;
       m.z += m.v * STEP;
@@ -83,11 +85,12 @@ export function createSlalom(seed, practice = false) {
           o.pass = inside;
           if (inside) {
             m.gates++;
-            m.event = { type: 'gate', at: m.time };
+            if (o.golden) m.golden++;
+            m.event = { type: o.golden ? 'gold' : 'gate', at: m.time };
           } else m.event = { type: 'miss', at: m.time };
         } else if (inside) crash(m.x > o.x ? o.x + 2.8 : o.x - 2.8);
       }
-      m.score = Math.round(m.z) + m.gates * 60;
+      m.score = Math.max(0, Math.round(m.z) + m.gates * 60 + m.golden * 80 - m.crashes * 15);
       if (m.time >= duration - 1e-8) m.done = true;
     }
   };

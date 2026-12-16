@@ -5,13 +5,13 @@ import { rewardKind } from '../dist/journey-tiles.js';
 import { upperFace } from '../dist/journey-art-dice.js';
 for (let n = 1; n <= 6; n++) {
   assert.equal(upperFace(n), n);
-  assert.equal(rewardKind(n, 0), 'gate');
-  assert.equal(rewardKind(n, 6), 'gold');
+  const tiles = Array.from({ length: 20 }, (_, i) => rewardKind(n, i));
+  assert.equal(tiles[0], 'start');
+  assert.equal(new Set(tiles).size, 11);
   assert.deepEqual(
-    new Set(Array.from({ length: 12 }, (_, i) => rewardKind(n, i))),
-    new Set(['gate', 'star', 'gold', 'gift', 'bell']),
+    tiles,
+    Array.from({ length: 20 }, (_, i) => rewardKind(1, i)),
   );
-  for (let j = 1; j < 6; j++) assert.notEqual(rewardKind(n, j), rewardKind(n, 12 - j));
 }
 const b = await chromium.launch({
   channel: 'chrome',
@@ -38,7 +38,7 @@ try {
     });
   });
   await p.goto('https://local.test/');
-  await mkdir('evidence/v4-polish', { recursive: true });
+  await mkdir('test-results/402', { recursive: true });
   await p.evaluate(async () => {
     const { mountBoard } = await import('./journey-board.js');
     const { modelDefaults } = await import('./character-styles.js');
@@ -65,22 +65,20 @@ try {
   const sleep = (ms) => p.waitForTimeout(ms);
   const snap = async (name, delay = 80) => {
     await sleep(delay);
-    await p.screenshot({ path: 'evidence/v4-polish/board-' + name + '.jpg', quality: 91 });
+    await p.screenshot({ path: 'test-results/402/board-' + name + '.jpg', quality: 91 });
   };
   const draw = (data) => p.evaluate((data) => window.render(data), data);
   const paths = {
-    t0: { die: 2 },
-    t1: { die: 1 },
-    t2: { die: 6, node: 6, reward: 20 },
-    t3: { die: 3 },
+    t0: { from: 18, die: 4, node: 2, steps: 4, reward: 30 },
+    t1: { from: 3, die: 1, node: 4, steps: 1, reward: 0 },
+    t2: { from: 6, die: 1, node: 7, steps: 1, reward: 10 },
+    t3: { from: 10, die: 3, node: 13, steps: 3, reward: 5 },
   };
   await snap('opening', 860);
   await draw({ paths, focus: 't0' });
   await snap('rolling', 480);
   await snap('choices', 2200);
-  assert.equal(await p.locator('.journey-pick').count(), 2);
-  await p.locator('.journey-pick').first().tap();
-  assert.equal(await p.evaluate(() => window.chosen), 2);
+  assert.equal(await p.locator('.journey-zoom').count(), 1);
   for (let i = 1; i <= 6; i++) {
     const paths = {
       t0: { die: 2, node: 2 },
@@ -96,9 +94,10 @@ try {
   await p.setViewportSize({ width: 360, height: 360 });
   await draw({ round: 3, paths, focus: 't0', reduced: true });
   await snap('phone');
-  assert.equal(await p.locator('.journey-pick').count(), 2);
-  await p.locator('.journey-pick').last().tap();
-  assert.equal(await p.evaluate(() => window.chosen), 10);
+  await p.locator('.journey-zoom').tap();
+  await snap('zoom');
+  assert.equal(await p.locator('.journey-zoom').getAttribute('aria-pressed'), 'true');
+  await p.locator('.journey-zoom').tap();
   await draw({
     round: 4,
     paths: Object.fromEntries([0, 1, 2, 3].map((i) => ['t' + i, { die: 6, node: 6, reward: 20 }])),
@@ -117,33 +116,39 @@ try {
   ]) {
     await p.setViewportSize({ width, height });
     for (let round = 1; round <= 6; round++) {
-      for (const die of [1, 2, 3, 4, 5]) {
+      for (const die of [1, 2, 3, 4, 5, 6]) {
         await draw({
           round,
-          paths: { ...paths, t0: { die } },
+          paths: { ...paths, t0: { from: 19, die, node: (19 + die) % 20, steps: die } },
           focus: 't0',
           viewerTeam: 't0',
           reduced: true,
         });
-        const layout = await p.evaluate(() => {
-          const w = window.innerWidth,
-            h = window.innerHeight;
-          const canvas = document.querySelector('canvas');
-          const pick = [...document.querySelectorAll('.journey-pick')];
-          const signs = pick.map((b) => b.firstElementChild.getBoundingClientRect());
-          return {
-            sharp: canvas.width >= w && canvas.height >= h,
-            count: pick.length,
-            visible: signs.every((r) => r.left >= 0 && r.right <= w && r.bottom <= h && r.top >= 0),
-            separate: signs[0].right < signs[1].left,
-            large: pick.every((b) => b.offsetWidth >= 44 && b.offsetHeight >= 44),
-          };
-        });
-        assert.deepEqual(
-          layout,
-          { sharp: true, count: 2, visible: true, separate: true, large: true },
-          [width, height, round, die].join('/'),
-        );
+        const valid = await p.evaluate(async (die) => {
+          const { circuit, route } = await import('./journey-board.js');
+          const b = document.querySelector('.journey-zoom').getBoundingClientRect(),
+            c = document.querySelector('canvas');
+          const w = Math.min(innerWidth, innerHeight * 2.2),
+            h = Math.min(innerHeight, innerWidth * 1.025),
+            k = Math.min(w / 725, h / 508);
+          return (
+            circuit.length === 20 &&
+            route(19, die).at(-1) === (19 + die) % 20 &&
+            route(19, die)[1] === 0 &&
+            circuit.every(([x, y], i) =>
+              circuit.every(
+                ([a, b], j) =>
+                  i === j || Math.hypot(((x - a) * w) / 100 / 56, ((y - b) * h) / 100 / 42) > k,
+              ),
+            ) &&
+            c.width >= innerWidth &&
+            c.height >= innerHeight &&
+            b.width >= 44 &&
+            b.height >= 44 &&
+            b.right <= innerWidth
+          );
+        }, die);
+        assert.ok(valid, [width, height, round, die].join('/'));
         if (round === 3 && die === 1 && width === 320) await snap('small');
         if (round === 2 && die === 3 && width === 1220) await snap('projector');
       }
@@ -171,7 +176,7 @@ try {
   assert.equal(await p.locator('canvas').count(), 0);
   assert.deepEqual(errors, []);
   console.log(
-    'PASS six stored die faces, all routes, 9 illustrations, host and phone choices, teardown',
+    'PASS six stored die faces, 216 circuits, 9 illustrations, host and phone zoom, teardown',
   );
 } finally {
   await b.close();

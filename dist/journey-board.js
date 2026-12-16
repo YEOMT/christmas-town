@@ -5,120 +5,163 @@ import { grad, glow, ellipse as oval, polygon, rect, text, star, line } from './
 import { rewardKind } from './journey-tiles.js';
 export { rewardKind } from './journey-tiles.js';
 
-// The travel map is a loop, not a sequence of competing finish lines.
-// All layouts keep node zero at the front. Geometry is in percentage points.
-const loops = [
-  [
-    [50, 86],
-    [29, 84],
-    [16, 73],
-    [11, 56],
-    [20, 42],
-    [34, 34],
-    [50, 32],
-    [67, 35],
-    [81, 41],
-    [90, 55],
-    [84, 73],
-    [70, 84],
-  ],
-  [
-    [50, 86],
-    [31, 86],
-    [14, 78],
-    [12, 60],
-    [14, 43],
-    [31, 38],
-    [50, 31],
-    [69, 38],
-    [86, 43],
-    [88, 60],
-    [86, 78],
-    [69, 86],
-  ],
-  [
-    [50, 86],
-    [31, 82],
-    [14, 77],
-    [9, 58],
-    [19, 43],
-    [31, 32],
-    [50, 34],
-    [68, 39],
-    [84, 41],
-    [91, 57],
-    [83, 71],
-    [70, 81],
-  ],
-  [
-    [50, 86],
-    [30, 87],
-    [17, 74],
-    [14, 55],
-    [21, 40],
-    [35, 36],
-    [50, 31],
-    [68, 33],
-    [86, 44],
-    [85, 61],
-    [88, 79],
-    [70, 84],
-  ],
-  [
-    [50, 86],
-    [30, 80],
-    [12, 78],
-    [10, 60],
-    [16, 43],
-    [33, 36],
-    [50, 31],
-    [66, 35],
-    [81, 42],
-    [89, 57],
-    [85, 75],
-    [69, 86],
-  ],
-  [
-    [50, 86],
-    [30, 84],
-    [15, 75],
-    [9, 55],
-    [17, 37],
-    [33, 39],
-    [50, 32],
-    [67, 38],
-    [83, 40],
-    [91, 56],
-    [86, 74],
-    [70, 82],
-  ],
+// One continuous clockwise road. All eras use these same landmarks.
+export const circuit = [
+  [50, 87],
+  [37, 90],
+  [25, 86],
+  [14, 78],
+  [8, 66],
+  [8, 52],
+  [14, 40],
+  [24, 32],
+  [34, 26],
+  [44, 28],
+  [54, 25],
+  [65, 27],
+  [76, 31],
+  [86, 39],
+  [92, 51],
+  [92, 64],
+  [86, 76],
+  [78, 84],
+  [68, 88],
+  [62, 76],
 ];
-const label = { gift: '선물', bell: '종', gold: '황금별', star: '별빛' };
-const prizes = { gift: '6~18', bell: '12', gold: '20', star: '10' };
 const colors = {
-  bell: '#268f81',
-  gold: '#ef9f2f',
-  star: '#417fb7',
-  gift: '#c44757',
-  gate: '#f9da97',
+  start: '#295472',
+  star: '#127c83',
+  gold: '#bf6219',
+  gift: '#b32f57',
+  minus5: '#bb3f49',
+  minus10: '#932c58',
+  steal: '#75449c',
+  shield: '#3a70c2',
+  gamble: '#603e88',
+  express: '#197991',
+  share: '#258468',
 };
+function gateway(g, x, y, k) {
+  g.save();
+  g.translate(x, y);
+  g.scale(k, k);
+  glow(g, 0, -31, 84, '#ffcd80bb', '#ffc04400');
+  const brass = grad(g, -40, 0, 40, 0, ['#a84d20', '#ffd973', '#fff7cb', '#df8734']);
+  for (const side of [-1, 1]) {
+    const u = side * 40;
+    rect(g, u - 6, -61, 12, 68, 3, '#733540', '#ffd273', 2);
+    rect(g, u - 4, -61, 5, 63, 1, '#ea9150');
+    for (const top of [-58, -43, -10, 0]) rect(g, u - 9, top, 18, 6, 2, brass);
+    oval(g, u, -67, 6, 9, '#fff4af');
+    glow(g, u, -67, 17, '#ffe8a8', '#ffd27400');
+  }
+  g.beginPath();
+  g.moveTo(-40, -52);
+  g.quadraticCurveTo(0, -99, 40, -52);
+  g.lineWidth = 10;
+  g.strokeStyle = '#743041';
+  g.stroke();
+  g.strokeStyle = '#ffdd82';
+  g.lineWidth = 6;
+  g.stroke();
+  star(g, 0, -82, 13, '#fff1a2');
+  const gw = Math.max(39, 19 / k);
+  rect(g, -gw, -73, gw * 2, 26, 8, '#8d273d', '#ffe28b', 2.6);
+  text(g, 'START', 0, -60, Math.max(17, 10 / k), '#fff8df');
+  for (let i = -4; i < 4; i++)
+    for (let j = 0; j < 2; j++)
+      rect(g, i * 8, 17 + j * 6, 8, 6, 0, (i + j) % 2 ? '#fffaf2' : '#252940');
+  for (const x of [-55, -65])
+    polygon(
+      g,
+      [
+        [x, 2],
+        [x + 7, -5],
+        [x + 7, 0],
+        [x + 14, 0],
+        [x + 14, 5],
+        [x + 7, 5],
+        [x + 7, 10],
+      ],
+      '#fff5ab',
+      '#814526',
+      1,
+    );
+  g.restore();
+}
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const ease = (x) => x * x * (3 - 2 * x);
 const lerp = (a, b, t) => a + (b - a) * t;
 const tau = 2 * Math.PI;
 function gem(g, kind) {
-  if (kind === 'gate') {
+  if (kind === 'shield') {
     polygon(
       g,
       [
-        [-13, 0],
-        [0, -10],
-        [13, 0],
-        [0, 10],
+        [0, -12],
+        [12, -7],
+        [10, 5],
+        [0, 13],
+        [-10, 5],
+        [-12, -7],
       ],
-      '#864d42',
+      '#8edbff',
+      '#fffae4',
+      2,
     );
-    star(g, 0, 0, 9, '#fff6ca');
+    star(g, 0, 0, 7, '#fff6a9');
+  } else if (kind === 'express') {
+    for (const x of [-8, 2])
+      polygon(
+        g,
+        [
+          [x - 6, -10],
+          [x + 1, -10],
+          [x + 9, 0],
+          [x + 1, 10],
+          [x - 6, 10],
+          [x + 2, 0],
+        ],
+        '#eafffa',
+      );
+  } else if (kind === 'steal') {
+    for (const d of [-1, 1])
+      polygon(
+        g,
+        [
+          [-9, 3],
+          [4, 3],
+          [4, 0],
+          [12, 6],
+          [4, 12],
+          [4, 9],
+          [-9, 9],
+        ].map(([x, y]) => [x * d, y * d]),
+        '#ffe8ac',
+      );
+  } else if (kind === 'share') {
+    for (const x of [-5, 5]) oval(g, x, -3, 7, 7, '#ffa0aa');
+    polygon(
+      g,
+      [
+        [-11, 0],
+        [11, 0],
+        [0, 12],
+      ],
+      '#ffa0aa',
+    );
+    star(g, 0, 0, 5, '#fff7cd');
+  } else if (kind === 'gamble' || kind.startsWith('minus')) {
+    text(
+      g,
+      kind === 'gamble' ? '?' : kind === 'minus5' ? '−5' : '−10',
+      0,
+      0,
+      kind === 'gamble' ? 27 : kind === 'minus5' ? 21 : 17,
+      '#fff4ce',
+    );
+  } else if (kind === 'start') {
+    star(g, 0, 0, 15, '#fff2a5');
   } else if (kind === 'gift') {
     rect(g, -10, -5, 20, 16, 1, '#ffc154');
     rect(g, -10, -5, 9, 15, 1, '#fff8c1');
@@ -226,13 +269,8 @@ function rail(g, pts, k, direction = 0) {
   g.stroke(path);
   g.restore();
 }
-function route(end) {
-  const d = end <= 6 ? 1 : -1;
-  return Array.from({ length: Math.min(end, 12 - end) + 1 }, (_, i) => (12 + i * d) % 12);
-}
-function candidates(o) {
-  if (!o?.die || o.node || o.die === 6) return [];
-  return [o.die, 12 - o.die];
+export function route(from, steps) {
+  return Array.from({ length: steps + 1 }, (_, i) => (from + i) % 20);
 }
 function boardChime(audio, kind) {
   if (!audio || audio.state !== 'running') return;
@@ -305,10 +343,10 @@ function dockPlate(g, dock, team, number, own, alpha) {
     number + (compact ? '' : '팀'),
     -w + (compact ? 18 : 35),
     compact ? 0 : -10,
-    compact ? 16 : 14,
+    compact ? Math.max(16, 10 / s) : 14,
     '#142036',
   );
-  if (!compact) text(g, team.name || '', -w + 35, 10, 15, '#fff9ed');
+  if (!compact) text(g, [...(team.name || '')].slice(0, 4).join(''), -w + 35, 10, 15, '#fff9ed');
   g.restore();
 }
 
@@ -377,63 +415,53 @@ export function mountBoard(container) {
     // Use the extra width in a very wide layout for hills and miniature towns.
     const band = Math.min(w, 2.2 * h);
     const tall = Math.min(h, 1.025 * w);
-    k = Math.min(band / 656, tall / 493);
-    points = loops[model.round - 1].map(([x, y]) => [
+    k = Math.min(band / 725, tall / 508);
+    points = circuit.map(([x, y]) => [
       (x - 50) * band * 0.01 + w * 0.5,
       (y - 50) * tall * 0.01 + h * 0.5,
     ]);
     landscape(bg, w, h, model.round, read ? (model.verseIndex ?? model.round) : null);
-    if (!read) rail(bg, [...points, points[0]], k);
+    if (!read) {
+      // Gilded timber crossing on the eastern bend.
+      for (let n = 13; n < 16; n++) {
+        const [x, y] = points[n],
+          [u, v] = points[n + 1];
+        bg.save();
+        bg.translate(x, y);
+        bg.rotate(Math.atan2(v - y, u - x));
+        const len = Math.hypot(u - x, v - y);
+        for (let a = 0; a < len; a += 10 * k) {
+          rect(bg, a, -21 * k, 9.5 * k, 46 * k, k, '#854632', '#f2be7c', k);
+          for (const side of [-1, 1]) oval(bg, a, side * 21 * k, 2 * k, 2 * k, '#ffe6a4');
+        }
+        bg.restore();
+      }
+      rail(bg, [...points, points[0]], k);
+    }
     buttons(true);
     launch();
   }
-  function buttons(force = false) {
-    const items = read ? [] : candidates(model.paths?.[model.focus]);
-    const key = [model.round, model.focus, ...items].join('/');
-    if (key === buttonKey && !force) return;
-    buttonKey = key;
-    choices.replaceChildren();
-    for (const n of items) {
-      const [x, y] = points[n];
-      const b = document.createElement('button');
-      b.className = 'journey-pick';
-      const r = Math.max(46, 74 * k);
-      b.type = 'button';
-      const kind = rewardKind(model.round, n);
-      const left = n <= 6;
-      const size = Math.min(28, Math.max(13, 15 * k));
-      const labelWidth = (kind === 'gift' ? 5.5 : 4.3) * size;
-      // A sign directly under a tile can cover another team on the steep
-      // sides of the loop. Tuck it inside the track on those two bends.
-      const steps = Math.min(n, 12 - n);
-      const direction = left ? 1 : -1;
-      const side = steps === 3 || steps === 4;
-      const offset = side
-        ? 37 * k + labelWidth / 2
-        : steps === 1
-          ? -Math.min(24, k * 21)
-          : steps === 5
-            ? -Math.min(12, 10 * k)
-            : 0;
-      const margin = labelWidth / 2 + 4;
-      const tx = clamp(x + direction * offset, margin, w - margin) - x;
-      const ty = side ? (steps === 4 ? 14 * k : 0) : Math.min(y + 36 * k + size, h - size - 3) - y;
-      b.style.cssText = 'width:' + r + 'px;height:' + r + 'px;left:' + x + 'px;top:' + y + 'px';
-      const sign = document.createElement('span');
-      sign.className = 'journey-sign ' + (left ? 'left' : 'right');
-      sign.style.cssText =
-        'font-size:' + size + 'px;left:calc(50% + ' + tx + 'px);top:calc(50% + ' + ty + 'px)';
-      sign.textContent = (left ? '← ' : '') + '+' + prizes[kind] + (left ? '' : ' →');
-      b.append(sign);
-      b.setAttribute(
-        'aria-label',
-        (left ? '왼쪽' : '오른쪽') + ' 길 · ' + label[kind] + ' ' + prizes[kind] + '점',
-      );
-      b.onclick = () => {
-        if (!disposed && candidates(model.paths?.[model.focus]).includes(n)) model.onChoose?.(n);
-      };
-      choices.append(b);
+  let magnify = false;
+  function buttons() {
+    if (read) {
+      choices.replaceChildren();
+      return;
     }
+    if (choices.childElementCount) return;
+    const b = document.createElement('button');
+    b.className = 'journey-zoom';
+    b.type = 'button';
+    b.textContent = '＋';
+    b.setAttribute('aria-label', '우리 팀 확대');
+    b.setAttribute('aria-pressed', 'false');
+    b.onclick = () => {
+      magnify = !magnify;
+      b.textContent = magnify ? '−' : '＋';
+      b.setAttribute('aria-pressed', String(magnify));
+      b.setAttribute('aria-label', magnify ? '전체 보기' : '우리 팀 확대');
+      launch();
+    };
+    choices.append(b);
   }
   function update(next) {
     if (disposed) return;
@@ -471,18 +499,26 @@ export function mountBoard(container) {
     teams.forEach(({ id }, i) => {
       const current = model.paths[id] || {};
       let e = events.get(id);
-      if (!e || current.die !== e.die) {
-        const roll = current.die && !fresh && !still ? t + 85 * i : -1e5;
-        e = { die: current.die, roll, rolled: roll < 0 };
+      if (!e || current.die !== e.die || current.rollId !== e.rollId) {
+        const roll = current.die && !fresh && !still ? t + 165 * i : -1e5;
+        e = {
+          die: current.die,
+          rollId: current.rollId,
+          roll,
+          rolled: roll < 0,
+          from: current.from ?? 0,
+          steps: current.steps ?? current.die ?? 0,
+        };
       }
       if (e.node !== current.node) {
         e.node = current.node;
-        e.walk = current.node && !fresh && !still ? Math.max(t + i * 91, e.roll + 1170) : -1e5;
-        e.stop = e.walk + Math.min(current.node || 0, 12 - (current.node || 0)) * 285;
+        e.walk = current.node != null && !fresh && !still ? e.roll + 980 : -1e5;
+        e.stop = e.walk + e.steps * 255;
+        if (e.from + e.steps >= 20) e.cross = e.walk + (20 - e.from) * 255;
       }
       if (e.reward !== current.reward) {
         e.reward = current.reward;
-        e.prize = current.reward && !fresh && !still ? Math.max(t, e.stop || 0) : -1e5;
+        e.prize = current.reward != null && !fresh && !still ? Math.max(t, e.stop || 0) : -1e5;
         e.paid = e.prize < 0;
       }
       events.set(id, e);
@@ -502,60 +538,66 @@ export function mountBoard(container) {
     g.translate(w * 0.5, h * 0.5);
     g.scale(1 + intro * 0.08, 1 + intro * 0.08);
     g.translate(-w * 0.5, -h * 0.5);
+    if (magnify && !read) {
+      const p = model.paths[model.viewerTeam || model.teams[0]?.id];
+      const [x, y] = points[p?.node ?? p?.from ?? 0];
+      g.translate(clamp(w * 0.5 - x * 2.1, -1.1 * w, 0), clamp(h * 0.5 - y * 2.1, -1.1 * h, 0));
+      g.scale(2.1, 2.1);
+    }
     g.drawImage(backdrop, 0, 0, w, h);
     const { teams, paths, round, focus, sound } = model;
     let fast = !!intro;
     if (!read) {
-      const target = paths[focus || model.viewerTeam];
-      const hot = candidates(target);
-      const waiting = target ? hot : teams.flatMap((team) => candidates(paths[team.id]));
-      for (const n of new Set(waiting)) {
-        const track = route(n);
-        if (hot.length || waiting.length === 2)
-          rail(
-            g,
-            track.map((i) => points[i]),
-            k,
-            n <= 6 ? 1 : -1,
-          );
-      }
+      const hot = teams.map((v) => paths[v.id]?.node).filter((n) => n != null);
       for (const [n, [x, y]] of points.entries()) {
-        const selected = waiting.includes(n);
-        const wave = selected && animate ? Math.sin(t * 0.006) * 0.07 : 0;
-        const size = k * (n === 0 ? 1.26 : selected ? 1.21 + wave : 1) * clamp(0.64 / k, 1, 1.1);
-        tile(g, x, y, size, rewardKind(round, n), selected);
-        if (hot.includes(n)) {
-          const a = y - size * 29 - k * wave * 30;
-          polygon(
-            g,
-            [
-              [x - 8 * k, a - 12 * k],
-              [x + 8 * k, a - 12 * k],
-              [x, a],
-            ],
-            '#fff7b4',
-            '#e5722f',
-            k * 1.4,
-          );
-        }
+        const size = k * (n === 0 ? 1.1 : 1);
+        tile(g, x, y, size, rewardKind(round, n), hot.includes(n));
+        if (n === 0) gateway(g, x, y, k);
       }
       const groups = points.map(() => []);
       const poses = teams.map((team, i) => {
         const e = events.get(team.id);
-        const n = e.node || 0;
-        const track = route(n);
-        const at = !n
-          ? 0
-          : !animate
-            ? track.length - 1
-            : clamp((t - e.walk) / 285, 0, track.length - 1);
+        const n = e.node ?? e.from;
+        const track = route(e.from, e.steps);
+        const at = !animate
+          ? track.length - 1
+          : clamp((t - (e.walk ?? 0)) / 255, 0, track.length - 1);
+        if (animate && e.cross && t >= e.cross && t < e.cross + 1500) {
+          if (!e.rang && sound && audio) boardChime(audio, 'bell');
+          e.rang = true;
+          const progress = (t - e.cross) / 1500;
+          g.save();
+          g.globalAlpha = 1 - progress ** 3;
+          for (let j = 0; j < 21; j++)
+            star(
+              g,
+              points[0][0] + Math.sin(j * 5) * k * (30 + progress * 76),
+              points[0][1] - k * (12 + (j % 5) * 12 + 98 * progress),
+              k * 4,
+              '#fff2a3',
+            );
+          const size = Math.max(12, 17 * k);
+          rect(
+            g,
+            w / 2 - 5 * size,
+            h * 0.52 - size,
+            10 * size,
+            2 * size,
+            size,
+            '#643122',
+            '#ffdd79',
+            2,
+          );
+          text(g, '한 바퀴 완주 +20', w / 2, h * 0.52, size, '#ffec95');
+          g.restore();
+        }
         const j = Math.floor(at),
           q = at - j,
           r = ease(q);
         const [x, y] = points[track[j]],
           [u, v] = points[track[j + 1] ?? n];
-        const px = lerp(x, u, r) + 2 * r * (1 - r) * (v - y) * (n > 6 ? -0.085 : 0.085),
-          py = lerp(y, v, r) + 2 * r * (1 - r) * (x - u) * (n > 6 ? -0.085 : 0.085);
+        const px = lerp(x, u, r) + 2 * r * (1 - r) * (v - y) * 0.085,
+          py = lerp(y, v, r) + 2 * r * (1 - r) * (x - u) * 0.085;
         const moving = at > 0 && at < track.length - 1;
         if (
           n &&
@@ -584,7 +626,7 @@ export function mountBoard(container) {
           offset: 0,
           dir: u > x ? 'right' : 'left',
         };
-        if (!moving) groups[at ? n : 0].push(z);
+        if (!moving) groups[at ? n : e.from].push(z);
         else fast = true;
         return z;
       });
@@ -593,17 +635,15 @@ export function mountBoard(container) {
         group.forEach((z, i) => {
           z.count = group.length;
           const offset = i - (group.length - 1) / 2;
-          const gap = (z.at ? 40 : 48) * k;
-          const margin = ((group.length - 1) * gap) / 2 + 25 * k;
+          const gap = 35 * k;
+          const margin = ((group.length - 1) * gap) / 2 + 21 * k;
           z.px = clamp(z.px, margin, w - margin) + offset * gap;
-          if (hot.includes(z.n)) z.py -= 32 * k;
-          if (z.at) z.py = Math.max(z.py, 0.15 * h + 64 * k);
-          if (z.at && group.length > 1) z.py += k * (Math.abs(offset) - 0.5) * 7;
+          z.py += k * (group.length > 1 ? 11 + Math.abs(offset) * 3 : 3);
         });
       poses.sort((a, b) => a.py - b.py);
       for (const { team, i, e, px, py, moving, q, dir, count, at } of poses) {
         const color = team.color || '#43718f';
-        const s = k * (at ? (count > 2 ? 0.82 : 0.94) : 1.08) * clamp(0.66 / k, 1, 1.21);
+        const s = k * (count > 2 ? 0.77 : 0.93) * clamp(0.66 / k, 1, 1.21);
         const bob = moving ? k * 11 * Math.sin(Math.PI * q) : 0;
         numberedBase(
           g,
@@ -622,7 +662,7 @@ export function mountBoard(container) {
           step: moving ? t * 0.02 : 0,
           emotion: celebrate ? 'joy' : '',
         });
-        if (e.reward && e.node) {
+        if (e.reward && e.node != null) {
           const dt = t - e.prize;
           if (dt >= 0 && animate && !e.paid) {
             if (sound && audio)
@@ -671,21 +711,19 @@ export function mountBoard(container) {
             const x = clamp(px, 25 * k, w - 25 * k),
               y = Math.max(20 * k, py - k * (64 + 45 * v));
             rect(g, x - 22 * k, y - 13 * k, 44 * k, 26 * k, 12 * k, '#39243e', '#ffd66b', k * 1.8);
-            text(g, '+' + e.reward, x, y, 15 * k, '#ffe493');
+            text(
+              g,
+              (e.reward > 0 ? '+' : '') + e.reward,
+              x,
+              y,
+              Math.max(10, 15 * k),
+              e.reward < 0 ? '#ffafab' : '#ffe493',
+            );
             g.restore();
           }
         }
       }
-      if (poses.some(({ e }) => e.reward && t >= e.prize && rewardKind(round, e.node) === 'bell')) {
-        for (const side of [-1, 1]) {
-          for (let j = 1; j <= 15; j += 3) {
-            const x = j * 8 * k,
-              y = (42 - 0.0013 * (j * 8) ** 2) * k;
-            glow(g, side < 0 ? x : w - x, y, 24 * k, '#ffd355cb', '#ffda7100');
-            star(g, side < 0 ? x : w - x, y, 8 * k, '#fff2c9');
-          }
-        }
-      }
+
       for (const { team, i, e } of poses) {
         if (!e.die) continue;
         const elapsed = animate ? t - e.roll : 1e6;
@@ -770,5 +808,9 @@ export function mountBoard(container) {
   const observer = new ResizeObserver(resize);
   observer.observe(holder);
   document.addEventListener('visibilitychange', launch);
-  return { update, destroy };
+  return {
+    update,
+    destroy,
+    moving: () => !still && Array.from(events.values()).some((e) => e.stop > performance.now()),
+  };
 }

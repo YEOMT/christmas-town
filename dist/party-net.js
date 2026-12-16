@@ -1,10 +1,11 @@
+import { recoverScores } from './journey-tiles.js';
 // This gateway shares the town's authenticated RTDB connection and presence.
 // A host transaction on live sees exactly one public phase plus the inputs
 // being scored. A guest can read only state and its own per-action receipts.
 const phases = {
   quiz: ['answers'],
   ready: ['ready'],
-  board: ['rolls', 'routes', 'boxes'],
+  board: ['rolls', 'boxes'],
   game: ['starts', 'results'],
 };
 const stale = () => Error('진행 상황이 갱신됐습니다. 현재 화면을 확인하고 다시 눌러 주세요.');
@@ -23,13 +24,26 @@ function wireState(s) {
   if (!key.test(s.sessionId || '') || !key.test(s.phaseId || '')) throw stale();
   // RTDB drops null, [] and {}. Keep an exact JSON snapshot for recovery,
   // and separately index just the fields the server checks on submission.
-  const state = { json: JSON.stringify(s), choices: s.question?.choices?.length || 0 };
+  const state = {
+    edition: s.config.edition,
+    json: JSON.stringify(s),
+    choices: s.question?.choices?.length || 0,
+  };
+  state.scores = Object.fromEntries(
+    s.teams.map(({ id, score, distance, position, laps, shieldCharges, rollCount }) => [
+      id,
+      { score, distance, position, laps, shieldCharges, rollCount },
+    ]),
+  );
   for (const k of [
     'sessionId',
     'phaseId',
     'phase',
     'revision',
     'round',
+    'roundId',
+    'boardTurnId',
+    'boardTurnIndex',
     'roster',
     'paths',
     'attempts',
@@ -85,7 +99,7 @@ export function firebaseParty({ sdk, at, id, connectionId, host, now }) {
   }
   const failed = () => publish('파티에 연결하지 못했어요. 방 상태와 연결을 확인해 주세요.');
   function accept(raw, records) {
-    const next = raw ? JSON.parse(raw.json) : null;
+    const next = raw ? recoverScores(JSON.parse(raw.json)) : null;
     const tag = next ? next.sessionId + ':' + next.phaseId : 'empty';
     if (host) inputs = unpack(next, records);
     if (phaseKey === tag) {
@@ -141,6 +155,9 @@ export function firebaseParty({ sdk, at, id, connectionId, host, now }) {
           (snap) => {
             if (epoch !== generation || stopped) return;
             const record = snap.val();
+            // Immutable receipts disappear before the new phase reaches this separate listener.
+            // Keep the last confirmed value until accept() changes generation.
+            if (!record && inputs[type]?.[id]) return;
             inputs = { ...inputs };
             delete inputs[type];
             if (record && record.sessionId === state.sessionId && record.phaseId === state.phaseId)
@@ -300,7 +317,18 @@ export function firebaseParty({ sdk, at, id, connectionId, host, now }) {
       !phases[state.phase]?.includes(type)
     )
       throw stale();
-    const entry = { sessionId: state.sessionId, phaseId: state.phaseId, value };
+    if (
+      state.roundId !== expected.roundId ||
+      (state.phase === 'board' && expected.boardTurnId !== state.boardTurnId)
+    )
+      throw stale();
+    const entry = {
+      sessionId: state.sessionId,
+      phaseId: state.phaseId,
+      roundId: state.roundId,
+      ...(state.phase === 'board' ? { boardTurnId: state.boardTurnId } : {}),
+      value,
+    };
     const receipt = await sdk.runTransaction(
       at('party/live/inputs/' + type + '/' + id),
       (old) => (old || stopped ? undefined : entry),

@@ -1001,7 +1001,7 @@ function showAllStops() {
       ['트리 꾸미기', 'tree-pine', 'tree'],
       ['약속의 여정', 'compass', 'journey'],
       ['눈길 스키', 'mountain-snow', 'ski'],
-      ['스노우 볼링', 'circle-dot', 'bowling'],
+      ['펭귄 볼링', 'circle-dot', 'bowling'],
       ['번개 두더지', 'zap', 'reaction'],
       ['예물 뽑기', 'gift', 'gifts'],
       ['별빛 날리기', 'star', 'starlight'],
@@ -1477,7 +1477,7 @@ async function mountInvite(card, large = false) {
     card.querySelector('.event-qr-image').before(warning);
   }
   const inviteAddress = new URL(location.href);
-  if (connection.mode === 'firebase') inviteAddress.searchParams.set('via', 'firebase');
+  if (['firebase', 'peer'].includes(connection.mode)) inviteAddress.searchParams.set('via', connection.mode);
   invitePromise ??= inviteTargets(room, inviteAddress.href, async () => {
     const res = await fetch('./api/lan', { cache: 'no-store' });
     if (!res.ok) throw Error();
@@ -2677,7 +2677,7 @@ while (!connection) {
       url.search = '';
       url.hash = '';
       url.searchParams.set(soloPreview ? 'solo' : 'room', soloPreview ? '1' : room);
-      if (connection.mode === 'firebase') url.searchParams.set('via', 'firebase');
+      if (['firebase', 'peer'].includes(connection.mode)) url.searchParams.set('via', connection.mode);
       history.replaceState(null, '', url);
     } catch {}
     refreshProfile();
@@ -2695,7 +2695,7 @@ while (!connection) {
       },
       async invite(code) {
         const a = new URL(location.href);
-        if (connection.mode === 'firebase') a.searchParams.set('via', 'firebase');
+        if (['firebase', 'peer'].includes(connection.mode)) a.searchParams.set('via', connection.mode);
         invitePromise ??= inviteTargets(
           room,
           a.href,

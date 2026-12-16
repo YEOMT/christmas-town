@@ -208,14 +208,15 @@ export function openGame(options) {
     !closed && !hasFinished && stage === 'playing' && (!timed || now() < round.endsAt);
   function settle() {
     if (hasFinished || closed) return;
-    if (stage === 'intro' || now() > round.endsAt + ROUND_RESULT_GRACE_MS) return timeOut();
+    if (stage === 'intro' || now() > round.endsAt + ROUND_RESULT_GRACE_MS)
+      return timeOut(stage === 'settle' && id === 'starlight');
     if (stage === 'playing') {
       stage = 'settle';
       eventClock.textContent = '마지막 동작 확인 중';
       if (!updateStation?.settle?.()) timeOut();
     }
   }
-  function timeOut() {
+  function timeOut(technical = false) {
     if (closed || hasFinished) return;
     if (stage === 'playing') sendGame({ status: 'left' });
     hasFinished = true;
@@ -226,11 +227,32 @@ export function openGame(options) {
     clearInterval(eventTimer);
     for (const cleanup of cleanups.splice(0)) cleanup();
     modal.classList.remove('ob-dialog');
-    eventClock.textContent = '시간 종료';
+    if (eventClock) eventClock.textContent = technical ? '측정 중단' : '시간 종료';
+    if (options.party && official)
+      Promise.resolve(
+        onFinish?.({
+          status: technical ? 'technical' : 'miss',
+          rawScore: 0,
+          seconds: elapsed,
+          detail: technical ? '별빛 측정 중단' : '시간 종료',
+        }),
+      ).catch(() => {});
     const box = element('div', 'ctg-intro');
     box.append(
-      element('h3', 'ctg-result-title', '제한 시간이 끝났어요.'),
-      element('p', 'ctg-how', '경기 시간이 끝났어요.'),
+      element(
+        'h3',
+        'ctg-result-title',
+        technical ? '별빛 측정이 중단됐어요' : '제한 시간이 끝났어요.',
+      ),
+      element(
+        'p',
+        'ctg-how',
+        technical
+          ? options.party
+            ? '진행자에게 재경기를 요청해 주세요.'
+            : '다시 도전해 주세요.'
+          : '경기 시간이 끝났어요.',
+      ),
       button(options.party ? '돌아가기' : '마을로 돌아가기', close, 'ctg-primary'),
     );
     content.replaceChildren(box);
@@ -404,6 +426,7 @@ export function openGame(options) {
       mode,
       official,
       canInput,
+      party: !!options.party,
       onCleanup: (fn) => cleanups.push(fn),
       effectsEnabled: () => effectsOn,
       autoStart: true,
@@ -437,7 +460,17 @@ export function openGame(options) {
     lastTime = t;
     elapsed += delta;
     timerEl.textContent = Math.floor(rankedTime()) + '초';
-    updateStation?.(delta);
+    if (document.hidden) {
+      frame = requestAnimationFrame(tick);
+      return;
+    }
+    try {
+      updateStation?.(delta);
+    } catch (error) {
+      if (id !== 'starlight') throw error;
+      console.error('starlight', error);
+      return timeOut(true);
+    }
     if (closed || hasFinished) return;
     if (toastUntil && t > toastUntil) {
       noticeEl.textContent = '';

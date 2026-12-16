@@ -148,28 +148,34 @@ test('six hall rounds freeze membership, accept one attempt, score once and pres
       const nonRep = state().paths.t0.rep === 'a' ? 'late' : 'a';
       await assert.rejects(submit(nonRep, 'rolls', { ok: true }));
     }
-    for (let turn = 0; turn < 3; turn++) {
-      const pending = Object.values(state().paths).filter(pendingAction);
-      if (!pending.length) break;
-      for (const p of pending) {
-        const kind = pendingAction(p);
-        if (kind === 'routes') await assert.rejects(submit(p.rep, kind, { node: 0 }));
-        if (kind === 'boxes') await assert.rejects(submit(p.rep, kind, { box: 3 }));
-        const pick =
-          kind === 'rolls'
-            ? { ok: true }
-            : kind === 'routes'
-              ? { node: routeNodes(p.die).at(-1) }
-              : { box: 1 };
-        await submit(p.rep, kind, pick);
+    const first = state();
+    for (let roll = 1; roll <= 2; roll++) {
+      assert.equal(state().boardTurnIndex, roll);
+      if (roll === 2)
+        await assert.rejects(submit(first.paths.t0.rep, 'rolls', { ok: true }, first));
+      for (let turn = 0; turn < 3; turn++) {
+        const pending = Object.values(state().paths).filter(pendingAction);
+        if (!pending.length) break;
+        for (const p of pending) {
+          const kind = pendingAction(p);
+          if (kind === 'routes') await assert.rejects(submit(p.rep, kind, { node: 0 }));
+          if (kind === 'boxes') await assert.rejects(submit(p.rep, kind, { box: 3 }));
+          const pick =
+            kind === 'rolls'
+              ? { ok: true }
+              : kind === 'routes'
+                ? { node: routeNodes(p.die).at(-1) }
+                : { box: 1 };
+          await submit(p.rep, kind, pick);
+        }
+        await move('process');
       }
-      await move('process');
+      for (const p of Object.values(state().paths)) {
+        assert.equal((p.from + p.steps) % 20, p.node);
+        assert.ok(Number.isInteger(p.reward) && p.reward >= -10 && p.reward <= 35);
+      }
+      await move();
     }
-    for (const p of Object.values(state().paths)) {
-      assert.ok(routeNodes(p.die).includes(p.node));
-      assert.ok([6, 10, 12, 18, 20].includes(p.reward));
-    }
-    await move();
     assert.equal(state().phase, 'ready');
     const reaction = g.id === 'reaction';
     for (const id of ids) if (!reaction || id !== 'late') await submit(id, 'ready', { ok: true });

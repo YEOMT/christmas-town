@@ -58,7 +58,7 @@ const errors = [],
   external = [];
 const screen = async (p, label) => {
   await p.waitForTimeout(450);
-  await p.screenshot({ path: 'evidence/v4-polish/net-' + label + '.jpg', quality: 91 });
+  await p.screenshot({ path: 'test-results/402/net-' + label + '.jpg', quality: 91 });
 };
 const openPage = async (uid, width, height) => {
   const p = await browser.newPage({
@@ -78,6 +78,7 @@ const openPage = async (uid, width, height) => {
   });
   p.on('dialog', (d) => d.accept());
   p.on('console', (m) => {
+    if (m.text().includes('permission_denied')) errors.push('unexpected RTDB denial');
     if (['error', 'warning'].includes(m.type())) console.warn(uid, m.text().slice(0, 180));
   });
   await p.routeWebSocket('**/*', (ws) => {
@@ -118,8 +119,8 @@ const openPage = async (uid, width, height) => {
       const source = await readFile(file, 'utf8');
       return js(
         source
-          .replace(/(apiKey|authDomain|projectId|appId):\s*''/g, "$1:'" + ns + "'")
-          .replace(/databaseURL:\s*''/, "databaseURL:'https://" + ns + ".firebaseio.com'"),
+          .replace(/(apiKey|authDomain|projectId|appId):\s*'[^']*'/g, "$1:'" + ns + "'")
+          .replace(/databaseURL:\s*'[^']*'/, "databaseURL:'https://" + ns + ".firebaseio.com'"),
       );
     }
     if (rel === 'firebase-net.js') {
@@ -147,7 +148,7 @@ const enter = async (p, name) => {
   await p.waitForFunction(() => performance.getEntriesByName('town:sceneReady').length);
 };
 try {
-  await mkdir('evidence/v4-polish', { recursive: true });
+  await mkdir('test-results/402', { recursive: true });
   const h = await openPage('partyHost', 1366, 768);
   await h.goto(home + '?via=firebase');
   await h.locator('[data-view=create]').tap();
@@ -203,48 +204,51 @@ try {
   await click(h, 'next');
   await text(g, '맞혔어요');
   await click(h, 'next');
-  await click(g, 'roll');
-  await h.locator('.jy-num').waitFor();
-  const die = await h.locator('.jy-num').innerText();
-  assert.match(die, /[1-6]/);
-  await screen(h, 'board-host');
-  await screen(g, 'board-guest');
-  await h.reload();
-  await h.locator('.jy-num').waitFor();
-  assert.equal(await h.locator('.jy-num').innerText(), die);
-  await g.reload();
-  await g.locator('.jy-num').waitFor();
-  assert.equal(await g.locator('.jy-num').innerText(), die);
-  assert.equal(await g.locator('[data-do=roll]').count(), 0);
-  if (await g.locator('[data-do^=path-]').count())
-    await g.locator('[data-do^=path-]').first().tap();
-  await g
-    .locator('[data-do^=box-],.jy-teamline strong')
-    .filter({ hasText: /★|선물|상자|[123]/ })
-    .first()
-    .waitFor();
-  if (await g.locator('[data-do^=box-]').count()) await g.locator('[data-do^=box-]').first().tap();
-  await h.locator('.jy-teamline strong').filter({ hasText: '★' }).waitFor();
-  await click(h, 'next');
+  for (let turn = 1; turn <= 2; turn++) {
+    await click(g, 'roll');
+    await h.locator('.jy-num').waitFor();
+    const die = await h.locator('.jy-num').innerText();
+    assert.match(die, /[1-6]/);
+    await screen(h, 'board-host');
+    await screen(g, 'board-guest');
+    await h.reload();
+    await h.locator('.jy-num').waitFor();
+    assert.equal(await h.locator('.jy-num').innerText(), die);
+    await g.reload();
+    await g.locator('.jy-num').waitFor();
+    assert.equal(await g.locator('.jy-num').innerText(), die);
+    assert.equal(await g.locator('[data-do=roll]').count(), 0);
+    await g
+      .locator('[data-do^=box-],.jy-teamline strong')
+      .filter({ hasText: /★|선물|상자|[123]/ })
+      .first()
+      .waitFor();
+    if (await g.locator('[data-do^=box-]').count())
+      await g.locator('[data-do^=box-]').first().tap();
+    await h.locator('.jy-teamline strong').filter({ hasText: '★' }).waitFor();
+    await click(h, 'next');
+  }
   await click(g, 'ready');
   await text(h, '1 / 1명 준비됨');
   await screen(h, 'ready');
   await click(h, 'next');
-  await g.locator('.ct-game-dialog[open] .sf-angle-slider').waitFor({ state: 'attached' });
+  await g.locator('.ct-game-dialog[open] .ob-action').waitFor();
+  assert.equal(await g.locator('.sf-angle-slider').count(), 0);
   await g.locator('.ct-game-dialog[open] .ob-action').tap();
   await screen(g, 'starlight');
   // After reload the previous physics state is unavailable. Only a technical
   // result may be persisted; a new game must not be launched from the receipt.
   await g.reload();
   await text(h, '1 / 1명 제출');
-  await text(g, '접수 완료 · 기술 무효');
+  await text(g, '접수 완료 · 측정 중단');
   assert.equal(await g.locator('.ct-game-dialog').count(), 0);
   await g.reload();
-  await text(g, '접수 완료 · 기술 무효');
+  await text(g, '접수 완료 · 측정 중단');
   assert.equal(await g.locator('.ct-game-dialog').count(), 0);
   await click(h, 'next');
-  await text(g, '나의 기록 · 기술 무효');
+  await text(g, '나의 기록 · 측정 중단');
   await screen(g, 'interruption');
+  assert.ok(await h.locator('footer [data-do=next]').isDisabled());
   await click(h, 'manage');
   await click(h, 'abort');
   await g.locator('dialog.jy[open]').waitFor({ state: 'detached' });
@@ -254,7 +258,7 @@ try {
   assert.deepEqual(external, []);
   assert.deepEqual(errors, []);
   console.log(
-    'PASS party-browser: actual QR, two Chrome contexts, shared text, quiz answers + reload, saved die + reload, route, in-play refresh, technical result, no second attempt, village return',
+    'PASS party-browser: actual QR, two Chrome contexts, shared text, quiz answers + reload, both rolls + reload, in-play refresh, technical result, no second attempt, village return',
   );
 } catch (error) {
   for (const c of browser.contexts())

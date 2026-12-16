@@ -73,7 +73,19 @@ const sources = [
   'https://www.bskorea.or.kr/bible/korbibReadpage.php?book=1co&chap=15&sec=3&version=GAE',
   'https://www.bskorea.or.kr/bible/korbibReadpage.php?book=eph&chap=1&sec=20&version=GAE',
 ];
+export const ERAS = [
+  '',
+  '족장 시대',
+  '다윗 왕국',
+  '선지자 시대',
+  '구약 말기',
+  '베들레헴',
+  '십자가와 부활',
+];
 export const READINGS = readings.map(([title, reference, verses], index) => ({
+  id: index,
+  era: ERAS[[0, 1, 2, 3, 4, 5, 5, 6, 0][index]],
+  background: [0, 1, 2, 3, 4, 4, 5, 6, 7][index],
   title,
   reference,
   verses,

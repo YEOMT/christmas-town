@@ -24,15 +24,16 @@ const wait = (n) => p.waitForTimeout(n);
 const tap = (sel) => p.locator(sel).first().tap();
 const action = (a) => tap('[data-do="' + a + '"]');
 const snap = () =>
-  p.evaluate(() => JSON.parse(sessionStorage.getItem('christmas-town:journey4:preview')));
+  p.evaluate(() => JSON.parse(sessionStorage.getItem('christmas-town:journey402:preview')));
 const phase = (f) =>
   p.waitForFunction(
-    (f) => JSON.parse(sessionStorage.getItem('christmas-town:journey4:preview'))?.state.phase === f,
+    (f) =>
+      JSON.parse(sessionStorage.getItem('christmas-town:journey402:preview'))?.state.phase === f,
     f,
   );
 const shot = async (name) => {
   await wait(350);
-  await p.screenshot({ path: 'evidence/v4-polish/' + name + '.jpg', quality: 87 });
+  await p.screenshot({ path: 'test-results/402/' + name + '.jpg', quality: 87 });
 };
 const menu = async () => {
   await tap('#town-menu');
@@ -44,7 +45,7 @@ const move = async (f) => {
 };
 const space = () => p.keyboard.press('Space');
 try {
-  await mkdir('evidence/v4-polish', { recursive: true });
+  await mkdir('test-results/402', { recursive: true });
   await p.goto(new URL('../release/Christmas-Town-' + BUILD_ID + '.html', import.meta.url).href);
   await shot('welcome');
   await tap('.event-solo');
@@ -80,21 +81,23 @@ try {
       await move(i === 1 ? 'board' : 'quiz');
     }
     if (n === 1) await shot('board-solo');
-    await action('roll');
-    for (let k = 0; k < 70; k++) {
-      await wait(200);
-      const path = (await snap()).state.paths.t0;
-      if (path.reward != null) break;
-      if (path.die && !path.node && (await p.locator('[data-do^=path-]').count()))
-        await action('path-' + path.die);
-      if (path.node && (await p.locator('[data-do=box-0]').count())) await action('box-0');
+    for (let turn = 1; turn <= 2; turn++) {
+      await action('roll');
+      for (let k = 0; k < 70; k++) {
+        await wait(200);
+        const path = (await snap()).state.paths.t0;
+        if (path.reward != null) break;
+        if (path.die && !path.node && (await p.locator('[data-do^=path-]').count()))
+          await action('path-' + path.die);
+        if (path.node && (await p.locator('[data-do=box-0]').count())) await action('box-0');
+      }
+      assert.ok(Number.isInteger((await snap()).state.paths.t0.reward));
+      if (n === 1) {
+        await p.setViewportSize({ width: 1366, height: 768 });
+        await shot('board-after');
+      }
+      await move(turn === 1 ? 'board' : 'ready');
     }
-    assert.ok((await snap()).state.paths.t0.reward);
-    if (n === 1) {
-      await p.setViewportSize({ width: 1366, height: 768 });
-      await shot('board-after');
-    }
-    await move('ready');
     if (n === 1) await shot('ready-demo');
     if (n === 3) await p.setViewportSize({ width: 390, height: 844 });
     if (n === 4) {
@@ -132,15 +135,18 @@ try {
       await p.keyboard.up('ArrowRight');
       await space();
     } else {
-      for (let j = 0; j < 4; j++) {
-        const aim = p.getByRole('button', { name: '조준', exact: true });
+      for (let j = 0; j < 2; j++) {
+        const aim = p.getByRole('button', { name: '회전 고정', exact: true });
         await p.waitForFunction(
-          () => ['조준', '돌아가기'].includes(document.querySelector('.snow-tap')?.textContent),
+          () =>
+            ['회전 고정', '돌아가기'].includes(document.querySelector('.snow-tap')?.textContent),
           null,
           { timeout: 16000 },
         );
         if (!(await aim.count())) break;
         await wait(500);
+        await tap('.snow-tap');
+        await wait(530);
         await tap('.snow-tap');
         await wait(590);
         await tap('.snow-tap');
@@ -148,7 +154,7 @@ try {
     }
     await p.waitForFunction(
       () =>
-        JSON.parse(sessionStorage.getItem('christmas-town:journey4:preview')).inputs.results
+        JSON.parse(sessionStorage.getItem('christmas-town:journey402:preview')).inputs.results
           ?.rehearsal,
       null,
       { timeout: 95000 },

@@ -248,27 +248,50 @@ try {
       assert.ok(supporter);
       await assert.rejects(submit(supporter, 'rolls', { ok: true }));
     }
-    let step = 0;
-    while (Object.values(state().paths).some(pendingAction)) {
-      const pending = Object.values(state().paths).filter(pendingAction);
-      await Promise.all(
-        pending.map((p) => {
-          const type = pendingAction(p);
-          return submit(
-            byId(p.rep),
-            type,
-            type === 'rolls' ? { ok: true } : type === 'routes' ? { node: p.die } : { box: 1 },
-          );
-        }),
-      );
-      await wait('board requests', () =>
-        pending.every((p) => h.live.inputs[pendingAction(p)]?.[p.rep]),
-      );
-      await move('process');
-      if (round === 1 && step === 0) await reload();
-      assert.ok(++step <= 3);
+    const firstTurn = structuredClone(state());
+    for (let turn = 1; turn <= 2; turn++) {
+      assert.equal(state().boardTurnIndex, turn);
+      const rep = byId(state().paths.t0.rep);
+      const ref = path(rep, 'party/live/inputs/rolls/' + rep.uid);
+      const receipt = {
+        sessionId: state().sessionId,
+        phaseId: state().phaseId,
+        roundId: state().roundId,
+        boardTurnId: state().boardTurnId,
+        value: { ok: true },
+      };
+      if (turn === 2) {
+        assert.notEqual(firstTurn.phaseId, state().phaseId);
+        await denied(data.set(ref, { ...receipt, boardTurnId: firstTurn.boardTurnId }));
+        await assert.rejects(rep.party.submit(firstTurn, 'rolls', { ok: true }));
+      }
+      await denied(data.set(ref, { ...receipt, value: { ok: true, die: 6 } }));
+      await denied(data.set(ref, { ...receipt, roundId: 'old' }));
+      await denied(data.set(path(rep, 'party/live/state/scores/t1/score'), 999));
+      await denied(data.set(path(rep, 'party/live/state/paths/t0/die'), 6));
+      let step = 0;
+      while (Object.values(state().paths).some(pendingAction)) {
+        const pending = Object.values(state().paths).filter(pendingAction);
+        await Promise.all(
+          pending.map((p) => {
+            const type = pendingAction(p);
+            return submit(
+              byId(p.rep),
+              type,
+              type === 'rolls' ? { ok: true } : type === 'routes' ? { node: p.die } : { box: 1 },
+            );
+          }),
+        );
+        await wait('board requests', () =>
+          pending.every((p) => h.live.inputs[pendingAction(p)]?.[p.rep]),
+        );
+        await move('process');
+        if (round === 1 && step === 0) await reload();
+        assert.ok(++step <= 3);
+      }
+      assert.ok(state().teams.every((t) => t.rollCount === turn && t.position === t.distance % 20));
+      await move();
     }
-    await move();
     await all('ready', () => ({ ok: true }));
     await move('next', round === 1 ? 0 : -4000);
     let game = state();
@@ -304,6 +327,10 @@ try {
       await wait('offline guest', () => b.status === 'reconnecting');
       data.goOnline(b.db);
       await wait('reconnect guest', () => b.status === 'online');
+    }
+    if (game.gameId === 'bowling') {
+      await assert.rejects(submit(b, 'results', { ...score(b), rawScore: 13 }));
+      await assert.rejects(submit(b, 'results', { ...score(b), rulesVersion: 1 }));
     }
     await all('results', (g, i) =>
       game.gameId === 'reaction' && !i ? { ...score(g), status: 'early', rawScore: 0 } : score(g),

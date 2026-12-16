@@ -34,7 +34,7 @@ test('CSV and JSON round-trip in Korean including BOM, multiline quotes and fina
 test('game normalization is fixed and preserves raw high-score precision, 25ms reaction bins', () => {
   assert.deepEqual(
     GAMES4.map((x) => x.target),
-    [12000, 5000, 2000, 1000, 10000, 24],
+    [12000, 5000, 2000, 1000, 10000, 12],
   );
   for (const g of GAMES4) {
     if (g.id !== 'reaction') {
@@ -114,19 +114,23 @@ test('full 6-round game with frozen denominators, timed proxy, immutable dice, t
     assert.equal(s.phase, 'board');
     ctx.inputs = {};
     assert.throws(() => act('process', { team: 't0' }));
-    for (const team of Object.keys(s.paths)) {
-      while (pendingAction(s.paths[team])) {
-        ctx.now += 10001;
-        const saved = s.paths[team].die;
-        act('process', { team });
-        if (saved) assert.equal(s.paths[team].die, saved);
+    for (let turn = 1; turn <= 2; turn++) {
+      assert.equal(s.boardTurnIndex, turn);
+      for (const team of Object.keys(s.paths)) {
+        while (pendingAction(s.paths[team])) {
+          ctx.now += 10001;
+          const saved = s.paths[team].die;
+          act('process', { team });
+          if (saved) assert.equal(s.paths[team].die, saved);
+        }
+        const p = s.paths[team];
+        assert.equal(p.node, (p.from + p.steps) % 20);
+        assert.ok(routeNodes(p.die, p.from).includes((p.from + p.die) % 20));
+        assert.ok(Number.isInteger(p.reward) && p.reward >= -10 && p.reward <= 35);
+        assert.throws(() => act('process', { team }));
       }
-      const p = s.paths[team];
-      assert.ok(routeNodes(p.die).includes(p.node));
-      assert.ok([6, 10, 12, 18, 20].includes(p.reward));
-      assert.throws(() => act('process', { team }));
+      act();
     }
-    act();
     ctx.inputs = {
       ready: Object.fromEntries(Object.keys(s.roster).map((id) => [id, { ok: true }])),
     };
@@ -152,7 +156,7 @@ test('full 6-round game with frozen denominators, timed proxy, immutable dice, t
     assert.equal(s.phase, 'result');
     if (i === 1) {
       const team = standings4(s).teams.find((t) => t.id === 't0');
-      assert.equal(team.points, 60 + s.paths.t0.reward);
+      assert.equal(team.points, 60 + s.ledger[0].paths.t0.reward);
       assert.equal(s.ledger[0].individual.two.result.status, 'missing');
     }
     act();
@@ -161,7 +165,11 @@ test('full 6-round game with frozen denominators, timed proxy, immutable dice, t
   assert.deepEqual(pages, [0, 1, 2, 3, 4, 5, 6, 7, 8]);
   act();
   assert.equal(s.phase, 'awards');
-  assert.ok(s.finalResults.teams.every((t) => t.points <= 600));
+  assert.ok(
+    s.finalResults.teams.every(
+      (t) => t.points === s.teams.find((v) => v.id === t.id).score && t.points >= 0,
+    ),
+  );
   assert.equal(s.finalResults.people.filter((p) => p.rank === 1).length, 4);
   assert.deepEqual(standings4(JSON.parse(JSON.stringify(s))), s.finalResults);
   act();

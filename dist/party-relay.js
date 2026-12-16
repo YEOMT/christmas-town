@@ -1,6 +1,6 @@
 // A single in-memory rehearsal authority for the existing LAN and browser
 // transports. No Firebase reads, secondary rooms or shared quiz answer keys.
-import { advance, createParty, pendingAction, routeNodes } from './party-core.js';
+import { advance, createParty, pendingAction } from './party-core.js';
 import { parseBank } from './party-content.js';
 const check = (ok, msg = '진행 상황이 바뀌었어요. 다시 확인해 주세요.') => {
   if (!ok) throw Error(msg);
@@ -22,11 +22,8 @@ function validate(s, inputs, uid, type, v, now) {
     case 'ready':
       return s.phase === 'ready' && same(v, { ok: true });
     case 'rolls':
-    case 'routes':
     case 'boxes':
       if (s.phase !== 'board' || path?.rep !== uid || pendingAction(path) !== type) return false;
-      if (type === 'routes')
-        return routeNodes(path.die).includes(v.node) && same(v, { node: v.node });
       return type === 'boxes'
         ? [0, 1, 2].includes(v.box) && same(v, { box: v.box })
         : same(v, { ok: true });
@@ -46,7 +43,7 @@ function validate(s, inputs, uid, type, v, now) {
         now <= s.endsAt + 15000 &&
         g.id === v.gameId &&
         g.version === v.rulesVersion &&
-        ['ok', 'early', 'miss', 'technical'].includes(v.status) &&
+        ['ok', 'early', 'miss', 'technical', 'left'].includes(v.status) &&
         Number.isInteger(v.rawScore) &&
         v.rawScore >= 0 &&
         v.rawScore <= g.max &&
@@ -128,7 +125,13 @@ export function hallAuthority(town, notify) {
           state = next;
           everyone = true;
         } else {
-          check(op === 'submit' && state.phaseId === phaseId && typeof type === 'string');
+          check(
+            op === 'submit' &&
+              state.phaseId === phaseId &&
+              typeof type === 'string' &&
+              req.roundId === state.roundId &&
+              (state.phase !== 'board' || req.boardTurnId === state.boardTurnId),
+          );
           const old = Object.hasOwn(inputs, type) && inputs[type][uid];
           if (old) {
             check(type !== 'starts' && same(old, value));
@@ -165,6 +168,8 @@ export function hallClient(send) {
       sessionId: expected?.sessionId || null,
       phaseId: expected?.phaseId,
       revision: expected?.revision,
+      roundId: expected?.roundId,
+      boardTurnId: expected?.boardTurnId,
       serial: current?.serial,
       ...data,
     });

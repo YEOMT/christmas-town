@@ -14,48 +14,20 @@
   height: 100%;
   pointer-events: none;
 }
-.journey-land button.journey-pick {
-  overflow: visible;
-  appearance: none;
+.jy .journey-land .journey-zoom,
+.journey-land .journey-zoom {
   position: absolute;
-  transform: translate(-50%, -50%);
-  background: transparent;
-  border: none;
-  box-shadow: none;
-  border-radius: 50%;
-  cursor: pointer;
-  pointer-events: auto;
-  -webkit-tap-highlight-color: transparent;
-  padding: 0;
-  min-height: 44px;
+  right: 6px;
+  bottom: 6px;
   min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  color: #fff4cc;
+  background: #172442df;
+  border: 1px solid #fff6ca8c;
+  font-size: 25px;
+  line-height: 1;
+  font-weight: 800;
   touch-action: manipulation;
-}
-.journey-land button.journey-pick .journey-sign {
-  display: block;
-  position: absolute;
-  transform: translate(-50%, -50%);
-  font:
-    800 1em/1.24 'Malgun Gothic',
-    sans-serif;
-  font-variant-numeric: tabular-nums;
-  padding: 0.18em 0.42em;
-  border: 0.12em solid #fff3ca;
-  color: #fff;
-  white-space: nowrap;
-  border-radius: 0.62em;
-  box-shadow: 0 2px 6px #291c37b3;
-}
-.journey-sign.left {
-  background: #973724;
-}
-.journey-sign.right {
-  background: #095866;
-}
-.journey-land button.journey-pick:hover,
-.journey-land button.journey-pick:focus-visible {
-  background: #fff8c12e;
-  outline: 3px solid #fff6cc;
-  outline-offset: -3px;
-  transform: translate(-50%, -50%);
 }

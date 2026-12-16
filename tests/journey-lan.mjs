@@ -81,6 +81,10 @@ try {
   await g.locator('#journey-invite').tap();
   await phase(g, 'lobby');
   await h.locator('[data-player]').first().waitFor({ state: 'attached' });
+  await doIt(h, 'rename');
+  await h.locator('[data-name="2"]').fill('푸른별');
+  await doIt(h, 'saveNames');
+  await h.locator('.jy-seats .jy-team').filter({ hasText: '푸른별' }).waitFor();
   await h.locator('[data-player]').first().selectOption('t2');
   await h.reload();
   await phase(h, 'lobby');
@@ -111,14 +115,17 @@ try {
   await phase(g, 'reveal');
   await doIt(h, 'next');
   await phase(g, 'board');
-  await doIt(g, 'roll');
-  await g.locator('.jy-num').waitFor();
-  if (await g.locator('[data-do^=path-]').count())
-    await g.locator('[data-do^=path-]').first().click();
-  await g.locator('[data-do=box-0], .jy-teamline strong:text("★")').first().waitFor();
-  if (await g.locator('[data-do=box-0]').count()) await doIt(g, 'box-0');
-  await h.locator('.jy-teamline strong').filter({ hasText: '★' }).waitFor();
-  await doIt(h, 'next');
+  await g.locator('.jy-hud').filter({ hasText: '푸른별' }).waitFor();
+  for (let i = 0; i < 2; i++) {
+    await doIt(g, 'roll');
+    await g.locator('.jy-num').waitFor();
+    if (await g.locator('[data-do^=path-]').count())
+      await g.locator('[data-do^=path-]').first().click();
+    await g.locator('[data-do=box-0], .jy-teamline strong:text("★")').first().waitFor();
+    if (await g.locator('[data-do=box-0]').count()) await doIt(g, 'box-0');
+    await h.locator('.jy-teamline strong').filter({ hasText: '★' }).waitFor();
+    await doIt(h, 'next');
+  }
   await phase(g, 'ready');
   await doIt(g, 'ready');
   await snap(h, 'pc-ready');

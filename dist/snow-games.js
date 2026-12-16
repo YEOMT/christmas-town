@@ -2,10 +2,10 @@ import { createAlley } from './snow-bowling.js';
 import { createSlalom } from './snow-ski.js';
 import { snowPainter } from './snow-art.js';
 
-const labels = { ski: '눈길 스키', bowling: '스노우 볼링', reaction: '번개 두더지' };
+const labels = { ski: '눈길 스키', bowling: '펭귄 볼링', reaction: '번개 두더지' };
 const tips = {
   ski: '방향을 바꿔 깃발 사이로!',
-  bowling: '조준하고, 힘을 보고 굴려요.',
+  bowling: '회전 → 방향 → 힘',
   reaction: '두더지가 나타나면 한 번!',
 };
 const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
@@ -16,11 +16,24 @@ function readEffects() {
     return true;
   }
 }
+let reserved;
+export function primeCountdown() {
+  if (!readEffects() || !globalThis.AudioContext) return;
+  try {
+    reserved ??= new AudioContext();
+    reserved.resume().catch(() => {});
+  } catch {}
+}
+export function releaseCountdown() {
+  reserved?.close().catch(() => {});
+  reserved = null;
+}
 function createSound() {
-  let ctx,
+  let ctx = reserved,
     lastHit = 0,
     enabled = readEffects(),
     closed = false;
+  reserved = null;
   function unlock() {
     if (!enabled || closed) return;
     try {
@@ -82,7 +95,12 @@ function createSound() {
     carve() {
       tone(3700, 490, 0.38, 0.12, 0, true);
     },
-    hit(force) {
+    count(go) {
+      tone(go ? 660 : 388, go ? 1100 : 340, 0.16, 0.07);
+      if (go) tone(990, 1320, 0.2, 0.05, 0.13);
+    },
+    hit(force, source) {
+      if (source === 'ball') tone(245, 86, 0.19, 0.082);
       const t = performance.now();
       if (t - lastHit < 65) return;
       lastHit = t;
@@ -255,7 +273,7 @@ export function openSnowGame(options) {
   function leave() {
     if (!done && !practice) {
       if (!window.confirm('지금 나가면 이번 경기를 다시 할 수 없어요. 나갈까요?')) return;
-      finish(0, 'technical', '경기 중 나감');
+      finish(0, 'left', '경기 중 나감');
     }
     close();
   }
@@ -286,6 +304,7 @@ export function openSnowGame(options) {
     done = true;
     cancelAnimationFrame(frame);
     if (model) {
+      note.classList.remove('snow-count');
       model.done = true;
       if (reaction) model.visible = false;
       paint(model, elapsed);
@@ -318,13 +337,21 @@ export function openSnowGame(options) {
       model = {
         alley: createAlley({ practice, hit: sound.hit }),
         aim: 0,
+        spin: 0,
+        locked: false,
+        follow: 0,
         power: null,
         delay: 0,
         sweep: 0,
       };
     if (reaction) {
       const r = crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
-      trial = reactionTrial(2000 + 3000 * r);
+      trial = reactionTrial(1650 + 2400 * r);
+      if (!practice) {
+        note.classList.add('snow-count');
+        show('START!');
+        sound.count(true);
+      }
       model = { visible: false, time: 0 };
       monoStart = performance.now();
       priorFrame = monoStart;
@@ -363,12 +390,18 @@ export function openSnowGame(options) {
           ? ski
             ? '16초'
             : bowl
-              ? '한 번 굴리기'
+              ? '최대 두 번'
               : '한 번 치기'
           : Math.ceil((start - stamp) / 1000) + '초 후 시작',
       );
       text(tip, tips[id]);
-      const message = ski ? '통과 +60점' : '';
+      const count = Math.ceil((start - stamp) / 1000);
+      const message =
+        reaction && !practice ? (count > 3 ? '준비' : String(count)) : ski ? '통과 +60점' : '';
+      if (reaction && !practice && note.textContent !== message) {
+        note.classList.add('snow-count');
+        sound.count(false);
+      }
       if (note.textContent !== message) show(message);
       setButton(practice ? '연습 시작' : '곧 시작해요', !practice);
       return;
@@ -386,6 +419,10 @@ export function openSnowGame(options) {
     if (reaction) {
       if (document.hidden || mono - priorFrame > (trial.visible ? 300 : 1000)) return invalid();
       priorFrame = mono;
+      if (!practice && elapsed > 0.58 && note.classList.contains('snow-count')) {
+        note.classList.remove('snow-count');
+        show('');
+      }
       const before = trial.visible;
       trial.show(mono, mono - monoStart);
       model.visible = trial.visible;
@@ -401,14 +438,22 @@ export function openSnowGame(options) {
       const event = model.event;
       model.step(Math.max(0, Math.min(dt, dt + (end - stamp) / 1000)));
       if (model.event !== event) {
-        if (model.event.type === 'gate') sound.success();
+        if (model.event.type === 'gate') sound.aim();
+        if (model.event.type === 'gold') sound.success();
         if (model.event.type === 'crash') sound.miss();
       }
       if (model.done || stamp >= end)
         return finish(
           model.score,
           'ok',
-          Math.round(model.z) + 'm · 깃발 ' + model.gates + '개 · 충돌 ' + model.crashes + '번',
+          Math.round(model.z) +
+            'm · 깃발 ' +
+            model.gates +
+            '개 · 황금 ' +
+            model.golden +
+            '개 · 충돌 ' +
+            model.crashes +
+            '번',
         );
       setButton(model.dir > 0 ? '← 왼쪽으로' : '오른쪽으로 →');
       hud(
@@ -422,6 +467,10 @@ export function openSnowGame(options) {
         a.step(dt);
         if (!a.rolling) {
           model.power = null;
+          model.follow = 0;
+          model.spin = 0;
+          model.locked = false;
+          model.aim = 0;
           model.sweep = 0;
           model.delay = 1.12;
           if (!a.done) (a.last.count ? sound.success : sound.miss)();
@@ -429,48 +478,53 @@ export function openSnowGame(options) {
       } else if (model.delay > 0) model.delay = Math.max(0, model.delay - dt);
       else {
         model.sweep += dt;
-        if (model.power == null) model.aim = 2.42 * Math.sin(model.sweep * 1.35 - 0.78);
+        if (!model.locked) model.spin = Math.sin(model.sweep * 1.95);
+        else if (model.power == null) model.aim = 2.42 * Math.sin(model.sweep * 1.35 - 0.78);
         else model.power = 1 - Math.abs((model.sweep % 2) - 1);
       }
       if (a.done) {
         const last = a.last;
         const msg = last
-          ? (last.bonus || (last.gutter ? '옆길로 쏙' : last.count + '핀 성공')) +
+          ? (last.bonus || (last.gutter ? '옆길로 쏙' : last.count + '마리 성공')) +
             ' · ' +
             a.frames.map((f) => f.join(' + ')).join(' / ')
           : '시간이 지났어요';
         return finish(a.score, 'ok', msg);
       }
       hud(
-        (a.expired ? '마지막 공' : remaining + '초') + ' · ' + a.frames.length + '프레임',
-        a.score + '점',
+        (a.expired ? '마지막 공' : remaining + '초') + ' · ' + (a.frames[0].length + 1) + '구',
+        '남은 ' + a.pins.length + '마리 · ' + a.score + '점',
       );
       setButton(
         a.rolling
           ? '굴러가는 중'
           : model.delay
             ? '다음 준비'
-            : model.power == null
-              ? '조준'
-              : '굴리기',
+            : !model.locked
+              ? '회전 고정'
+              : model.power == null
+                ? '방향 고정'
+                : '굴리기',
         a.rolling || model.delay > 0,
       );
       text(
         tip,
         a.rolling
-          ? '핀을 확인해요.'
+          ? '펭귄을 확인해요'
           : model.delay
             ? '다음 공을 준비해요.'
-            : model.power == null
-              ? '화살표가 핀을 향할 때!'
-              : '힘을 보고 한 번 더!',
+            : !model.locked
+              ? '① 회전 → 방향 → 힘'
+              : model.power == null
+                ? '회전 → ② 방향 → 힘'
+                : '회전 → 방향 → ③ 힘',
       );
     }
     paint(model, elapsed);
   }
   function loop() {
     if (closed || done) return;
-    tick();
+    if (!document.hidden) tick();
     if (!closed && !done) frame = requestAnimationFrame(loop);
   }
   function input() {
@@ -515,12 +569,17 @@ export function openSnowGame(options) {
       setButton(model.dir > 0 ? '← 왼쪽으로' : '오른쪽으로 →');
       sound.carve();
     } else if (!model.alley.rolling && model.delay <= 0) {
-      if (model.power === null) {
+      if (!model.locked) {
+        model.locked = true;
+        model.sweep = 0;
+        setButton('방향 고정');
+        sound.aim();
+      } else if (model.power === null) {
         model.power = 0;
         model.sweep = 0;
         setButton('굴리기');
         sound.aim();
-      } else if (model.alley.launch(model.aim, model.power)) {
+      } else if (model.alley.launch(model.aim, model.power, model.spin)) {
         setButton('굴러가는 중', true);
         sound.roll();
       }

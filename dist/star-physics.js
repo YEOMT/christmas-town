@@ -92,12 +92,11 @@ export function starDistancePoints(body) {
   return Math.round(Math.max(0, body.x - body.startX) * 10);
 }
 export function nearStarObjects(world, x, radius = 200) {
+  if (!Number.isFinite(x) || !Number.isFinite(radius) || radius < 0) return [];
   const found = [];
-  for (
-    let bucket = Math.floor((x - radius) / 160);
-    bucket <= Math.floor((x + radius) / 160);
-    bucket++
-  )
+  const start = Math.max(-2, Math.floor((x - radius) / 160));
+  const end = Math.min(Math.ceil(STAR_WORLD_LENGTH / 160), Math.floor((x + radius) / 160));
+  for (let bucket = start; bucket <= end; bucket++)
     found.push(...(world.buckets.get(bucket) || []));
   return found;
 }
@@ -297,6 +296,7 @@ function hitSegment(body, ax, ay, bx, by, restitution, object, text, surface = n
   const dx = bx - ax,
     dy = by - ay,
     len2 = dx * dx + dy * dy;
+  if (!Number.isFinite(len2) || len2 < 1e-12) return null;
   const t = clamp(((body.x - ax) * dx + (body.y - ay) * dy) / len2, 0, 1);
   const px = ax + dx * t,
     py = ay + dy * t;
@@ -387,7 +387,8 @@ function simulate(body, world, h) {
     if ((o.type === 'river' || o.type === 'ice') && Math.abs(body.x - o.x) < o.width / 2)
       material = o.type;
     if (o.type === 'snowman') hitCircle(body, { ...o, y: o.y + 8, r: 4.7 }, body.time);
-    if (o.r) hitCircle(body, o, body.time);
+    if (o.r && !(o.type === 'snowman' && body.objectStates.get(o.id)?.destroyed))
+      hitCircle(body, o, body.time);
     if (body.capture) break;
     if (o.type === 'updraft') {
       const inside =
@@ -519,12 +520,33 @@ function simulate(body, world, h) {
     event(body, 'rest', '별이 포근하게 멈췄어요');
   }
 }
+// A corrupt shot must never reach either the spatial index or the score table.
+function validateStar(b) {
+  if (
+    ![b.x, b.y, b.vx, b.vy, b.rotation, b.spin, b.time, b.accumulator, b.startX, b.r].every(
+      Number.isFinite,
+    ) ||
+    Math.abs(b.x) > STAR_WORLD_LENGTH * 2 ||
+    Math.abs(b.y) > 100000 ||
+    b.r <= 0 ||
+    Math.abs(b.vx) > 1e5 ||
+    Math.abs(b.vy) > 1e5 ||
+    Math.abs(b.rotation) > 1e8 ||
+    b.accumulator > 0.51 ||
+    b.accumulator < -1e-6 ||
+    b.time > 240
+  )
+    throw new RangeError('star: invalid trajectory');
+}
 export function stepStar(body, world, dt, { speed = 1 } = {}) {
+  validateStar(body);
+  if (!Number.isFinite(dt) || !Number.isFinite(speed)) throw new RangeError('star: invalid clock');
   if (body.stopped) return body;
   body.accumulator += clamp(dt, 0, 0.25) * clamp(speed, 0.25, 2);
-  while (body.accumulator + 1e-10 >= STAR_STEP && !body.stopped) {
+  for (let i = 0; i < 121 && body.accumulator + 1e-10 >= STAR_STEP && !body.stopped; i++) {
     simulate(body, world, STAR_STEP);
     body.accumulator -= STAR_STEP;
+    validateStar(body);
   }
   return body;
 }
@@ -550,11 +572,18 @@ export function advanceStarView(body, world, dt, age) {
           : age > 2.5
             ? 2.6
             : STAR_FLIGHT_SPEED;
-  let remaining = clamp(dt, 0, 0.25) * speed;
-  while (remaining > 0 && !body.stopped) {
-    const step = Math.min(0.25, remaining);
+  validateStar(body);
+  if (!Number.isFinite(dt + age)) throw new RangeError('star: clock');
+  // Cap work per animation frame and carry pending simulated time forward.
+  let remaining = (body.pendingTime ?? 0) + clamp(dt, 0, 0.25) * speed;
+  if (!Number.isFinite(remaining) || remaining > 240) throw new RangeError('star: backlog');
+  const deadline = performance.now() + 5;
+  for (let i = 0; i < 8 && remaining > 1e-10 && !body.stopped; i++) {
+    const step = Math.min(0.2, remaining);
     stepStar(body, world, step);
     remaining -= step;
+    if (performance.now() >= deadline) break;
   }
+  body.pendingTime = body.stopped ? 0 : remaining;
   return body;
 }

@@ -17,6 +17,7 @@ import { BACKEND, PROTOCOL_VERSION, firebaseConfigured } from './firebase-config
 export function townBackend(address = globalThis.document?.baseURI || '') {
   const url = new URL(address);
   if (BACKEND === 'solo' || !['http:', 'https:'].includes(url.protocol)) return 'preview';
+  if (url.searchParams.get('via') === 'peer') return 'peer';
   if (url.searchParams.get('via') === 'firebase')
     return firebaseConfigured() ? 'firebase' : 'preview';
   if (BACKEND === 'server' || (BACKEND === 'auto' && isLanHost(url.hostname))) return 'server';

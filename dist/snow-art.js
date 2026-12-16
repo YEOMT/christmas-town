@@ -1,5 +1,5 @@
 // The projected deck and course share their world units with the simulation.
-import { radius, lane, deck } from './snow-bowling.js';
+import { radius, lane, deck, laneEnd, beyondPit } from './snow-bowling.js';
 const tau = Math.PI * 2;
 const cream = '#fff4cf',
   red = '#cb3344',
@@ -403,13 +403,17 @@ export function snowPainter(canvas, id, lite, cover = false) {
           line('#68bfd0', 5 * s, X(o.x - o.width, z), y, x, y + 4 * s, X(o.x + o.width, z), y);
         for (const d of [-1, 1])
           draw(X(o.x + d * o.width, z), y, s, () => {
-            const c = o.pass ? '#03a67a' : o.x > 0 ? red : '#2166bd';
+            const c = o.pass ? '#03a67a' : o.golden ? '#ffb219' : o.x > 0 ? red : '#2166bd';
             ellipse(4, 0, 10, 4, '#25458930');
             line('#384962', 5, 0, 0, 0, -56);
             line(c, 4, 0, -25, 0, -56);
             poly(c, 0, -55, d * 26, -51, d * 21, -42, d * 26, -33, 0, -35);
             line('#fff', 3, d * 6, -49, d * 6, -41);
-            dot(0, -56, 3, cream);
+            if (o.golden) {
+              glow(0, -59, 19);
+              star(0, -59, 10, gold);
+              star(d * 12, -44, 6, '#fff9dd');
+            } else dot(0, -56, 3, cream);
           });
       } else if (o.kind === 'rock')
         draw(x, y, s, () => {
@@ -422,10 +426,14 @@ export function snowPainter(canvas, id, lite, cover = false) {
     }
     flakes(t);
     if (m.event && m.time - m.event.at < 0.64) {
-      const k = m.event.type === 'gate';
+      const bonus = m.event.type === 'gold',
+        k = m.event.type === 'gate';
+      if (bonus)
+        for (let i = 0; i < 12; i++)
+          star(300 + Math.sin(i * 2.6) * 116, h * 0.29 + 22 + Math.cos(i * 2.6) * 47, 8, gold);
       rect(212, h * 0.29, 176, 48, k ? '#087b63df' : '#56364cde', 24);
       label(
-        k ? '통과 +60' : m.event.type === 'crash' ? '천천히 복귀' : '아슬아슬!',
+        bonus ? '황금 +140' : k ? '통과 +60' : m.event.type === 'crash' ? '충돌 −15' : '아슬아슬!',
         300,
         h * 0.29 + 24,
         25,
@@ -512,32 +520,34 @@ export function snowPainter(canvas, id, lite, cover = false) {
       label(up ? '지금!' : '기다려요', 300, y + 1, 35, cream);
     }
   }
-  function pin(x, y, s, angle) {
+  function penguin(x, y, s, angle, scarf) {
     draw(
       x,
       y,
       s,
       () => {
-        g.beginPath();
-        g.moveTo(-11, 40);
-        g.bezierCurveTo(-15, 30, -24, 6, -15, -7);
-        g.bezierCurveTo(-8, -21, -6, -31, -10, -44);
-        g.bezierCurveTo(-22, -73, 23, -73, 10, -44);
-        g.bezierCurveTo(6, -31, 8, -21, 15, -7);
-        g.bezierCurveTo(24, 6, 15, 30, 11, 40);
-        g.closePath();
-        const sheen = g.createLinearGradient(-20, 0, 20, 0);
-        ['#adbbd7', '#ffffff', '#fdf5e6', '#98a4bf'].forEach((c, i) =>
-          sheen.addColorStop(i / 3, c),
-        );
-        paint(sheen);
-        g.strokeStyle = '#324464';
-        g.lineWidth = 1.8;
-        g.stroke();
-        g.clip();
-        rect(-13, -39, 26, 6, '#ad182f');
-        rect(-13, -30, 26, 6, '#df2740');
-        ellipse(-7, 1, 5, 10, '#ffffff');
+        const blue = gradient(-66, 40, '#45749b', '#182645', '#0c1732');
+        for (const d of [-1, 1]) {
+          draw(d * 20, 0, 1, () => ellipse(0, 0, 6, 21, blue), d * -0.44);
+          ellipse(d * 10, 35, 10, 6, '#ce6624');
+          ellipse(d * 10, 33, 9, 5, '#ffb441');
+        }
+        ellipse(0, 0, 20, 36, blue);
+        ellipse(0, 4, 16, 27, gradient(-25, 34, '#fffefb', '#eef0fe', '#99b9d6'));
+        ellipse(0, -40, 19, 22, blue);
+        for (const d of [-1, 1]) ellipse(6 * d, -38, 10, 13, '#f8f9fa');
+        for (const d of [-1, 1]) {
+          dot(d * 8, -42, 3.2, '#142238');
+          dot(d * 8 - 1, -43, 1, 'white');
+          ellipse(d * 11, -35, 3, 2, '#ffa486');
+        }
+        poly('#dc7027', -6, -36, 6, -36, 0, -30);
+        poly('#ffc949', -6, -36, 0, -40, 6, -36, 0, -34);
+        rect(-16, -25, 32, 8, 4, scarf);
+        rect(5, -21, 7, 14, 3, scarf);
+        rect(5, -13, 7, 2, 0, cream);
+        line('#ffffff9d', 1.8, -12, -24, 8, -24);
+        ellipse(-6, -56, 4, 1.6, '#95bbd5');
       },
       angle,
     );
@@ -574,10 +584,10 @@ export function snowPainter(canvas, id, lite, cover = false) {
   }
   function bowl(m, t) {
     const alley = m.alley;
-    const scale = (z) => 113 / (1 + 0.086 * z),
+    const scale = (z) => 113 / (1 + 0.052 * z),
       X = (x, z) => 300 + x * scale(z),
-      Y = (z) => h * (0.84 - (0.046 * z) / (1 + 0.036 * z));
-    const back = Y(14.85);
+      Y = (z) => h * (0.84 - (0.0374 * z) / (1 + 0.029 * z));
+    const back = Y(laneEnd);
     backdrop(() => {
       rect(left, 0, W, h, gradient(0, h, '#142238', '#503349', '#132239'));
       for (let x = Math.floor(left / 46) * 46; x < right; x += 46) {
@@ -626,7 +636,7 @@ export function snowPainter(canvas, id, lite, cover = false) {
       rect(left, back, W, h - back, gradient(back, h, '#37283a', '#704244', '#392333'));
       for (const side of [-1, 1]) {
         for (let i = 0; i < 7; i++) {
-          const z = 14 - i * 3.2,
+          const z = laneEnd - 1 - i * 3.65,
             y = Y(z),
             x = X((3.2 + i * 0.23) * side, z);
           if (x < left - 255 || x > right + 255 || y > h + 180) continue;
@@ -651,25 +661,35 @@ export function snowPainter(canvas, id, lite, cover = false) {
       }
     });
     const top = (back - 20) / 2;
+    const shots = alley.frames[0];
     for (let i = 0; i < 2; i++) {
-      const x = 230 + 140 * i;
-      const frame = alley.frames[i] || [];
-      const c = alley.frames.length === i + 1 && !alley.done ? gold : snow;
-      label(i + 1 + '프레임', x, top - 18, back > 255 ? 25 : 20, c);
+      const x = 230 + 140 * i,
+        c = shots.length === i ? gold : snow;
+      label(i + 1 + '구', x, top - 17, 19, c);
       label(
-        frame[0] === 10
+        shots[i] === 10 && !i
           ? 'X'
-          : (frame[0] ?? '–') +
-              '   ' +
-              (frame[1] != null && frame[0] + frame[1] === 10 ? '/' : (frame[1] ?? '–')),
+          : i && shots[1] != null && shots[0] + shots[1] === 10
+            ? '/'
+            : (shots[i] ?? '–'),
         x,
-        top + 17,
-        back > 255 ? 39 : 30,
+        top + 15,
+        29,
         c,
       );
     }
     line('#85544d', 3, 300, top - 30, 300, top + 34);
     if (alley.frames[0][0] === 10) star(194, top + 13, 10, gold);
+    g.save();
+    if (alley.rolling && alley.ball) {
+      const f = Math.min(1, Math.max(0, (alley.ball.position.z / deck - 0.18) * 1.36));
+      m.follow = Math.max(m.follow || 0, f);
+      const zoom = 1 + (lite ? 0.55 : 0.89) * m.follow * m.follow * (3 - 2 * m.follow);
+      const cy = Y(deck + 1) - 19;
+      g.translate(300, cy + (h * 0.5 - cy) * m.follow);
+      g.scale(zoom, zoom);
+      g.translate(-300, -cy);
+    }
     const depth = (x, z, d) => [X(x, z), Y(z) - d * scale(z)];
     for (let i = 0; i < 20; i++) {
       const x = -lane + lane * 0.1 * i;
@@ -677,35 +697,35 @@ export function snowPainter(canvas, id, lite, cover = false) {
       poly(
         i % 2 ? '#e2ae71' : '#d6a069',
         ...depth(x, -4, 0),
-        ...depth(x, 14.85, 0),
-        ...depth(end, 14.85, 0),
+        ...depth(x, laneEnd, 0),
+        ...depth(end, laneEnd, 0),
         ...depth(end, -4, 0),
       );
     }
     poly(
       gradient(back, h, '#a6603822', '#fff5bb50', '#90413231'),
       ...depth(-lane, -4, 0),
-      ...depth(-lane, 14.85, 0),
-      ...depth(lane, 14.85, 0),
+      ...depth(-lane, laneEnd, 0),
+      ...depth(lane, laneEnd, 0),
       ...depth(lane, -4, 0),
     );
     for (const s of [-1, 1]) {
       poly(
         '#243149',
         ...depth(s * lane, -4, 0),
-        ...depth(s * lane, 14.85, 0),
-        ...depth(s * 2.52, 14.85, 0),
+        ...depth(s * lane, laneEnd, 0),
+        ...depth(s * 2.52, laneEnd, 0),
         ...depth(s * 2.52, -4, 0),
       );
       for (const x of [lane, 2.31, 2.52])
         line(
           x === 2.52 ? '#cc7b4f' : '#63718c',
           x === 2.52 ? 11 : 3,
-          ...depth(s * x, 14.85, 0),
+          ...depth(s * x, laneEnd, 0),
           ...depth(s * x, -4, 0),
         );
       for (let k = 0; k <= 5; k++) {
-        const z = 2.5 * k;
+        const z = (deck / 4) * k;
         dot(X(s * 2.55, z), Y(z), 5, cream);
         glow(X(s * 2.55, z), Y(z), 18);
       }
@@ -720,12 +740,19 @@ export function snowPainter(canvas, id, lite, cover = false) {
     }
     line('#774747', 4, ...depth(-lane, -1.2, 0), ...depth(lane, -1.2, 0));
     if (!alley.rolling && !alley.done && !m.delay) {
-      const x = m.aim;
-      const col = Math.abs(x) > lane ? '#a5283f' : '#0e655d';
-      const head = depth(x, deck - 0.4, 0);
+      const x = m.aim,
+        spin = m.spin || 0,
+        estimate = x + spin * 0.82;
+      const col = Math.abs(estimate) > lane ? '#aa3046' : '#0e655d';
+      const head = depth(estimate, deck - 0.65, 0);
+      const arc = [];
+      for (let i = 0; i <= 24; i++) {
+        const u = i / 24;
+        arc.push(...depth(x * u + spin * 0.82 * u * u * u, 0.5 + (deck - 1.15) * u, 0));
+      }
       g.setLineDash([10, 13]);
-      line(cream, 9, ...depth(0, 0.5, 0), ...head);
-      line(col, 5, ...depth(0, 0.5, 0), ...head);
+      line(cream, 9, ...arc);
+      line(col, 5, ...arc);
       g.setLineDash([]);
       draw(
         ...head,
@@ -741,7 +768,7 @@ export function snowPainter(canvas, id, lite, cover = false) {
     pieces.sort((a, b) => b.z - a.z);
     for (const { p, z } of pieces) {
       const pos = p.position;
-      if (z > 14.9 || pos.y < -0.1 || Math.abs(pos.x) > 2.66) continue;
+      if (beyondPit(pos)) continue;
       const x = X(pos.x, z),
         y = Y(z),
         s = scale(z);
@@ -757,17 +784,35 @@ export function snowPainter(canvas, id, lite, cover = false) {
       const x2 = X(pos.x + dx, z + dz),
         y2 = Y(z + dz) - (pos.y + dy) * scale(z + dz);
       ellipse(x, y, s * 0.25, s * 0.079, '#62302772');
-      pin(x, y - pos.y * s, s / 100, Math.atan2(x2 - x, y - pos.y * s - y2));
+      penguin(
+        x,
+        y - pos.y * s,
+        s / 100,
+        Math.atan2(x2 - x, y - pos.y * s - y2),
+        ['#ed3e4e', '#258e93', '#b53b63'][alley.pins.indexOf(p) % 3],
+      );
     }
     if (!alley.ball && !alley.done) {
       ellipse(300, Y(0), 48, 13, '#6e372e61');
       crystal(300, Y(0) - radius * scale(0), radius * scale(0), null);
     }
+    g.restore();
+    if (m.spin != null && m.power == null && !alley.rolling && !alley.done && !m.delay) {
+      const y = h - 52;
+      const value = m.locked ? m.aim / 2.42 : m.spin;
+      rect(63, y - 15, 474, 56, navy, 22);
+      label(m.locked ? '방향' : '회전', 110, y + 14, 23, gold);
+      rect(162, y + 2, 292, 23, '#476588', 13);
+      rect(293, y + 2, 30, 23, '#37a692', 7);
+      for (let k = -4; k <= 4; k++) line('#f4e3ab', 2, 308 + k * 34, y + 6, 308 + k * 34, y + 14);
+      rect(300 + value * 137, y - 5, 16, 37, snow, 8);
+      label(Math.abs(value) < 0.11 ? '●' : value < 0 ? '↶' : '↷', 490, y + 15, 32, gold);
+    }
     if (m.delay > 0 && alley.last) {
       const last = alley.last;
       rect(165, h * 0.58, 270, 65, '#182d4af5', 30);
       label(
-        last.gutter ? '옆길로 쏙!' : last.bonus || last.count + '핀 성공',
+        last.gutter ? '옆길로 쏙!' : last.bonus || last.count + '마리 성공',
         300,
         h * 0.58 + 33,
         34,

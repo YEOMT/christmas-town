@@ -325,3 +325,36 @@ test('accelerated flight preserves the original collision path and score', () =>
     assert.equal(a.bounces, b.bounces);
   }
 });
+
+test('bad coordinates reject the shot without indexing or awarding an invalid record', async () => {
+  const { nearStarObjects } = await import('../dist/star-physics.js'),
+    w = createStarWorld();
+  assert.deepEqual(nearStarObjects(w, Infinity), []);
+  assert.deepEqual(nearStarObjects(w, 2e25), []);
+  for (const k of ['vx', 'vy', 'rotation', 'x', 'y', 'spin', 'accumulator'])
+    for (const v of [NaN, Infinity, 1e28]) {
+      const b = launchStar(35, 1);
+      b[k] = v;
+      assert.throws(() => advanceStarView(b, w, 0.01, 0), RangeError);
+      assert.equal(b.stopped, false);
+    }
+});
+test('gift debris at impact is renderable at all playback rates', async () => {
+  const { drawStarCourseObject } = await import('../dist/star-flight.js');
+  const { createBethlehemCourse, starDistancePoints } = await import('../dist/star-physics.js');
+  const g = new Proxy({}, { get: () => () => {} });
+  for (const [seed, a, p] of [
+    [37, 38, 0.96],
+    [1, 14, 0.7],
+    [2026, 14, 1],
+  ])
+    for (const fps of [10, 30, 60, 120]) {
+      const w = createBethlehemCourse(seed),
+        b = launchStar(a, p),
+        obj = w.objects.find((o) => o.type === 'giftpile');
+      for (let i = 0; i < 100 * fps && !b.stopped; i++) advanceStarView(b, w, 1 / fps, i / fps);
+      assert.ok(b.objectStates.get(obj.id)?.destroyed && b.stopped);
+      drawStarCourseObject(g, obj, 0, 0, 1, b.time, b.objectStates.get(obj.id));
+      if (seed === 37) assert.equal(starDistancePoints(b), 9961);
+    }
+});

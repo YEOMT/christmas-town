@@ -1,15 +1,15 @@
-import { rewardKind } from './journey-tiles.js';
+import { resolveBoard, book, boardDelta, recoverScores, balances } from './journey-tiles.js';
 import { ARCADE_SCORE_TARGETS, gameRulesVersion } from './score-rules.js';
 import { normalizeLook } from './character-styles.js';
 export const TEAM_COLORS = ['#ea6560', '#46b492', '#6796eb', '#e2a535'];
 export const TEAM_NAMES = ['호랑가시', '솔방울', '눈꽃', '금빛별'];
-const targets = { ...ARCADE_SCORE_TARGETS, ski: 2000, bowling: 24, reaction: 1000 };
+const targets = { ...ARCADE_SCORE_TARGETS, ski: 2000, bowling: 12, reaction: 1000 };
 const maxRaw = {
   starlight: 17000,
   tower: 1000000,
   gifts: 12260,
   ski: 5000,
-  bowling: 24,
+  bowling: 12,
   reaction: 1500,
 };
 export const GAMES4 = [
@@ -18,14 +18,14 @@ export const GAMES4 = [
   ['ski', '눈길 스키', 40, '누르면 방향이 바뀌어요.', 'mountain-snow'],
   ['reaction', '번개 두더지', 9, '나타나면 한 번!', 'zap'],
   ['gifts', '예물 뽑기', 75, '방향키로 조준하고 집게를 내려요.', 'gem'],
-  ['bowling', '스노우 볼링', 75, '한 번 눌러 조준하고 한 번 더 눌러 굴려요.', 'circle-dot'],
+  ['bowling', '펭귄 볼링', 75, '회전, 방향, 힘을 차례로 눌러요.', 'circle-dot'],
 ].map(([id, name, seconds, tip, icon]) => ({
   id,
   name,
   seconds,
   tip,
   icon,
-  version: gameRulesVersion(id) || 1,
+  version: ['bowling', 'ski'].includes(id) ? 2 : gameRulesVersion(id) || 1,
   target: targets[id],
   max: maxRaw[id],
 }));
@@ -62,11 +62,12 @@ function rank(rows) {
   }));
 }
 export function standings4(s) {
+  const totals = s.scoreEvents ? balances(s) : null;
   const teamRows = s.teams.map(({ id, name, color }) => ({
     id,
     name,
     color,
-    points: 0,
+    points: totals?.[id] ?? 0,
     names: Object.values(s.participants)
       .filter((p) => p.team === id)
       .map((p) => p.name),
@@ -85,9 +86,9 @@ export function standings4(s) {
       for (const id of ids) {
         const score = r.individual[id].quiz + r.individual[id].game;
         people[id].points += score;
-        team.points += score / ids.length;
+        if (!totals) team.points += score / ids.length;
       }
-      team.points += r.paths[team.id]?.reward || 0;
+      if (!totals) team.points += r.paths[team.id]?.reward || 0;
     }
   }
   return {
@@ -103,7 +104,17 @@ export function createParty(
 ) {
   check([12, 18].includes(bank.length));
   check([15, 25, 40].includes(quizSeconds));
-  const teams = TEAM_NAMES.map((name, i) => ({ id: 't' + i, name, color: TEAM_COLORS[i] }));
+  const teams = TEAM_NAMES.map((name, i) => ({
+    id: 't' + i,
+    name,
+    score: 0,
+    position: 0,
+    distance: 0,
+    laps: 0,
+    shieldCharges: 0,
+    rollCount: 0,
+    color: TEAM_COLORS[i],
+  }));
   const participants = {};
   for (const p of players) {
     const team = assignments[p.id];
@@ -123,8 +134,11 @@ export function createParty(
     teams,
     participants,
     ledger: [],
+    scoreEvents: [],
+    boardTurnIndex: 0,
+    boardTurnId: null,
     audit: [],
-    config: { per: bank.length / 6, sample, quizSeconds, solo, gated, games: GAMES4, edition: 4 },
+    config: { per: bank.length / 6, sample, quizSeconds, solo, gated, games: GAMES4, edition: 402 },
     roster: {},
     paths: {},
     attempts: {},
@@ -155,6 +169,17 @@ function era(s, players, hostId) {
   addNew(s, players, hostId);
   s.round++;
   s.roundId = key();
+  s.boardTurnIndex = 0;
+  s.boardTurnId = null;
+  s.turns = [];
+  s.review = false;
+  for (const t of s.teams) t.rollCount = 0;
+  s.departure = s.teams.map(({ distance, position, laps, shieldCharges }) => ({
+    distance,
+    position,
+    laps,
+    shieldCharges,
+  }));
   s.verseId = s.round + (s.round === 6 ? 1 : 0);
   s.roster = Object.fromEntries(Object.entries(s.participants).map(([id, p]) => [id, p.team]));
   s.paths = {};
@@ -175,52 +200,73 @@ function ask(s, bank, now) {
 function board(s, players, now) {
   change(s, 'board');
   s.startsAt = now;
-  for (const { id } of s.teams) {
+  s.boardTurnIndex++;
+  s.boardTurnId = s.phaseId;
+  s.paths = {};
+  for (const { id, position } of s.teams) {
     const ids = members(s, id);
     if (!ids.length) continue;
     const online = ids.filter((u) => players.some((p) => p.id === u));
     const pool = online.length ? online : ids;
-    const last = s.ledger.at(-1)?.paths[id]?.rep;
-    s.paths[id] = { rep: pool[(pool.indexOf(last) + 1) % pool.length], since: now };
+    const last = (s.turns.at(-1) || s.ledger.at(-1)?.paths)?.[id]?.rep;
+    s.paths[id] = {
+      turnId: s.boardTurnId,
+      from: position,
+      rep: pool[(pool.indexOf(last) + 1) % pool.length],
+      since: now,
+    };
   }
 }
-export const routeNodes = (die) => (die === 6 ? [6] : [die, 12 - die]);
-export function pendingAction(path) {
-  return !path.die ? 'rolls' : !path.node ? 'routes' : path.reward == null ? 'boxes' : null;
+export const routeNodes = (die, from = 0) => [(from + die) % 20];
+export function pendingAction(p) {
+  return !p.die ? 'rolls' : p.awaitBox ? 'boxes' : null;
 }
 export function boardPending(s, inputs) {
   return Object.values(s.paths).some((p) => inputs[pendingAction(p)]?.[p.rep]);
 }
-function acceptBoard(s, inputs, proxy, now) {
+function acceptBoard(s, inputs, proxy, now, force = false) {
   let changed = false;
   for (const [id, p] of Object.entries(s.paths)) {
     const type = pendingAction(p);
     if (!type) continue;
     const request = inputs[type]?.[p.rep];
-    if (!request && !(proxy === id && now >= p.since + 10000)) continue;
+    if (!request && !force && !(proxy === id && now >= p.since + 10000)) continue;
     if (!request) (p.proxy ??= []).push(type);
-    if (type === 'rolls') {
-      p.die = pick(6) + 1;
-      p.rollId = s.phaseId + '-' + id;
-      if (p.die === 6) p.node = 6;
-    } else if (type === 'routes') {
-      const dest = request?.node ?? p.die;
-      check(routeNodes(p.die).includes(dest));
-      p.node = dest;
-    } else {
-      const box = request?.box ?? 0;
-      check([0, 1, 2].includes(box));
-      p.box = box;
-      p.reward = 6 * (1 + pick(3));
-    }
-    if (p.node && p.reward == null) {
-      const reward = { star: 10, bell: 12, gold: 20 }[rewardKind(s.round, p.node)];
-      if (reward) p.reward = reward;
-    }
+    resolveBoard(s, id, request ?? (type === 'rolls' ? { ok: true } : { box: 0 }), now, pick);
     p.since = now;
     changed = true;
   }
   check(changed, '아직 대표가 선택할 시간이에요.');
+}
+function quizCredit(s, q, now) {
+  for (const { id } of s.teams) {
+    const ids = members(s, id);
+    if (!ids.length) continue;
+    const correct = (qs) =>
+      qs.reduce((n, v) => n + ids.filter((u) => v.answers[u] === v.correct).length, 0);
+    const total = (qs) => Math.round((40 * correct(qs)) / (s.config.per * ids.length));
+    book(s, 'q' + s.index + id, 'quiz', { [id]: total([...s.quiz, q]) - total(s.quiz) }, id, now);
+  }
+}
+function gameCredit(s, row, now) {
+  for (const { id } of s.teams) {
+    const ids = members(s, id);
+    if (!ids.length) continue;
+    const points = Math.round(ids.reduce((n, u) => n + row.individual[u].game, 0) / ids.length);
+    book(s, 'g' + s.phaseId + id, 'game', { [id]: points }, id, now);
+  }
+}
+export function teamNames(names) {
+  check(Array.isArray(names) && names.length === 4, '네 팀 이름을 확인해 주세요.');
+  const clean = names.map((n) =>
+    typeof n === 'string' ? n.normalize('NFC').trim().replace(/\s+/gu, ' ') : '',
+  );
+  check(
+    clean.every((n) => [...n].length >= 2 && [...n].length <= 12 && !/[\p{C}<>]/u.test(n)) &&
+      new Set(clean.map((n) => n.replaceAll(' ', '').toLowerCase())).size === 4,
+    '팀 이름을 서로 다르게 2~12자로 적어 주세요.',
+  );
+  return clean;
 }
 export function beginGame(s, now) {
   change(s, 'game');
@@ -240,7 +286,7 @@ function scoreRound(s, inputs) {
         v.attemptId === s.attempts[id] &&
           v.gameId === s.gameId &&
           v.rulesVersion === rule.version &&
-          ['early', 'miss', 'ok', 'technical'].includes(v.status),
+          ['early', 'miss', 'ok', 'technical', 'left'].includes(v.status),
       );
     } else v = { rawScore: 0, status: 'missing' };
     individual[id] = { quiz, game: normalizeGame(rule, v.rawScore, v.status) * 0.4, result: v };
@@ -252,13 +298,17 @@ function scoreRound(s, inputs) {
     rulesVersion: s.rulesVersion,
     roster: s.roster,
     quiz: s.quiz,
-    paths: s.paths,
+    turns: s.turns,
+    paths: Object.fromEntries(
+      Object.entries(s.paths).map(([id, p]) => [id, { ...p, reward: boardDelta(s, id) }]),
+    ),
     individual,
     seed: s.seed ?? 0,
   };
 }
 export function advance(state, cmd, { now, bank, inputs = {}, players, hostId }) {
-  const s = structuredClone(state);
+  check(state?.config?.edition === 402, '이전 여정은 기존 버전에서 마치고 새 모임을 열어 주세요.');
+  const s = recoverScores(structuredClone(state));
   const phase = s.phase;
   const audit = (action) =>
     s.audit.push({ at: now, by: hostId, phaseId: s.phaseId, round: s.round, action });
@@ -285,6 +335,17 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
     return s;
   }
   check(!s.paused, '먼저 진행을 재개해 주세요.');
+  if (phase === 'lobby' && cmd.type === 'rename') {
+    const names = teamNames(cmd.names);
+    s.teams.forEach((t, i) => (t.name = names[i]));
+    return s;
+  }
+  if (phase === 'quiz' && cmd.type === 'extend') {
+    check(now < s.endsAt);
+    s.endsAt += 15000;
+    audit('퀴즈 15초 연장');
+    return s;
+  }
   if (phase === 'board' && cmd.type === 'process') {
     acceptBoard(s, inputs, cmd.team, now);
     return s;
@@ -307,18 +368,32 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
     const row = s.ledger.at(-1);
     check(!row.void);
     row.void = true;
+    s.review = false;
+    for (const e of s.scoreEvents) if (e.round === s.round) e.void = true;
+    s.teams.forEach((t, i) => Object.assign(t, s.departure[i], { rollCount: 0 }));
+    recoverScores(s);
     audit('기술 장애로 이번 라운드 전체 무효');
     return s;
   }
   if (phase === 'result' && cmd.type === 'rematch') {
     check(!s.ledger.at(-1).void);
     const old = s.ledger.pop();
+    s.review = false;
+    for (const e of s.scoreEvents) if (e.round === s.round && e.kind === 'game') e.void = true;
+    recoverScores(s);
     audit('기술 장애로 전원 재경기');
     s.audit.at(-1).invalidated = old.individual;
     change(s, 'ready');
     s.attempts = {};
     return s;
   }
+  if (phase === 'result' && s.review && cmd.type === 'approve') {
+    audit('기술 장애 확인 · 미측정 기록 0점 승인');
+    s.review = false;
+    gameCredit(s, s.ledger.at(-1), now);
+    return s;
+  }
+  check(!s.review, '측정이 중단된 기록을 먼저 확인해 주세요.');
   check(cmd.type === 'next' || cmd.type === 'skip');
   if (cmd.type === 'skip') audit('단계 건너뛰기 · ' + phase);
   switch (phase) {
@@ -360,7 +435,9 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
         const v = inputs.answers?.[uid]?.answer;
         if (Number.isInteger(v) && v >= 0 && v < q.choices.length) answers[uid] = v;
       }
-      s.quiz.push({ correct: q.answer, answers });
+      const revealed = { correct: q.answer, answers };
+      quizCredit(s, revealed, now);
+      s.quiz.push(revealed);
       change(s, 'reveal');
       break;
     }
@@ -370,11 +447,18 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
       else board(s, players, now);
       break;
     case 'board':
-      check(
-        cmd.type === 'skip' || !Object.values(s.paths).some((p) => pendingAction(p)),
-        '대표의 선택을 기다려 주세요.',
-      );
-      change(s, 'ready');
+      if (cmd.type === 'skip') {
+        for (let i = 0; i < 2 && Object.values(s.paths).some(pendingAction); i++)
+          acceptBoard(s, inputs, '', now, true);
+        audit('미응답 팀 대리 굴림');
+      }
+      check(!Object.values(s.paths).some(pendingAction), '대표의 선택을 기다려 주세요.');
+      s.turns.push(s.paths);
+      if (s.boardTurnIndex === 1) board(s, players, now);
+      else {
+        check(s.boardTurnIndex === 2);
+        change(s, 'ready');
+      }
       break;
     case 'ready':
       if (cmd.type !== 'skip') {
@@ -383,6 +467,7 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
         break;
       }
       s.ledger.push(scoreRound(s, {}));
+      gameCredit(s, s.ledger.at(-1), now);
       change(s, 'result');
       break;
     case 'game':
@@ -393,6 +478,11 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
         '아직 들어오지 않은 기록이 있어요.',
       );
       s.ledger.push(scoreRound(s, inputs));
+      s.review = Object.values(s.ledger.at(-1).individual).some(
+        (i) => i.result.status === 'technical',
+      );
+      if (!s.review) gameCredit(s, s.ledger.at(-1), now);
+      else audit('측정 중단 · 진행자 확인 대기');
       change(s, 'result');
       break;
     case 'result':
