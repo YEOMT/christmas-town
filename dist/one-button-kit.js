@@ -86,7 +86,12 @@ export function createOneButtonKit(ctx, config) {
     press();
   }
   canvas.addEventListener('pointerdown', tap);
-  button.addEventListener('click', press);
+  // Pointer presses commit on contact. A non-pointer click supports assistive activation.
+  const activate = (e) => {
+    if (!e.detail && !e.pointerType) press();
+  };
+  button.addEventListener('pointerdown', tap);
+  button.addEventListener('click', activate);
   function key(e) {
     if (!['Space', 'Enter'].includes(e.code) || disposed || k.ended) return;
     if (e.target?.closest?.('input,textarea,select,a,summary')) return;
@@ -99,7 +104,8 @@ export function createOneButtonKit(ctx, config) {
   ctx.onCleanup(() => {
     disposed = true;
     k.ended = true;
-    button.removeEventListener('click', press);
+    button.removeEventListener('click', activate);
+    button.removeEventListener('pointerdown', tap);
     canvas.removeEventListener('pointerdown', tap);
     window.removeEventListener('keydown', key, true);
     stopAudio();

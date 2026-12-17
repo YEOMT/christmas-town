@@ -7,7 +7,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 
 const base = 'http://127.0.0.1:34563/christmas-town/';
 const root = new URL('../dist/', import.meta.url);
-const records = 'test-results/404';
+const records = 'test-results/405';
 await mkdir(records, { recursive: true });
 const browser = await chromium.launch({
   channel: process.env.BROWSER || 'chrome',
@@ -78,6 +78,22 @@ try {
       await p.locator('#starting').waitFor({ state: 'hidden' });
       assert.equal(await p.locator('#village').getAttribute('data-render'), mode);
       await shot('village-' + mode);
+      const point = () =>
+        p.evaluate(() => {
+          const { x, y } = qa.where();
+          return [x, y];
+        });
+      const location = await point();
+      await tap('#chat-open');
+      await tap('#dialog-x');
+      assert.deepEqual(await point(), location);
+      assert.equal(await p.evaluate(() => localStorage.getItem('town-hint-35')), null);
+      await p.locator('#village').focus();
+      await p.keyboard.down('ArrowLeft');
+      await p.waitForFunction(() => localStorage.getItem('town-hint-35') === 'true', null, {
+        timeout: 6000,
+      });
+      await p.keyboard.up('ArrowLeft');
       const focus = async (id) => {
         await p.evaluate((id) => qa.go(id), id);
         const sel = '#near-action[data-id="' + id + '"]';

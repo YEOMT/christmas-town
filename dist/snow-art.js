@@ -378,6 +378,7 @@ export function snowPainter(canvas, id, lite, cover = false) {
     const me = { z: m.z };
     scene.push(me);
     scene.sort((a, b) => b.z - a.z);
+    const nextGate = scene.findLast((o) => o.kind === 'gate' && o.z > m.z);
     for (const o of scene) {
       const z = o.z - m.z,
         y = Y(z),
@@ -399,8 +400,25 @@ export function snowPainter(canvas, id, lite, cover = false) {
       }
       const x = X(o.x, z);
       if (o.kind === 'gate') {
-        if (z >= 0)
-          line('#68bfd0', 5 * s, X(o.x - o.width, z), y, x, y + 4 * s, X(o.x + o.width, z), y);
+        if (z >= 0) {
+          const next = o === nextGate;
+          const tint = o.golden ? '#dc830d' : '#05869c';
+          line(
+            next ? tint : '#68bfd0',
+            (next ? 8 : 5) * s,
+            X(o.x - o.width, z),
+            y,
+            x,
+            y + 4 * s,
+            X(o.x + o.width, z),
+            y,
+          );
+          if (next)
+            draw(x, y, s, () => {
+              poly('#fff', -17, -14, 0, -28, 17, -14, 10, -9, 0, -17, -10, -9);
+              line(tint, 4, -15, -11, 0, -23, 15, -11);
+            });
+        }
         for (const d of [-1, 1])
           draw(X(o.x + d * o.width, z), y, s, () => {
             const c = o.pass ? '#03a67a' : o.golden ? '#ffb219' : o.x > 0 ? red : '#2166bd';

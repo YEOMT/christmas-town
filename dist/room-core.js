@@ -67,6 +67,20 @@ export function freshState() {
   };
 }
 
+// Equal names never imply equal IDs. Resolve simultaneous joins in the same order on each device.
+export function roomName(me, players) {
+  const same = players.filter((p) => p.name === me.name);
+  if (same.length < 2) return me.name;
+  same.sort((a, b) => a.joinedAt - b.joinedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  let rank = same.findIndex((p) => p.id === me.id);
+  if (rank < 1) return me.name;
+  const taken = new Set(players.map((p) => p.name));
+  for (let n = 2; ; n++) {
+    const suffix = ' ' + n;
+    const candidate = cleanText(me.name, 16 - suffix.length).trimEnd() + suffix;
+    if (!taken.has(candidate) && --rank === 0) return candidate;
+  }
+}
 export function setAppearance(player, profile = {}) {
   player.name = cleanText(profile.name, 16) || player.name || '마을 친구';
   Object.assign(player, normalizeLook(profile, player));

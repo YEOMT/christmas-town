@@ -12,7 +12,7 @@ import { connectTown, townBackend, getEventInfo } from './town-net.js';
 import { CHURCH_NAME, travelStops, WIDTH, HEIGHT } from './winter-map.js';
 import { openWardrobe } from './wardrobe.js';
 import { EMOTIONS } from './avatar.js';
-import { CHURCH_CAPACITY, makeKey } from './room-core.js';
+import { CHURCH_CAPACITY, makeKey, roomName } from './room-core.js';
 import { standings } from './standings.js';
 import { SANCTUARY_PEWS, SANCTUARY_SEATS } from './sanctuary-layout.js';
 import {
@@ -221,6 +221,8 @@ function connectionUI() {
     (state.chatPaused && !host()) ||
     !!state.closed ||
     ['offline', 'reconnecting', 'ended'].includes(status);
+  for (const b of chatPanel.querySelectorAll('[data-greeting]'))
+    b.disabled = $('chat-input').disabled;
   $('chat-input').placeholder =
     state.chatPaused && host()
       ? '진행자 공지를 입력하세요'
@@ -311,21 +313,22 @@ let photoMode = false,
   warmed = false,
   miniMap = read('town-mini-map', true),
   chimes;
-function dismissHint() {
-  const tip = $('move-tip');
-  if (!tip.hidden) {
-    tip.hidden = true;
+let walked = read('town-hint-35', false);
+function dismissHint(used = false) {
+  $('move-tip').hidden = true;
+  if (used === true && !walked) {
+    walked = true;
     save('town-hint-35', true);
   }
 }
 function learnWalk() {
   const tip = $('move-tip');
-  if (inJourney || read('town-hint-35', false) || gameSession || dialog.open) return;
+  if (inJourney || walked || gameSession || dialog.open) return;
   tip.hidden = false;
   tip.textContent = navigator.maxTouchPoints
     ? '왼쪽 원으로 걷기 · 길을 톡 · 밀어 보기  ×'
     : '클릭으로 걷기 · 화면을 밀어 둘러보기  ×';
-  tip.onclick = dismissHint;
+  tip.onclick = () => dismissHint(true);
   setTimeout(dismissHint, 9000);
 }
 function settings() {
@@ -527,7 +530,8 @@ function makeScene(area) {
     touchMode: () => matchMedia('(pointer:coarse)').matches,
     openMap: showMap,
     isJourneyOpen: () => soloPreview || !!partyBridge?.isOpen?.(),
-    interact: dismissHint,
+    interact: () => dismissHint(),
+    onWalk: () => dismissHint(true),
     profile: { ...profile, id: getId() },
     isPaused: () =>
       inJourney || !connection || blocksWalk() || !!gameSession || wardrobeOpen || areaPending,
@@ -878,7 +882,7 @@ function show(key, title, mark, html) {
     world?.resetInput?.();
     dismissHint();
   }
-  if (key === 'menu' || key === 'travel' || key === 'map') world?.cancel();
+  if (key === 'chat' || key === 'menu' || key === 'travel' || key === 'map') world?.cancel();
 
   $('chat-home').append(chatPanel);
   treeEditor?.destroy();
@@ -937,7 +941,9 @@ function showActions(key, title, mark, items, intro = '') {
       '</div>',
   );
   dialog.querySelectorAll('[data-town-action]').forEach((button) => {
-    button.onclick = () => items[Number(button.dataset.townAction)][2]();
+    const [, , run, id] = items[Number(button.dataset.townAction)];
+    if (id) button.id = id;
+    button.onclick = run;
   });
 }
 import { places, drawMap, mapPlaceAt } from './town-map.js';
@@ -1162,7 +1168,15 @@ function showTownMenu() {
   const items = [
     ['화면과 소리', 'settings', settings],
     ['실시간 랭킹', 'trophy', () => showRanking()],
-    ['마을 채팅', 'messages-square', showChat],
+    [
+      '캐릭터 꾸미기',
+      'shirt',
+      () => {
+        dismiss();
+        showProfile();
+      },
+      'edit-avatar',
+    ],
     ['감정 표현', 'smile', showEmotions],
     ['말씀 수첩', 'book-open', showJournal],
     ['성탄 여권', 'badge-check', showPassport],
@@ -1209,12 +1223,32 @@ function showTownMenu() {
   );
   showActions('menu', '메뉴', 'menu', items);
 }
+const chatLog = $('chat-log');
+let followChat = true;
+chatLog.addEventListener('scroll', () => {
+  followChat = chatLog.scrollHeight - chatLog.clientHeight - chatLog.scrollTop < 24;
+});
+function fitChat() {
+  if (currentModal !== 'chat' || !dialog.open) return;
+  const viewport = window.visualViewport;
+  const height = viewport?.height || innerHeight;
+  const keyboard = height + 100 < innerHeight && viewport?.scale === 1;
+  chatPanel.classList.toggle('typing', keyboard);
+  dialog.style.setProperty('--chat-h', height + 'px');
+  dialog.style.setProperty('--chat-top', (viewport?.offsetTop || 0) + 'px');
+  if (followChat) chatLog.scrollTop = chatLog.scrollHeight;
+}
+window.addEventListener('resize', fitChat);
+window.visualViewport?.addEventListener('resize', fitChat);
+window.visualViewport?.addEventListener('scroll', fitChat);
 function showChat() {
   show('chat', '마을 채팅', 'messages-square', '');
   $('dialog-body').append(chatPanel);
+  followChat = true;
+  fitChat();
   renderChat();
   $('chat-log').scrollTop = $('chat-log').scrollHeight;
-  $('chat-input').focus({ preventScroll: true });
+  $('dialog-x').focus({ preventScroll: true });
 }
 
 function showPassport() {
@@ -2322,6 +2356,25 @@ function renderChat() {
 let memberSignature = '',
   hostSignature = '',
   rankSignature = '';
+let naming = false;
+async function avoidDuplicateName(me) {
+  if (!me || naming || wardrobeOpen || !connection || state.closed || me.name !== profile.name)
+    return;
+  const name = roomName(me, state.players);
+  if (name === me.name) return;
+  naming = true;
+  const original = profile;
+  try {
+    if ((await send('profile', { ...original, name }, true)) && original === profile) {
+      profile = { ...original, name };
+      save('town-appearance', profile);
+      refreshProfile();
+      toast('이 마을에서는 ‘' + name + '’로 만나요.');
+    }
+  } finally {
+    naming = false;
+  }
+}
 function onState(next) {
   const previousState = state;
   const roundEnded = !!previousState.round && !next.round;
@@ -2336,6 +2389,7 @@ function onState(next) {
     if (el.textContent !== count) el.textContent = count;
   });
   const me = self();
+  avoidDuplicateName(me);
   const travel = next.travel;
   const targets = travel?.memberIds;
   const sentHere = Array.isArray(targets) ? targets.includes(getId()) : !!targets?.[getId()];
@@ -2532,20 +2586,28 @@ window.addEventListener('keydown', (e) => {
 $('chat-input').onkeydown = (e) => {
   if (e.key === 'Enter' && (e.isComposing || e.keyCode === 229)) e.preventDefault();
 };
-$('chat-form').onsubmit = async (e) => {
-  e.preventDefault();
-  const input = $('chat-input'),
-    text = input.value.trim();
-  if (text && (await send('chat', { text }))) {
-    if (input.value.trim() === text) input.value = '';
-    input.focus();
+let sendingChat = false;
+async function postChat(text, typed = false) {
+  const input = $('chat-input');
+  if (!text || sendingChat || input.disabled) return;
+  sendingChat = true;
+  try {
+    if ((await send('chat', { text })) && typed && input.value.trim() === text) input.value = '';
+  } finally {
+    sendingChat = false;
   }
+}
+for (const b of chatPanel.querySelectorAll('[data-greeting]'))
+  b.onclick = () => postChat(b.dataset.greeting);
+$('chat-form').onsubmit = (e) => {
+  e.preventDefault();
+  postChat($('chat-input').value.trim(), true);
 };
 function gesture(text) {
   world.emote(text);
   send('emote', { text });
 }
-$('edit-avatar').onclick = showProfile;
+$('chat-open').onclick = showChat;
 $('people').onclick = showPeople;
 $('daily').onclick = showJournal;
 $('host-btn').onclick = () => (hostDocked() ? dismiss() : showHost());

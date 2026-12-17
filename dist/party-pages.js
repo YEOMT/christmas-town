@@ -1,6 +1,13 @@
 import { cueSVG } from './party-demo.js';
 import { currentScene, ERAS, isFollowUp, afterAnswer } from './journey-readings.js';
-import { activeGame, gameProgress, GAMES4, standings4, pendingAction } from './party-core.js';
+import {
+  activeGame,
+  normalizeGame,
+  gameProgress,
+  GAMES4,
+  standings4,
+  pendingAction,
+} from './party-core.js';
 import { tileName } from './journey-tiles.js';
 export const safe = (x) =>
   String(x ?? '').replace(
@@ -307,7 +314,14 @@ const record = (r) =>
         left: '직접 종료',
       }[r.status] ||
       (r.gameId === 'reaction'
-        ? r.rawScore + 'ms'
+        ? r.rawScore +
+          'ms' +
+          (normalizeGame(
+            GAMES4.find((g) => g.id === 'reaction'),
+            r.rawScore,
+          ) === 0
+            ? ' · 0점'
+            : '')
         : r.gameId === 'starlight'
           ? r.rawScore / 10 + 'm'
           : r.rawScore + '점');
@@ -386,8 +400,7 @@ function resultPage(s, ctx) {
           safe(s.participants[id].name) +
           ' · ' +
           record(v.result) +
-          ' ' +
-          safe(v.result.detail || '') +
+          (v.result.detail === '환산 0점' ? '' : ' ' + safe(v.result.detail || '')) +
           '</p>',
       )
       .join('') +
@@ -410,19 +423,38 @@ function scoreRail(s, ctx, kind) {
  <div class="jy-meters">${s.teams
    .map((t) => {
      const members = ids.filter((uid) => s.roster[uid] === t.id);
-     if (!members.length && !Object.values(s.roster).includes(t.id)) return '';
-     if (!members.length)
-       return (
-         '<div class="jy-meter" style="--team:' + t.color + '">' + mark(t) + '<b>미참가</b></div>'
-       );
+     const roster = Object.keys(s.roster).filter((uid) => s.roster[uid] === t.id);
+     if (!roster.length && kind === 'answers') return '';
      const n = members.filter((uid) => (game ? game.received.includes(uid) : response[uid])).length;
-     const percent = n / members.length;
-     return `<div class="jy-meter" style="--team:${t.color};--share:${100 * percent}%">${mark(t)}<b>${n + ' / ' + members.length}</b><i></i></div>`;
+     const percent = members.length ? n / members.length : 0;
+     const ready = game ? roster.filter((u) => s.readyIds?.includes(u)).length : n;
+     const playing = game
+       ? members.filter(
+           (u) => ctx.inputs.starts?.[u]?.attemptId === s.attempts[u] && !game.received.includes(u),
+         ).length
+       : 0;
+     const counts =
+       kind === 'answers'
+         ? ''
+         : `<small>준비 ${ready} · 도전 중 <span data-playing="${playing}">0</span> · 접수 ${game ? n : 0}</small>`;
+     const tally = !roster.length ? '—' : !members.length ? '미참가' : n + ' / ' + members.length;
+     return `<div class="jy-meter" style="--team:${t.color};--share:${100 * percent}%">${mark(t)}<b>${tally}</b><i></i>${counts}</div>`;
    })
    .join('')}</div></aside>`;
 }
 function clockDial() {
   return `<div class="jy-clock"><b data-clock></b></div>`;
+}
+function spectator(s, id) {
+  const when =
+    s.retired?.[id] || s.transfers?.some((t) => t.from === id)
+      ? '기기를 교체해 관람 중이에요'
+      : s.spectators?.includes(id) || s.stageKind === 'bonus'
+        ? '이번 여정은 관람만 할 수 있어요'
+        : s.chapter === 5
+          ? '보너스 경기부터 참여해요'
+          : s.chapter + 1 + '장부터 참여해요';
+  return '<p class="jy-spectate" role="status">' + icon('users') + when + '</p>';
 }
 function quizPage(s, ctx) {
   if (s.phase === 'reveal') return revealPage(s, ctx, s.quiz[s.index]);
@@ -430,6 +462,17 @@ function quizPage(s, ctx) {
     chosen = ctx.inputs.answers?.[ctx.id]?.answer;
   const enabled = s.roster[ctx.id] && chosen == null && !s.paused,
     big = ctx.host && !ctx.solo;
+  if (!big && !s.roster[ctx.id])
+    return (
+      '<section class="jy-question"><div class="jy-context">' +
+      cap('help-circle', s.chapter + '장 · ' + (s.index + 1) + '/4') +
+      clockDial() +
+      '</div><h1>' +
+      safe(q.prompt) +
+      '</h1>' +
+      spectator(s, ctx.id) +
+      '</section>'
+    );
   const long = q.prompt.length > 54 || q.choices.some((c) => c.length > 18);
   const choices = q.choices
     .map((v, i) => {
@@ -486,10 +529,13 @@ function gamePage(s, ctx) {
           ? '경기 중'
           : '곧 시작해요';
   const big = ctx.host && !ctx.solo;
-  const demo = `<div class="jy-demo demo-${g.id}">${cueSVG(g.id)}</div>`;
+  const demo =
+    ready && (big || me)
+      ? `<div class="jy-demo demo-${g.id}">${cueSVG(g.id)}</div><h2>${g.tip}</h2>`
+      : '';
   return `<section class="jy-match ${big ? 'with-rail' : ''}"><div class="jy-round">
  ${cap(g.icon, s.stageKind === 'bonus' ? '보너스 · 최대 20점' : ready ? '경기 준비' : '본경기')}<h1>${g.name}</h1>
- ${ready ? `${demo}<h2>${g.tip}</h2>` : '<strong class="arcade-count" data-jy-count role="status" hidden></strong>' + clockDial()}
+ ${ready ? demo : '<strong class="arcade-count" data-jy-count role="status" hidden></strong>' + clockDial()}
  ${
    ready && me
      ? `<div class="jy-row">${
@@ -497,14 +543,14 @@ function gamePage(s, ctx) {
            ? `<strong>${icon('check-circle')} 준비 완료</strong>`
            : btn(
                'practice',
-               icon('play') + (g.id === 'bowling' ? '한 번 굴려 보기' : '연습하기'),
+               icon('play') + '연습',
                must ? 'primary' : '',
                g.id === 'reaction' && ctx.practiced,
              ) + btn('ready', '준비됐어요', 'primary', must)
        }</div>`
      : ''
  }
- ${!ready && me ? `<p>${detail}</p><p id="jy-saving" role="status"></p>` : ''}</div>
+ ${!big && !me ? spectator(s, ctx.id) : ''}${!ready && me ? `<p>${detail}</p><p id="jy-saving" role="status"></p>` : ''}</div>
  ${big ? scoreRail(s, ctx, ready ? 'ready' : 'results') : ''}</section>`;
 }
 function podium(s, rows, ctx) {
@@ -677,17 +723,14 @@ export function footer(s, ctx) {
   const total = Object.keys(s.roster).length;
   if (!ctx.control) {
     if (['prologue', 'verse', 'epilogue'].includes(s.phase)) return '';
+    if (!s.roster[ctx.id] && ['quiz', 'ready', 'game'].includes(s.phase)) return '';
     const path = s.paths[s.roster[ctx.id]];
     const mine = path?.rep === ctx.id;
     const next = path && pendingAction(path);
     const msg = {
       lobby: '진행자가 시작하면 출발해요',
 
-      quiz: !s.roster[ctx.id]
-        ? '함께 풀어 봐요'
-        : ctx.inputs.answers?.[ctx.id]
-          ? '정답 공개를 기다려요'
-          : '정답을 하나 골라요',
+      quiz: ctx.inputs.answers?.[ctx.id] ? '정답 공개를 기다려요' : '정답을 하나 골라요',
       reveal: afterAnswer(s)
         ? ''
         : s.index + 1 < s.config.per

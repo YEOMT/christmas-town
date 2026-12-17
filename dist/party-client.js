@@ -488,6 +488,11 @@ export function journeySession({
       if (counter) showCountdown(counter, label);
       if (clock) clock.closest('.jy-clock').hidden = !!label;
       countdownBeat(s.phaseId, label);
+      if (host)
+        for (const el of modal.querySelectorAll('[data-playing]')) {
+          const n = now >= s.startsAt && now < s.endsAt ? el.dataset.playing : '0';
+          if (el.textContent !== n) el.textContent = n;
+        }
     }
     if (clock) {
       const frozen = s.paused && s.phase === 'quiz' ? s.pausedAt : now;

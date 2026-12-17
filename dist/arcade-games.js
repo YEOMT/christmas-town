@@ -436,13 +436,19 @@ function tower(ctx) {
     'stroke-width': 1.35,
     'stroke-linejoin': 'round',
   });
+  const overlapBar = svg('path', {
+    stroke: '#9affea',
+    'stroke-width': 3,
+    'stroke-linecap': 'round',
+    'aria-hidden': 'true',
+  });
   const aim = svg('g', { 'aria-hidden': 'true' });
   const pointer = svg('path', { stroke: '#3e3245', 'stroke-width': 1.6 });
   aim.append(pointer);
   const tolerance = () => clamp(width * 0.072, 2.5, 7);
   const base = svg('g', { transform: 'translate(116 252)' });
   base.innerHTML = ribbonBox(baseWidth, 14, 0);
-  towerGroup.append(base, guide, centre, landing, moving, aim);
+  towerGroup.append(base, guide, centre, landing, overlapBar, moving, aim);
   v.world.append(towerGroup);
   let previous = { x: 116, w: baseWidth },
     start = 0,
@@ -494,6 +500,13 @@ function tower(ctx) {
     // The marker changes shape as well as colour. No audio is needed to tell
     // when an overlapping box becomes a perfect landing.
     landing.setAttribute('fill', centred ? '#fffbd9' : linedUp ? '#ffda75' : '#ad817b');
+    const contactStart = Math.max(x, previous.x),
+      contactEnd = Math.min(x + width, previous.x + previous.w);
+    overlapBar.setAttribute(
+      'd',
+      contactEnd > contactStart ? 'M' + contactStart + ' ' + lower(n) + 'H' + contactEnd : '',
+    );
+    overlapBar.setAttribute('stroke', centred ? '#fffbd9' : '#9affea');
     aim.setAttribute('transform', 'translate(' + (x + width / 2).toFixed(2) + ' ' + (y - 8) + ')');
     pointer.setAttribute('fill', centred ? '#fff099' : linedUp ? '#a4fbe5' : '#f99788');
     pointer.setAttribute(
@@ -505,9 +518,8 @@ function tower(ctx) {
     v.hud(
       points,
       n +
-        1 +
-        '층 · ' +
-        (streak ? streak + '연속' : '너비 ' + Math.round((100 * width) / baseWidth) + '%'),
+        '층 완성' +
+        (streak ? ' · ' + streak + '연속' : ' · ' + Math.round((100 * width) / baseWidth) + '%'),
       t,
     );
   }
@@ -519,6 +531,7 @@ function tower(ctx) {
     moving.setAttribute('visibility', 'hidden');
     aim.setAttribute('visibility', 'hidden');
     landing.setAttribute('visibility', 'hidden');
+    overlapBar.setAttribute('visibility', 'hidden');
     guide.setAttribute('visibility', 'hidden');
     centre.setAttribute('visibility', 'hidden');
     const fullTop = lower(n) - 15,
@@ -617,7 +630,7 @@ function tower(ctx) {
       v.back.setAttribute('transform', 'translate(0 ' + (n % 10) * 1.6 + ') scale(1.07)');
       v.back.setAttribute('style', 'transform-origin:50% 100%;transition:transform .35s ease-out');
     }
-    towerGroup.append(guide, centre, landing, moving, aim);
+    towerGroup.append(guide, centre, landing, overlapBar, moving, aim);
     const bonus =
       perfect && streak % 3 === 0 && old.w < baseWidth
         ? ' · 너비 회복!'

@@ -50,7 +50,7 @@ try {
   await host.locator('[data-view="create"]').tap();
   await host.locator('#event-entry-value').fill('성탄 축제');
   await host.locator('.event-entry-form [type="submit"]').tap();
-  await host.locator('.wardrobe-name input').fill('진행자');
+  await host.locator('.wardrobe-name input').fill('은혜별');
   await host.locator('.wardrobe-submit').tap();
   await host.waitForFunction(() => performance.getEntriesByName('town:sceneReady').length);
   const hostMenu = host.getByRole('button', { name: '진행자 메뉴' });
@@ -131,6 +131,7 @@ try {
   assert.match(await guest.locator('#wardrobe-title').textContent(), /성탄 축제/);
   const name = guest.locator('.wardrobe-name input'),
     submit = guest.locator('.wardrobe-submit');
+  assert.ok((await name.inputValue()).trim());
   await name.fill('   ');
   await submit.tap();
   await guest.locator('.wardrobe-feedback').waitFor();
@@ -204,23 +205,64 @@ try {
   await host.locator('.town-cafe-game').first().waitFor();
   await host.locator('#dialog-x').tap();
   for (const p of [host, guest]) {
-    await p.locator('#town-menu').tap();
-    await p.getByRole('button', { name: /마을 채팅/ }).tap();
+    await p.locator('#chat-open').tap();
+    assert.notEqual(await p.evaluate(() => document.activeElement.id), 'chat-input');
   }
   await guest.locator('#chat-input').fill('함께 축하해요');
   await guest.locator('#chat-send').tap();
   await host.locator('#chat-log').filter({ hasText: '함께 축하해요' }).waitFor();
-  assert.match(await host.locator('#chat-log').textContent(), /은혜별/);
+  assert.match(await host.locator('#chat-log').textContent(), /은혜별 2/);
   await host.locator('#chat-input').fill('반가워요');
   await host.locator('#chat-send').tap();
   await guest.locator('#chat-log').filter({ hasText: '반가워요' }).waitFor();
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [844, 390],
+    [568, 320],
+    [1366, 768],
+  ]) {
+    const p = width === 1366 ? host : guest;
+    await p.setViewportSize({ width, height });
+    await p.waitForTimeout(180);
+    for (const selector of ['#chat-input', '#chat-send', '#dialog-x', '[data-greeting]']) {
+      const b = await p.locator(selector).first().boundingBox();
+      assert.ok(
+        b.x >= 0 &&
+          b.y >= 0 &&
+          b.height >= 44 &&
+          b.width >= 44 &&
+          b.x + b.width <= width + 1 &&
+          b.y + b.height <= height + 1,
+        JSON.stringify({ selector, width, b }),
+      );
+    }
+    assert.ok(
+      await p
+        .locator('#chat-input')
+        .evaluate((i) => parseFloat(getComputedStyle(i).fontSize) >= 16),
+    );
+    assert.ok(
+      await p
+        .locator('#chat-log')
+        .evaluate((l) => l.scrollHeight - l.clientHeight - l.scrollTop < 3),
+    );
+    await p.screenshot({ path: 'test-results/chat-' + width + '.jpg', quality: 90 });
+  }
+  await guest.setViewportSize({ width: 390, height: 844 });
+  await guest.locator('[data-greeting]').nth(1).tap();
+  await host.locator('#chat-log').filter({ hasText: '짝짝짝!' }).waitFor();
+  assert.equal(await guest.evaluate(() => localStorage.getItem('town-hint-35')), null);
+  console.log(
+    'PASS chat sizes, keyboard, quick applause, duplicate nickname, movement tip not consumed by menu',
+  );
   await host.locator('#dialog-x').tap();
   await hostMenu.tap();
   await host.locator('#chat-pause').tap();
   await guest.waitForFunction(() => document.getElementById('chat-input').disabled);
+  assert.ok(await guest.locator('[data-greeting]').first().isDisabled());
   await host.locator('#dialog-x').tap();
-  await host.locator('#town-menu').tap();
-  await host.getByRole('button', { name: /마을 채팅/ }).tap();
+  await host.locator('#chat-open').tap();
   assert.ok(await host.locator('#chat-input').isEnabled());
   await host.locator('#chat-input').fill('예배당에서 만나요');
   await host.locator('#chat-send').tap();
@@ -268,6 +310,7 @@ try {
   assert.equal(ids[2], ids[0]);
   await guest.unroute('**/join');
   console.log('PASS QR retry after lost join reply and refresh preserves the same ID');
+  await guest.locator('#town-menu').tap();
   await guest.locator('#edit-avatar').tap();
   await name.fill('편집한 이름');
   await guest.route('**/action', async (route) => {
@@ -328,6 +371,7 @@ try {
     await p.locator('.wardrobe-name input').fill('저장 없이');
     await p.locator('.wardrobe-submit').tap();
     await p.waitForFunction(() => performance.getEntriesByName('town:sceneReady').length > 0);
+    await p.locator('#town-menu').tap();
     await p.locator('#edit-avatar').tap();
     assert.equal(await p.locator('.wardrobe-name input').inputValue(), '저장 없이');
     assert.deepEqual(external, []);

@@ -1,3 +1,6 @@
+import { GAMES4, normalizeGame } from './party-core.js';
+const reactionRule = GAMES4.find((g) => g.id === 'reaction');
+export const reactionPoints = (ms) => normalizeGame(reactionRule, ms);
 import { startLabel, showCountdown } from './arcade-start.js';
 import { createAlley } from './snow-bowling.js';
 import { createSlalom } from './snow-ski.js';
@@ -179,7 +182,7 @@ export function reactionTrial(wait) {
       return (locked = {
         rawScore,
         status: 'ok',
-        detail: '한 번에 성공!',
+        detail: reactionPoints(rawScore) === 0 ? '환산 0점' : '한 번에 성공!',
       });
     },
   };
@@ -347,7 +350,7 @@ export function openSnowGame(options) {
         : reaction && status === 'ok'
           ? rawScore + ' ms'
           : rawScore + '점';
-    if (status === 'ok') sound.success();
+    if (status === 'ok' && (!reaction || reactionPoints(rawScore) > 0)) sound.success();
     else sound.miss();
     hud(practice ? '연습 끝' : '경기 끝', score);
     note.classList.add('snow-end');
@@ -504,7 +507,7 @@ export function openSnowGame(options) {
         return finish(a.score, 'ok', msg);
       }
       hud(
-        (a.expired ? '마지막 공' : remaining + '초') + ' · ' + (a.frames[0].length + 1) + '구',
+        (a.expired ? '마지막 공' : remaining + '초') + ' · ' + (a.frames[0].length + 1) + '/2구',
         '남은 ' + a.pins.length + '마리 · ' + a.score + '점',
       );
       setButton(
@@ -524,10 +527,10 @@ export function openSnowGame(options) {
         a.rolling || model.delay
           ? ''
           : !model.locked
-            ? '회전'
+            ? '1/3 회전'
             : model.power == null
-              ? '방향'
-              : '힘',
+              ? '2/3 방향'
+              : '3/3 힘',
       );
     }
     paint(model, elapsed);

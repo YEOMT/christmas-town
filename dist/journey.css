@@ -2201,9 +2201,46 @@ dialog.jy .jy-choices .picked:not(.good) {
   line-height: 1.35;
   text-wrap: balance;
 }
+.jy-meter:has(small) {
+  padding-top: 0.6em;
+  row-gap: 0.3em;
+  margin: 0.35em 0;
+}
+.jy-meter small {
+  grid-column: 1/-1;
+  color: #f3e9d4;
+  line-height: 1.45;
+  font-size: clamp(13px, 1.1vw, 19px);
+  font-weight: 700;
+  text-wrap: balance;
+}
+.jy-spectate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6em;
+  color: #ffe091;
+  font-size: clamp(18px, 2vw, 32px);
+  font-weight: 800;
+}
+@media (max-height: 720px) {
+  .jy-meter:has(small) {
+    margin: 0;
+    padding-top: 0.38em;
+  }
+  .jy-meter:has(small) i {
+    height: 0.35em;
+  }
+}
 .jy .jy-review {
   line-height: 1.45;
   text-wrap: balance;
+}
+.jy[data-phase='result'] .jy-card > p,
+.jy .jy-review {
+  word-break: keep-all;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 .jy .jy-review strong {
   color: #fff1c7;

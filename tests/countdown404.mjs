@@ -6,7 +6,7 @@ const browser = await chromium.launch({
   channel: 'chrome',
   args: ['--no-proxy-server', '--disable-background-networking'],
 });
-const out = 'test-results/404';
+const out = 'test-results/405';
 const page = await browser.newPage({ viewport: { width: 1366, height: 768 }, hasTouch: true });
 page.setDefaultTimeout(14000);
 const errors = [];
@@ -61,6 +61,46 @@ try {
     };
   });
   for (const id of ['reaction', 'ski', 'bowling', 'starlight', 'tower', 'gifts']) {
+    await page.evaluate(async (id) => {
+      const { gameRunner } = await import('./party-runner.js');
+      const { GAMES4 } = await import('./party-core.js');
+      window.runner = gameRunner(
+        { now: Date.now },
+        'phone',
+        () => ({}),
+        () => {},
+      );
+      runner.practice(
+        { round: 1, phase: 'ready', config: { games: GAMES4, chapterGameIds: [id] } },
+        () => {},
+      );
+    }, id);
+    const modal = page.locator('dialog[open]');
+    const start = modal.getByRole('button', { name: '시작', exact: true });
+    await start.waitFor();
+    const still = await modal.innerText();
+    await page.waitForTimeout(460);
+    assert.equal(await modal.innerText(), still);
+    assert.equal(await modal.getAttribute('data-stage'), 'ready');
+    await start.tap();
+    await page.waitForTimeout(180);
+    assert.equal(await modal.getAttribute('data-stage'), 'playing');
+    if (id === 'bowling') assert.equal(await modal.locator('.snow-tap').innerText(), '회전 고정');
+    if (id === 'starlight') {
+      const b = modal.locator('.ob-action');
+      assert.match(await b.innerText(), /각도/);
+      await b.hover();
+      await page.mouse.down();
+      assert.match(await b.innerText(), /별 날리기/);
+      await page.waitForTimeout(240);
+      await page.mouse.up();
+      assert.match(await b.innerText(), /별 날리기/);
+      await page.keyboard.press('Space');
+      assert.doesNotMatch(await b.innerText(), /별 날리기/);
+    }
+    await page.evaluate(() => runner.reset());
+    await modal.waitFor({ state: 'detached' });
+    console.log('PASS', id, 'journey practice freeze and separate first input');
     for (const delay of [4000, 1380]) {
       const title = await page.evaluate(
         ([id, delay]) => window.openStation(id, delay),

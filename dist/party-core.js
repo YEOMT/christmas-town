@@ -663,7 +663,6 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
       s.readyIds = Object.keys(s.roster).filter((u) => inputs.ready?.[u]?.ok === true);
       beginGame(s, now);
       break;
-      break;
     case 'game':
       check(
         now > s.endsAt + SUBMISSION_GRACE || !gameProgress(s, inputs).missing.length,

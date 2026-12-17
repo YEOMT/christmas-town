@@ -44,6 +44,7 @@ try {
     await tap('#camera-start');
     await tap('#pose-hello');
     await tap('#camera-end');
+    await tap('#town-menu');
     await tap('#edit-avatar');
     await tap('.wardrobe-edit');
     for (const game of ['starlight', 'tower', 'gifts']) {
