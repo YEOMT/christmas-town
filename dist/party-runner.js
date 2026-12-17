@@ -5,8 +5,7 @@ import { openSnowGame } from './snow-games.js';
 // The claim is written BEFORE the first frame. Never launch from an observed claim:
 // it can be a different tab or a refresh of an interrupted attempt.
 export function gameRunner(net, id, getProfile, notice) {
-  let practicing = false,
-    active,
+  let active,
     launching = '',
     retry,
     tryAfter = 0,
@@ -36,29 +35,26 @@ export function gameRunner(net, id, getProfile, notice) {
     active = null;
     old?.close();
   }
-  function run(s, practice, done) {
+  function run(s, done) {
     const g = activeGame(s);
     let completed = false;
-    practicing = practice;
     const options = {
       id: g.id,
       seed: s.seed ?? 1,
       now: net.now,
       startsAt: s.startsAt,
       endsAt: s.endsAt,
-      mode: practice ? 'practice' : 'official',
+      mode: 'official',
       profile: getProfile(),
       party: true,
       round: { startsAt: s.startsAt, endsAt: s.endsAt, id: s.phaseId, layoutSeed: s.seed },
       onFinish: (result) => {
         completed = true;
-        practicing = false;
         return done(result);
       },
       onClose: () => {
         active = null;
-        if (practice && !completed && phase === s.phaseId) done();
-        if (!practice && !completed && phase === s.phaseId)
+        if (!completed && phase === s.phaseId)
           done({
             status: 'left',
             rawScore: 0,
@@ -86,7 +82,6 @@ export function gameRunner(net, id, getProfile, notice) {
       store(key, null);
       return;
     }
-    if (s.gameId === 'reaction' && !s.readyIds?.includes(id)) return;
     const current = () => phase === s.phaseId;
     const post = async () => {
       if (posting || !queue || !current() || net.now() > s.endsAt + SUBMISSION_GRACE)
@@ -165,7 +160,7 @@ export function gameRunner(net, id, getProfile, notice) {
         )
           return finish({ status: 'technical', detail: '시작 화면을 제때 표시하지 못했어요.' });
         try {
-          run(s, false, finish);
+          run(s, finish);
         } catch {
           return finish({ status: 'technical', detail: '경기 화면을 열지 못했어요.' });
         }
@@ -180,16 +175,5 @@ export function gameRunner(net, id, getProfile, notice) {
         }
       });
   }
-  return {
-    practicing: () => !!active && practicing,
-    sync,
-    reset,
-    practice(s, done) {
-      if (!active)
-        run(s, true, (result) => {
-          done(!!result);
-          return { ok: true };
-        });
-    },
-  };
+  return { sync, reset };
 }

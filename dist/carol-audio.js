@@ -1,5 +1,6 @@
-// Traditional melodies. Piano voicing, arpeggios, envelopes and instrument parts
-// are synthesized here, without sampled recordings or third-party arrangements.
+import { asset } from './local-assets.js';
+
+// The chapel keeps its own synthesized piano and instrument arrangements.
 const chord = {
   C: [48, 55, 64],
   G: [43, 55, 62],
@@ -157,6 +158,11 @@ export function createCarolAudio({
   onChange = () => {},
   setTimer = setInterval,
   clearTimer = clearInterval,
+  loadRecording = async (ctx) => {
+    const response = await fetch(asset('assets/first-noel.m4a'));
+    if (!response.ok) throw Error('Audio unavailable');
+    return ctx.decodeAudioData(await response.arrayBuffer());
+  },
 } = {}) {
   let area = 'plaza',
     instrument = '건반',
@@ -171,7 +177,7 @@ export function createCarolAudio({
     timer = null,
     dead = false;
   const enabled = () => preference === true;
-  const trackId = () => (stage ? 'joy' : area === 'church' ? instrumentCarols[instrument] : 'noel');
+  const trackId = () => (!stage && area === 'church' ? instrumentCarols[instrument] : 'noel');
   const mix = () => {
     if (['prayer', 'farewell', 'game', 'practice'].includes(stage)) return 0;
     if (stage === 'john') return 0.055;
@@ -309,7 +315,28 @@ export function createCarolAudio({
     gain.linearRampToValueAtTime(target, now + seconds);
     layer.target = target;
   }
-  let resumePoint;
+  let resumePoint, recording;
+  // A single, gapless buffer source across plaza, cafe and every journey phase.
+  // Do not let an outstanding decode restart music after mute, navigation or pagehide.
+  function playRecording(layer, offset) {
+    recording ??= loadRecording(ctx);
+    recording
+      .then((buffer) => {
+        if (active !== layer || dead) return;
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.loop = true;
+        source.connect(layer.bus);
+        layer.voices.add(source);
+        const position = offset % buffer.duration;
+        layer.base = ctx.currentTime - position;
+        source.start(0, position);
+      })
+      .catch(() => {
+        recording = null;
+        if (active === layer) stop();
+      });
+  }
   function sync() {
     if (!unlocked || !ctx || paused || !enabled() || dead) {
       if (active)
@@ -321,7 +348,8 @@ export function createCarolAudio({
     const id = trackId(),
       part = !stage && area === 'church' ? instrument : '',
       key = id + '/' + part;
-    const target = mix() * volume * 1.48;
+    // Match the recording's level to the quieter synthesized instruments.
+    const target = mix() * volume * (part ? 1.48 : 0.25);
     if (active?.key === key) {
       if (!target) {
         release(fading);
@@ -330,6 +358,7 @@ export function createCarolAudio({
       ramp(active, target, stage === 'john' ? 1.5 : !target ? 0.08 : 0.38);
       return;
     }
+    if (!part || (active && !active.part)) stop();
     release(fading);
     fading = null;
     if (active) {
@@ -351,11 +380,15 @@ export function createCarolAudio({
       bus,
       track,
       voices: new Set(),
-      notes: compile(track, part),
+      notes: part ? compile(track, part) : null,
       index: 0,
       base: ctx.currentTime + 0.04 - offset,
     };
     ramp(active, target, fading ? 1.5 : 0.45);
+    if (!part) {
+      playRecording(active, offset);
+      return;
+    }
     pump();
     if (timer === null) timer = setTimer(pump, 90);
   }
@@ -421,6 +454,7 @@ export function createCarolAudio({
     destroy() {
       dead = true;
       stop();
+      recording = null;
       if (ctx) ctx.close().catch(() => {});
     },
     get title() {

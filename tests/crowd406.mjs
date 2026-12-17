@@ -9,7 +9,7 @@ import { hostBank } from '../dist/covenant-host.js';
 import { standings4, pendingAction } from '../dist/party-core.js';
 
 export async function rehearsal({ browser, openPage, home, enter, click, text }) {
-  const out = 'test-results/406';
+  const out = 'test-results/407';
   await mkdir(out, { recursive: true });
   const h = await openPage('partyHost', 1366, 768);
   const phase = () => h.evaluate(() => hostSnap().state);
@@ -197,9 +197,22 @@ export async function rehearsal({ browser, openPage, home, enter, click, text })
       rolls += 4;
       assert.ok(Object.values(s.paths).every((p) => !pendingAction(p)));
     } else if (s.phase === 'ready') {
-      await all((uid) => submit(uid, 'ready', { ok: true }));
-      await received('ready', 18);
+      assert.equal(await h.locator('[data-do=practice],[data-do=ready]').count(), 0);
+      assert.equal(Object.keys(await h.evaluate(() => hostSnap().inputs.ready || {})).length, 0);
     } else if (s.phase === 'game') {
+      assert.deepEqual(Object.keys(s.attempts).sort(), [...users.keys()].sort());
+      await all(async (uid) =>
+        assert.deepEqual(
+          await users
+            .get(uid)
+            .evaluate(() => [
+              snap.state.startsAt,
+              snap.state.endsAt,
+              snap.state.attempts[client.id],
+            ]),
+          [s.startsAt, s.endsAt, s.attempts[uid]],
+        ),
+      );
       games.push(s.gameId);
       await all((uid) => submit(uid, 'starts', { attemptId: s.attempts[uid] }));
       await assert.rejects(submit(ids[0], 'starts', { attemptId: s.attempts[ids[0]] }));

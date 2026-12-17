@@ -16,7 +16,7 @@ test('independent audio defaults and saved preferences', () => {
   assert.equal(musicSettings('host', read).enabled, false);
   assert.equal(musicSettings('solo', read).volume, 0.65);
 });
-test('one music scheduler with a bounded crossfade, no restart on packets, no backlog', async () => {
+test('one recording across town and journey, chapel instruments only in church', async () => {
   const clocks = new Set(),
     buses = new Set(),
     voices = [],
@@ -51,6 +51,16 @@ test('one music scheduler with a bounded crossfade, no restart on packets, no ba
       };
       return bus;
     }
+    createBufferSource() {
+      return {
+        start() {
+          starts.push(['recording']);
+        },
+        connect() {},
+        stop() {},
+        disconnect() {},
+      };
+    }
     createOscillator() {
       const o = {
         frequency: {
@@ -75,6 +85,7 @@ test('one music scheduler with a bounded crossfade, no restart on packets, no ba
   }
   const m = createCarolAudio({
     Audio,
+    loadRecording: async () => ({ duration: 125.88 }),
     preference: true,
     setTimer: (f) => {
       clocks.add(f);
@@ -98,11 +109,12 @@ test('one music scheduler with a bounded crossfade, no restart on packets, no ba
   assert.match(m.title, /고요한 밤/);
   m.select('통기타');
   assert.match(m.title, /저 들 밖에/);
-  m.stage('lobby');
-  assert.match(m.title, /기쁘다 구주/);
   assert.equal(buses.size, 2);
+  tick(1.6);
+  m.stage('lobby');
+  await m.unlock();
+  assert.match(m.title, /저 들 밖에/);
   const score = main();
-  assert.equal(score.end, 1.5);
   tick(1.6);
   assert.equal(buses.size, 1);
   for (const phase of [
@@ -123,14 +135,14 @@ test('one music scheduler with a bounded crossfade, no restart on packets, no ba
       await m.unlock();
     }
     assert.equal(main(), score);
-    assert.equal(clocks.size, 1);
+    assert.equal(clocks.size, 0);
     if (phase === 'verse') assert.equal(Math.round((score.value / volume) * 100), 20);
     const initial = starts.length;
     for (let i = 0; i < 25; i++) tick(0.1);
     if (['game', 'prayer', 'farewell'].includes(phase)) {
       assert.equal(main().value, 0);
       assert.equal(starts.length, initial);
-    } else assert.ok(starts.length > initial);
+    } else assert.equal(starts.length, initial);
   }
   m.stage('');
   m.area('plaza');
@@ -147,7 +159,7 @@ test('one music scheduler with a bounded crossfade, no restart on packets, no ba
   assert.equal(clocks.size, 0);
   m.preference(true);
   m.volume(0.2);
-  assert.equal(main().value, 0.2 * 1.48);
+  assert.equal(main().value, 0.2 * 0.25);
   m.destroy();
   assert.equal(clocks.size, 0);
   assert.equal(buses.size, 0);

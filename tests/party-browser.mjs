@@ -58,7 +58,7 @@ const errors = [],
   external = [];
 const screen = async (p, label) => {
   await p.waitForTimeout(450);
-  await p.screenshot({ path: 'test-results/406/net-' + label + '.jpg', quality: 91 });
+  await p.screenshot({ path: 'test-results/407/net-' + label + '.jpg', quality: 91 });
 };
 const openPage = async (uid, width, height) => {
   const p = await browser.newPage({
@@ -169,7 +169,7 @@ const enter = async (p, name) => {
   await p.waitForFunction(() => performance.getEntriesByName('town:sceneReady').length);
 };
 async function smallRoom() {
-  await mkdir('test-results/406', { recursive: true });
+  await mkdir('test-results/407', { recursive: true });
   const h = await openPage('partyHost', 1366, 768);
   await h.goto(home + '?via=firebase');
   await h.locator('[data-view=create]').tap();
@@ -304,10 +304,7 @@ async function smallRoom() {
   await replacement.locator('#journey-invite').tap();
   await text(replacement, '2장부터 참여해요');
   assert.equal(await replacement.locator('[data-do=ready],[data-do=practice]').count(), 0);
-  await click(g, 'practice');
-  await g.locator('.snow-tap').tap();
-  await g.waitForTimeout(640);
-  await g.locator('.snow-tap').tap();
+  assert.equal(await g.locator('[data-do=practice],[data-do=ready]').count(), 0);
   // Inspect the actual Web Audio start event alongside the live projection.
   await h.evaluate(() => {
     window.beats = [];
@@ -319,11 +316,7 @@ async function smallRoom() {
       return start.apply(this, args);
     };
   });
-  await g.getByText('돌아가기', { exact: true }).last().waitFor();
-  await g.waitForTimeout(720);
-  await g.locator('.snow-tap').tap();
-  await click(g, 'ready');
-  await text(h, '1 / 1명 준비됨');
+  await h.getByRole('button', { name: '게임 시작', exact: true }).waitFor();
   await screen(h, 'ready');
   await click(h, 'next');
   await g.locator('.snow-tap').waitFor();

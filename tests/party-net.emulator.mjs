@@ -187,11 +187,13 @@ try {
   };
   const move = async (type = 'next', offset = 0) => {
     const { state: s, inputs } = h.live;
-    // Deterministically stop the first four teams at 8 for the cross-chapter route.
+    // t0 rolls 2,2,2,2 and carries its bridge into chapter 5. The other
+    // teams reach it in chapter 2. Keep all session and attempt IDs random.
     const orig = crypto.getRandomValues;
-    if (type === 'process' && s.round <= 2)
+    let roll = 0;
+    if (type === 'process' && s.round <= 4)
       crypto.getRandomValues = (arr) =>
-        arr instanceof Uint32Array ? arr.fill(3) : orig.call(crypto, arr);
+        arr instanceof Uint32Array ? arr.fill(roll++ === 0 ? 1 : 3) : orig.call(crypto, arr);
     const next = advance(
       s,
       { type },
@@ -315,7 +317,15 @@ try {
       {
         assert.equal(state().boardTurnIndex, 1);
         if (round === 3) {
-          assert.ok(state().teams.every((t) => t.shortcutReady));
+          assert.ok(
+            state()
+              .teams.slice(1)
+              .every((t) => t.shortcutReady),
+          );
+          await reload();
+        }
+        if (round === 5) {
+          assert.equal(state().teams[0].shortcutReady, true);
           await reload();
         }
         const rep = byId(state().paths.t0.rep);
@@ -370,10 +380,10 @@ try {
         await move();
       }
     }
-    await all('ready', () => ({ ok: true }));
     await move('next', round === 1 ? 0 : -4000);
     let game = state();
     assert.equal(game.phase, 'game');
+    assert.deepEqual(Object.keys(game.attempts).sort(), Object.keys(game.roster).sort());
     const attempt = (g) => ({ attemptId: game.attempts[g.uid] });
     const score = (g) => ({
       ...attempt(g),
@@ -441,7 +451,6 @@ try {
       await move('rematch');
       assert.equal(state().ledger.length, round - 1);
       assert.equal(state().audit.at(-1).invalidated[b.uid].result.status, 'early');
-      await all('ready', () => ({ ok: true }));
       await move('next', -4000);
       game = state();
       assert.notEqual(oldRecord.attemptId, attempt(b).attemptId);
@@ -452,7 +461,14 @@ try {
       assert.equal(state().ledger.at(-1).individual[b.uid].result.rawScore, 325);
     }
     if (round === 5) {
+      assert.ok(state().paths.t0.shortcutUsed);
+      assert.equal(state().teams[0].shortcutReady, false);
+      const invalid = structuredClone(state());
+      Object.assign(invalid.teams[0], { distance: 8, position: 8, laps: 0, shortcutReady: true });
+      invalid.revision++;
+      await assert.rejects(h.party.commit(state(), invalid, h.live.inputs), /permission_denied/i);
       await move('void');
+      assert.equal(state().teams[0].shortcutReady, false);
       assert.equal(state().ledger.at(-1).void, true);
       assert.match(state().audit.at(-1).action, /무효/);
     }

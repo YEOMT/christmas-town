@@ -55,7 +55,7 @@ function room(t) {
   };
 }
 
-test('separate room: three ready, late receipt, missing review, rematch and approved transfer', async (t) => {
+test('separate room: automatic entry, late receipt, missing review, rematch and approved transfer', async (t) => {
   const { state, clients, move, submit, open, teams, advanceClock, connect } = room(t);
   await open();
   for (const u of Object.keys(teams)) await clients[u].enter(state());
@@ -70,11 +70,10 @@ test('separate room: three ready, late receipt, missing review, rematch and appr
   assert.equal(state().phase, 'ready');
   await assert.rejects(move('skip'));
   const ready = state();
-  for (const u of ['a', 'b', 'c']) await submit(u, 'ready', { ok: true });
   await move();
   const game = state();
   await assert.rejects(clients.host.commit(ready, null, null, { type: 'skip' }));
-  assert.equal(Object.keys(game.attempts).length, 3);
+  assert.equal(Object.keys(game.attempts).length, 4);
   await assert.rejects(submit('d', 'starts', {}));
   for (const u of ['a', 'b', 'c']) await submit(u, 'starts', { attemptId: game.attempts[u] });
   const receipt = (u) => ({
@@ -96,10 +95,9 @@ test('separate room: three ready, late receipt, missing review, rematch and appr
   await move();
   assert.equal(state().review, true);
   assert.equal(state().ledger[0].individual.c.result.status, 'missing');
-  assert.equal(state().ledger[0].individual.d.result.status, 'absent');
+  assert.equal(state().ledger[0].individual.d.result.status, 'missing');
   await move('rematch');
   assert.deepEqual(state().paths, game.paths);
-  for (const u of Object.keys(teams)) await submit(u, 'ready', { ok: true });
   await move();
   assert.notEqual(state().attempts.a, game.attempts.a);
   await assert.rejects(submit('a', 'results', receipt('a'), game));
@@ -250,7 +248,6 @@ test('five chapters + bonus freeze membership, accept one attempt, score once an
     }
     assert.equal(state().phase, 'ready');
     const reaction = g.id === 'reaction';
-    for (const id of ids) if (!reaction || id !== 'late') await submit(id, 'ready', { ok: true });
     await move();
     const game = state();
     assert.equal(game.gameId, g.id);
@@ -282,10 +279,6 @@ test('five chapters + bonus freeze membership, accept one attempt, score once an
     ])
       await assert.rejects(submit('a', 'results', { ...result('a'), ...patch }));
     for (const id of ids) {
-      if (reaction && id === 'late') {
-        await assert.rejects(submit(id, 'starts', attempt(id)));
-        continue;
-      }
       if (id !== 'a') await submit(id, 'starts', attempt(id));
       await submit(id, 'results', result(id));
     }

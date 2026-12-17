@@ -64,6 +64,7 @@ const notices = (
 await writeFile('dist/assets/LICENSES.txt', notices);
 const assets = {};
 const media = {
+  m4a: 'audio/mp4',
   woff2: 'font/woff2',
   jpg: 'image/jpeg',
   webp: 'image/webp',
@@ -80,7 +81,7 @@ const data = async (key) =>
   ).toString('base64');
 for (const name of (await readdir('dist/art')).sort())
   assets['art/' + name] = await data('art/' + name);
-for (const key of ['vendor/cannon-es.LICENSE', 'assets/THREE-LICENSE.txt'])
+for (const key of ['assets/first-noel.m4a', 'vendor/cannon-es.LICENSE', 'assets/THREE-LICENSE.txt'])
   assets[key] = await data(key);
 let html = await read('index.html');
 const styleFiles = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)"\s*\/>/g)].map(

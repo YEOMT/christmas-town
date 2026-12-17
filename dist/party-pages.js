@@ -428,7 +428,7 @@ function scoreRail(s, ctx, kind) {
       ids.length +
       ' 기록 도착' +
       (game.absent.length ? ' · ' + game.absent.length + '명 미참가' : '')
-    : collected + ' / ' + ids.length + '명 ' + (kind === 'answers' ? '응답' : '준비됨');
+    : collected + ' / ' + ids.length + '명 응답';
   return `<aside class="jy-rail"><div class="jy-rail-head">${icon('users')} ${text}</div>
  <div class="jy-meters">${s.teams
    .map((t) => {
@@ -437,7 +437,6 @@ function scoreRail(s, ctx, kind) {
      if (!roster.length && kind === 'answers') return '';
      const n = members.filter((uid) => (game ? game.received.includes(uid) : response[uid])).length;
      const percent = members.length ? n / members.length : 0;
-     const ready = game ? roster.filter((u) => s.readyIds?.includes(u)).length : n;
      const playing = game
        ? members.filter(
            (u) => ctx.inputs.starts?.[u]?.attemptId === s.attempts[u] && !game.received.includes(u),
@@ -446,7 +445,7 @@ function scoreRail(s, ctx, kind) {
      const counts =
        kind === 'answers'
          ? ''
-         : `<small>준비 ${ready} · 도전 중 <span data-playing="${playing}">0</span> · 접수 ${game ? n : 0}</small>`;
+         : `<small>도전 중 <span data-playing="${playing}">0</span> · 접수 ${game ? n : 0}</small>`;
      const tally = !roster.length ? '—' : !members.length ? '미참가' : n + ' / ' + members.length;
      return `<div class="jy-meter" style="--team:${t.color};--share:${100 * percent}%">${mark(t)}<b>${tally}</b><i></i>${counts}</div>`;
    })
@@ -528,40 +527,21 @@ function gamePage(s, ctx) {
     me = s.roster[ctx.id],
     ready = s.phase === 'ready';
   const received = ctx.inputs.results?.[ctx.id];
-  const must = g.id === 'reaction' && !ctx.practiced;
-  const confirmed = !!ctx.inputs.ready?.[ctx.id];
-  const detail =
-    s.gameId === 'reaction' && !s.readyIds?.includes(ctx.id)
-      ? '이번 경기는 함께 응원해요'
-      : received
-        ? '접수 완료 · ' + record(received)
-        : ctx.inputs.starts?.[ctx.id]
-          ? '경기 중'
-          : '곧 시작해요';
+  const detail = received
+    ? '접수 완료 · ' + record(received)
+    : ctx.inputs.starts?.[ctx.id]
+      ? '경기 중'
+      : '곧 시작해요';
   const big = ctx.host && !ctx.solo;
   const demo =
     ready && (big || me)
       ? `<div class="jy-demo demo-${g.id}">${cueSVG(g.id)}</div><h2>${g.tip}</h2>`
       : '';
-  return `<section class="jy-match ${big ? 'with-rail' : ''}"><div class="jy-round">
- ${cap(g.icon, s.stageKind === 'bonus' ? '보너스 · 최대 20점' : ready ? '경기 준비' : '본경기')}<h1>${g.name}</h1>
+  return `<section class="jy-match ${big && !ready ? 'with-rail' : ''}"><div class="jy-round">
+ ${ready ? '' : cap(g.icon, s.stageKind === 'bonus' ? '보너스 · 최대 20점' : '본경기')}<h1>${g.name}</h1>
  ${ready ? demo : '<strong class="arcade-count" data-jy-count role="status" hidden></strong>' + clockDial()}
- ${
-   ready && me
-     ? `<div class="jy-row">${
-         confirmed
-           ? `<strong>${icon('check-circle')} 준비 완료</strong>`
-           : btn(
-               'practice',
-               icon('play') + '연습',
-               must ? 'primary' : '',
-               g.id === 'reaction' && ctx.practiced,
-             ) + btn('ready', '준비됐어요', 'primary', must)
-       }</div>`
-     : ''
- }
  ${!big && !me ? spectator(s, ctx.id) : ''}${!ready && me ? `<p>${detail}</p><p id="jy-saving" role="status"></p>` : ''}</div>
- ${big ? scoreRail(s, ctx, ready ? 'ready' : 'results') : ''}</section>`;
+ ${big && !ready ? scoreRail(s, ctx, 'results') : ''}</section>`;
 }
 function podium(s, rows, ctx) {
   const ties = (r) => (rows.filter((t) => t.rank === r.rank).length > 1 ? '공동 ' : '');
@@ -756,9 +736,6 @@ export function footer(s, ctx) {
                 rolls: '우리 팀 대표예요',
                 boxes: '선물을 하나 골라요',
               }[next],
-      ready: ctx.inputs.ready?.[ctx.id]
-        ? '함께 출발할 때까지 기다려요'
-        : '휴대폰에서 연습해 보세요',
       result: s.review
         ? '진행자가 기록을 확인하고 있어요.'
         : s.stageKind === 'bonus'
@@ -774,7 +751,6 @@ export function footer(s, ctx) {
     (s.phase === 'board' && Object.values(s.paths).some((p) => pendingAction(p))) ||
     (s.phase === 'game' && gameProgress(s, ctx.inputs).missing.length > 0) ||
     (s.phase === 'lobby' && !ctx.players.length) ||
-    (s.phase === 'ready' && !Object.keys(ctx.inputs.ready || {}).length) ||
     (s.phase === 'quiz' && Object.keys(ctx.inputs.answers || {}).length < total);
   const label = {
     lobby: '함께 출발',
@@ -783,7 +759,7 @@ export function footer(s, ctx) {
     quiz: '정답 공개',
     reveal: afterAnswer(s) ? '말씀 보기' : s.index + 1 < s.config.per ? '다음 문제' : '여행판 열기',
     board: '경기 준비',
-    ready: '본경기 시작',
+    ready: '게임 시작',
     game:
       s.phase === 'game' && gameProgress(s, ctx.inputs).missing.length ? '기록 확인' : '기록 확정',
     result:

@@ -80,27 +80,27 @@ function fixture(n = 4, bonus = false) {
 test('ready cannot be closed as a zero or replay a delayed close', () => {
   const f = fixture();
   assert.throws(() => f.act('skip'));
-  assert.throws(() => f.start(0));
-  f.start();
+  f.start(0);
+  assert.deepEqual(Object.keys(f.s.attempts), Object.keys(f.s.roster));
   assert.throws(() => f.act('skip'));
   assert.equal(f.s.ledger.length, 0);
 });
-test('three ready reaction attempts count three receipts and exclude one without changing the denominator', () => {
+test('reaction admits the full roster even with partial legacy ready inputs', () => {
   const f = fixture(4);
   f.start(3);
   const a = f.receipts();
-  assert.equal(Object.keys(f.s.attempts).length, 3);
+  assert.equal(Object.keys(f.s.attempts).length, 4);
   const info = core.gameProgress(f.s, a);
-  assert.deepEqual([info.expected.length, info.received.length, info.absent.length], [3, 3, 1]);
+  assert.deepEqual([info.expected.length, info.received.length, info.absent.length], [4, 4, 0]);
   f.act('next', a);
   assert.ok(!f.s.review);
-  assert.equal(f.s.ledger[0].individual.p3.result.status, 'absent');
+  assert.equal(f.s.ledger[0].individual.p3.result.status, 'ok');
   const g = fixture(8);
   g.start(7);
   g.act('next', g.receipts());
   assert.equal(
     g.s.scoreEvents.find((e) => e.kind === 'game' && e.deltaByTeam.t3 != null).deltaByTeam.t3,
-    20,
+    40,
   );
 });
 for (const bonus of [false, true])

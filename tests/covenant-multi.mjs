@@ -108,7 +108,7 @@ try {
   await page.locator('[data-player]').nth(15).waitFor({ state: 'attached' });
   const next = async () => {
     const phase = state().phaseId;
-    const stats = { quiz: '응답', ready: '준비됨', game: '제출' }[state().phase];
+    const stats = { quiz: '응답', game: '제출' }[state().phase];
     if (stats)
       await page
         .locator('.jy-rail-head')
@@ -176,8 +176,7 @@ try {
         );
       }
       if (turns === 2) await page.screenshot({ path: out + '/four-team-board.jpg' });
-    } else if (s.phase === 'ready') await all((g) => submit(g, 'ready', { ok: true }));
-    else if (s.phase === 'game') {
+    } else if (s.phase === 'game') {
       games.push(s.gameId);
       await all((g) => submit(g, 'starts', { attemptId: s.attempts[g.id] }));
       await sleep(Math.max(0, s.startsAt - Date.now() + 100));

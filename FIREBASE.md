@@ -1,6 +1,12 @@
-# Firebase 연결과 검증 · v4.0.6
+# Firebase 연결과 검증 · v4.0.7
 
 공개 HTTPS 모임은 **dsclimb100**의 익명 인증과 [Realtime Database](https://console.firebase.google.com/project/dsclimb100/database/dsclimb100-default-rtdb/rules)를 사용합니다. 웹 앱 설정은 `dist/firebase-config.js`, 주소는 `https://dsclimb100-default-rtdb.firebaseio.com`입니다.
+
+## v4.0.7 공개 전 확인
+
+판본은 404로 유지합니다. v4.0.6 규칙에서는 4장에 8번 칸을 밟은 팀이 있으면 5장 진입이 거부됩니다. [이번 규칙](database.rules.json)은 같은 여정에서 이미 얻은 지름길을 5장 첫 굴림 전까지 보존합니다. Pages 배포 전에 아래 ‘규칙 확인과 재게시’ 절차로 운영 규칙을 대조하고 변경 사항을 게시한 뒤 재확인하세요. 이번 패치 검증은 로컬 에뮬레이터에서 진행했습니다.
+
+## v4.0.6 당시 운영 확인
 
 2026년 12월 17일 운영 원본을 저장소 밖에 백업했습니다. 원본은 v4.0.3과 같았고 여정 402·403만 허용했습니다. 에뮬레이터 검증 후 `towns/$room/party/live` 아래 여덟 곳을 변경했습니다. 게시 뒤 콘솔을 다시 불러와 전체 JSON이 저장소와 일치함을 확인했습니다. 비교용 정규화 SHA256은 `24d5f2e45b97cb10f7776fc6c8b1241d06b23bcbf0fcde59a03bfd9139d799c6`입니다. 공개 v4.0.5의 새 방에서 QR 판독, 익명 인증, 404 여정, 1장 경기와 2장 방주 말씀, 양쪽 재접속을 확인했습니다. 당시 대조 기록은 이후 배포 시점의 재조회를 대신할 수 없습니다.
 

@@ -34,7 +34,7 @@ const phase = (f) =>
   );
 const shot = async (name) => {
   await wait(350);
-  await p.screenshot({ path: 'test-results/403/' + name + '.jpg', quality: 87 });
+  await p.screenshot({ path: 'test-results/407/' + name + '.jpg', quality: 87 });
 };
 const menu = async () => {
   await tap('#town-menu');
@@ -46,7 +46,7 @@ const move = async (f) => {
 };
 const space = () => p.keyboard.press('Space');
 try {
-  await mkdir('test-results/403', { recursive: true });
+  await mkdir('test-results/407', { recursive: true });
   await p.goto(new URL('../release/Christmas-Town-' + BUILD_ID + '.html', import.meta.url).href);
   await shot('welcome');
   await tap('.event-solo');
@@ -108,19 +108,31 @@ try {
     }
     if (n === 1) await shot('ready-demo');
     if (n === 3) await p.setViewportSize({ width: 390, height: 844 });
-    if (n === 1) {
-      await action('practice');
-      await tap('.snow-tap');
-      await wait(650);
-      await tap('.snow-tap');
-      await p.getByText('돌아가기', { exact: true }).last().waitFor();
-      await wait(600);
-      await tap('.snow-tap');
-    }
-    await action('ready');
+    assert.equal(await p.locator('[data-do=practice],[data-do=ready]').count(), 0);
+    await p.evaluate(() => {
+      window.cues = [];
+      const watch = (window.watch = new MutationObserver(() => {
+        const counter = document.querySelector(
+          'dialog[open]:not(.jy) .snow-count,dialog[open]:not(.jy) .arcade-count',
+        );
+        if (
+          counter &&
+          !counter.hidden &&
+          /^[123]$/.test(counter.textContent) &&
+          cues.at(-1) !== counter.textContent
+        )
+          cues.push(counter.textContent);
+      }));
+      watch.observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
     await move('game');
     await wait(4450);
-    console.log('playing', n);
+    const cues = await p.evaluate(() => {
+      watch.disconnect();
+      return window.cues;
+    });
+    console.log('playing', n, cues);
+    assert.deepEqual(cues, ['3', '2', '1']);
     if (n === 4) {
       await tap('.ob-action');
       await wait(1950);

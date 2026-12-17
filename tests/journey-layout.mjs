@@ -109,9 +109,8 @@ try {
     bridge.paths.t0 = { from: 8, rep: 'u0', since: 0, turnId: bridge.boardTurnId };
     show('bridge', bridge);
     next();
-    const ready = Object.fromEntries(players.map((p) => [p.id, { ok: true }]));
-    show('ready', {}, { ready });
-    next({ ready });
+    show('ready');
+    next();
     const sample = (n) =>
       Object.fromEntries(
         players.slice(0, n).map(({ id }) => [id, { attemptId: state.attempts[id] }]),
@@ -155,7 +154,6 @@ try {
         invite: async () => {},
       });
     };
-    window.unready = () => send({ ...frames.ready, inputs: {} });
     window.view = (name) => {
       const f = frames[name];
       if (name === 'game')
@@ -226,13 +224,8 @@ try {
           ),
         };
       }, name);
-      if (!host && name === 'ready') {
-        // Hold out one guest to exercise the actual ready-screen controls.
-        await p.evaluate(() => window.unready());
-        assert.equal(await p.locator('[data-do=practice]').textContent(), '연습');
-        assert.ok(await p.locator('[data-do=practice]').isEnabled());
-        assert.ok(await p.locator('[data-do=ready]').isDisabled());
-      }
+      if (name === 'ready')
+        assert.equal(await p.locator('[data-do=practice],[data-do=ready]').count(), 0);
       if (name === 'game') {
         assert.equal(await p.locator('.jy-meter small').count(), 4);
         await p.waitForFunction(
