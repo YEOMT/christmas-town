@@ -1,5 +1,11 @@
+import { normalizeLook } from './character-styles.js';
 import { firebaseParty } from './party-net.js';
-import { firebaseConfig, firebaseConfigured, PROTOCOL_VERSION } from './firebase-config.js';
+import {
+  firebaseConfig,
+  firebaseConfigured,
+  PROTOCOL_VERSION,
+  FIREBASE_JOIN_TIMEOUT_MS,
+} from './firebase-config.js';
 import {
   applyAction,
   freshState,
@@ -99,7 +105,7 @@ async function readMeta(sdk, at) {
   if (ended.val() === true) throw Error('이미 마감된 모임이에요.');
   return meta;
 }
-async function withDeadline(signal, start, ms = 10000) {
+async function withDeadline(signal, start, ms = FIREBASE_JOIN_TIMEOUT_MS) {
   const guard = new AbortController();
   const cancel = () => guard.abort();
   const timer = setTimeout(cancel, ms);
@@ -245,10 +251,10 @@ async function enter(
     localPlayer.direction = 'front';
     localPlayer.game = null;
   }
-  localPlayer.joinedAt = now();
+  localPlayer.joinedAt = previous?.joinedAt ?? now();
   localPlayer.emote = '';
   localPlayer.emoteUntil = 0;
-  setAppearance(localPlayer, profile);
+  if (!previous) setAppearance(localPlayer, profile);
   await sdk.set(playerRef, plain(localPlayer));
   guard.throwIfAborted();
   cache.players[id] = plain(localPlayer);
@@ -301,11 +307,24 @@ async function enter(
       .slice(-120);
     return identifyHost(state);
   }
+  function snapshot() {
+    const view = visibleState(currentState(), now());
+    // Keep disconnected profiles out of gameplay, but keep their seats visible to the host.
+    if (meta.creatorId === id)
+      view.connections = Object.values(cache.players)
+        .filter((p) => p?.id)
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          count: Object.keys(cache.presence[p.id] || {}).length,
+        }));
+    return view;
+  }
   function emit() {
     if (!ready || closed || emitTimer) return;
     emitTimer = setTimeout(() => {
       emitTimer = null;
-      if (!closed) onState(visibleState(currentState(), now()));
+      if (!closed) onState(snapshot());
     }, 32);
   }
   function networkError(error) {
@@ -770,7 +789,7 @@ async function enter(
   }
   await firstJoin;
   guard.throwIfAborted();
-  const initialState = visibleState(currentState(), now());
+  const initialState = snapshot();
   if (!initialState.players.some((p) => p.id === id) || (createEvent && initialState.hostId !== id))
     throw Error('입장 상태를 확인할 수 없어요. 다시 시도해 주세요.');
   party = firebaseParty({ sdk, at, id, connectionId, host: meta.creatorId === id, now });
@@ -783,6 +802,7 @@ async function enter(
     id,
     mode: 'firebase',
     initialState,
+    restoredProfile: previous ? { name: localPlayer.name, ...normalizeLook(localPlayer) } : null,
     persistentAuth,
     party,
     close,

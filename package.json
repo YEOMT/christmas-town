@@ -1,6 +1,6 @@
 {
   "name": "christmas-town",
-  "version": "4.0.5",
+  "version": "4.0.6",
   "private": true,
   "type": "module",
   "engines": {
@@ -12,7 +12,11 @@
     "build:standalone": "node scripts/build.mjs",
     "test:e2e": "node tests/touch.mjs",
     "test:visual": "node tests/touch.mjs --visual",
-    "test:rules": "node tests/local-emulator.mjs",
+    "check:firebase": "node scripts/check-firebase.mjs",
+    "test:rules": "node scripts/check-firebase.mjs && node tests/local-emulator.mjs",
+    "test:carols": "node tests/carols-browser.mjs",
+    "test:fb-ui": "node tests/local-emulator.mjs --slow",
+    "test:crowd": "node tests/local-emulator.mjs --crowd",
     "test:room": "node tests/online-room.mjs",
     "test:tree": "node tests/tree-editor.mjs",
     "test:models": "node tests/model-wardrobe.mjs",

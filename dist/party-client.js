@@ -85,7 +85,8 @@ export function journeySession({
   setScene,
   setGate,
   invite,
-  setReading,
+  setMusicStage = () => {},
+  mountMusic = () => {},
   effects,
   showError,
 }) {
@@ -160,9 +161,19 @@ export function journeySession({
     players().filter(
       (p) => !snap?.state?.config.gated || snap.visits?.[p.id] === snap.state.sessionId,
     );
+  function attendance() {
+    const joined = new Map(present().map((p) => [p.id, p]));
+    return (getTown().connections || players().map((p) => ({ ...p, count: 1 })))
+      .filter((p) => p.id !== id || solo)
+      .map((p) => ({
+        ...p,
+        ...joined.get(p.id),
+        entered: joined.has(p.id) || snap?.visits?.[p.id] === snap?.state?.sessionId,
+      }));
+  }
   const rosterTag = () =>
-    present()
-      .map((p) => p.id + p.name)
+    attendance()
+      .map((p) => [p.id, p.name, p.count, p.entered].join(':'))
       .join('|');
   const msg = (e) =>
     /permission[_ -]denied/i.test([e?.code, e?.message, e].join(' '))
@@ -186,16 +197,19 @@ export function journeySession({
   // starts, the authoritative party snapshot contains the assignments.
   const lobbyKey = 'christmas-town:seating:' + room;
   function rememberTeams() {
-    if (!host || solo || snap?.state?.phase !== 'lobby') return;
+    if (!host || solo || !snap?.control || snap?.state?.phase !== 'lobby') return;
     try {
-      sessionStorage.setItem(
-        lobbyKey,
-        JSON.stringify({ session: snap.state.sessionId, teams: draft.teams }),
-      );
+      const cache = JSON.stringify({
+        session: snap.state.sessionId,
+        teams: draft.teams,
+        manual: draft.manual,
+      });
+      sessionStorage.setItem(lobbyKey, cache);
+      localStorage.setItem(lobbyKey, cache);
     } catch {}
   }
   function fillTeams(shuffle = false) {
-    const visitors = present().filter((p) => p.id !== id || solo);
+    const visitors = attendance().filter((p) => p.entered);
     if (shuffle)
       for (let i = visitors.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
@@ -223,6 +237,7 @@ export function journeySession({
       solo,
       room,
       players: present(),
+      attendance: host ? attendance() : [],
       draft,
       stored: snap?.state,
       ownChoice: ownAnswer?.choice,
@@ -243,7 +258,7 @@ export function journeySession({
     board = null;
     modal.close();
     modal.replaceChildren();
-    setReading(false);
+    setMusicStage('');
     setScene(false);
   }
   function show(which) {
@@ -262,7 +277,7 @@ export function journeySession({
     if (s?.phase === 'ready' && s.gameId === 'gifts') warmScenery('crane');
     modal.dataset.phase = view === 'setup' ? 'setup' : s.phase;
     modal.dataset.role = solo ? 'solo' : host ? 'host' : 'player';
-    if (s?.phase === 'result') lastPlayers = rosterTag();
+    if (['result', 'board'].includes(s?.phase)) lastPlayers = rosterTag();
     if (s?.phase === 'lobby') {
       fillTeams();
       rememberTeams();
@@ -284,16 +299,19 @@ export function journeySession({
     const ctx = context();
     if (s?.phase === 'epilogue') stopShow();
     if (view === 'setup') {
+      setMusicStage('setup');
       lastPlayers = '';
       modal.innerHTML = setupPage(ctx) + '<div class="jy-notice" role="status"></div>';
     } else {
       const reading = ['verse', 'prologue', 'epilogue'].includes(s.phase);
-      setReading(
-        reading ||
-          s.phase === 'awards' ||
-          s.phase === 'closed' ||
-          (!!s.roster[id] && s.phase === 'game') ||
-          !host,
+      setMusicStage(
+        s.phase === 'ready' && runner.practicing()
+          ? 'practice'
+          : s.phase === 'epilogue'
+            ? s.closingStep === 'verse'
+              ? 'john'
+              : s.closingStep
+            : s.phase,
       );
       const mode = reading ? 'story' : s.phase === 'board' ? 'board' : 'stage';
       if (lastKey !== s.phaseId) {
@@ -348,7 +366,11 @@ export function journeySession({
       const drawer = q('.jy-manage');
       drawer.hidden = !manage || !ctx.control;
       q('main').inert = q('footer').inert = !drawer.hidden;
-      if (!drawer.hidden) drawer.innerHTML = managePanel(s);
+      if (!drawer.hidden) {
+        drawer.innerHTML = managePanel(s);
+        if (!editing) mountMusic(drawer);
+      }
+      if (!host && s.phase === 'lobby') mountMusic(q('.jy-wait'));
       if (s.paused)
         panel.insertAdjacentHTML(
           'afterbegin',
@@ -539,7 +561,7 @@ export function journeySession({
   function tick() {
     if (
       view === 'party' &&
-      ['lobby', 'result'].includes(snap?.state?.phase) &&
+      ['lobby', 'result', 'board'].includes(snap?.state?.phase) &&
       lastPlayers !== rosterTag()
     )
       render();
@@ -620,6 +642,7 @@ export function journeySession({
     if (action === 'begin') {
       if (busy) return;
       draft.teams = {};
+      draft.manual = false;
       if (solo) fillTeams();
       busy = true;
       try {
@@ -634,9 +657,22 @@ export function journeySession({
       }
       return;
     }
-    if (action === 'next' && s?.phase === 'lobby')
+    if (action === 'next' && s?.phase === 'lobby') {
+      const missing = attendance().filter((p) => !p.count && p.entered);
+      if (
+        missing.length &&
+        !confirm(
+          '재연결 중인 ' +
+            missing.length +
+            '명은 돌아온 뒤 다음 장부터 지정한 팀에 참여해요. 시작할까요?',
+        )
+      )
+        return;
       return command({ type: 'next', teams: { ...draft.teams } });
+    }
     if (action === 'shuffle') {
+      if (draft.manual && !confirm('직접 편성한 팀이 바뀝니다. 팀을 섞을까요?')) return;
+      draft.manual = false;
       fillTeams(true);
       return render();
     }
@@ -666,13 +702,15 @@ export function journeySession({
       manage = !manage;
       return render();
     }
-    if (action === 'practice')
-      return runner.practice(s, () => {
+    if (action === 'practice') {
+      setMusicStage('practice');
+      return runner.practice(s, (finished) => {
         if (snap.state.phaseId === s.phaseId) {
-          practiceKey = s.phaseId;
+          if (finished) practiceKey = s.phaseId;
           render();
         }
       });
+    }
     if (['route-normal', 'route-shortcut'].includes(action))
       return submit('rolls', { ok: true, route: action.slice(6) });
     if (action === 'roll') return submit('rolls', { ok: true });
@@ -759,6 +797,7 @@ export function journeySession({
     const el = e.target;
     if (el.dataset.player) {
       draft.teams[el.dataset.player] = el.value;
+      draft.manual = true;
       render();
       return;
     }
@@ -800,9 +839,15 @@ export function journeySession({
       snap?.state?.sessionId !== next.state.sessionId
     ) {
       draft.teams = {};
+      draft.manual = false;
       try {
-        const cached = JSON.parse(sessionStorage.getItem(lobbyKey));
-        if (cached?.session === next.state.sessionId && cached.teams) draft.teams = cached.teams;
+        const cached = JSON.parse(
+          localStorage.getItem(lobbyKey) || sessionStorage.getItem(lobbyKey),
+        );
+        if (cached?.session === next.state.sessionId && cached.teams) {
+          draft.teams = cached.teams;
+          draft.manual = !!cached.manual;
+        }
       } catch {}
     }
     if (next.state && next.state.config?.edition !== 404 && next.state.phase !== 'closed') {

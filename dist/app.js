@@ -2,12 +2,12 @@ import { journeySession } from './party-client.js';
 import { GAMES4 } from './party-core.js';
 import { openSnowGame, snowThumbnail } from './snow-games.js';
 let partyBridge,
-  inJourney = false,
-  readingOnly = false;
+  inJourney = false;
 import { asset } from './local-assets.js';
 import { createWorld } from './walk-world.js';
 import { drawPortrait } from './avatar.js';
 import { GAMES, openGame } from './games.js';
+import { FIREBASE_JOIN_TIMEOUT_MS } from './firebase-config.js';
 import { connectTown, townBackend, getEventInfo } from './town-net.js';
 import { CHURCH_NAME, travelStops, WIDTH, HEIGHT } from './winter-map.js';
 import { openWardrobe } from './wardrobe.js';
@@ -22,7 +22,7 @@ import {
   renderInviteQR,
   EVENT_ROOM,
 } from './room-entry.js';
-import { createCarolAudio, carolTitle } from './carol-audio.js';
+import { createCarolAudio, musicSettings, carolTitle } from './carol-audio.js';
 import { createTreeEditor, treeStudio } from './tree-decorations.js';
 import { TREE_LABELS as labels, TREE_COLORS as paints } from './tree-layout.js';
 import { recordPoints, isBetterRecord, ARCADE_SCORE_TARGETS, formatRecord } from './score-rules.js';
@@ -363,7 +363,7 @@ function settings() {
         settings();
       },
     ],
-    [music.enabled() ? '음악 끄기' : '음악 켜기', 'music', toggleMusic],
+    [music.enabled() ? '음악 끄기' : '음악 켜기', 'music', toggleMusic, 'settings-music'],
     ['이용 안내', 'circle-help', () => showHelp(true)],
   );
   showActions(
@@ -375,6 +375,7 @@ function settings() {
       ($('village').dataset.render === 'map' ? '간편 지도' : '3D 마을') +
       '로 보고 있어요.</p>',
   );
+  mountMusic($('dialog-body'), false);
 }
 function effectsMuted() {
   try {
@@ -1620,6 +1621,72 @@ async function mountInvite(card, large = false) {
   };
   if (connection?.mode === 'peer') connectionUI();
 }
+function updateInvitation() {
+  const node = document.querySelector('.event-projector .event-guests');
+  if (!node) return;
+  const all = state.connections || state.players.map((p) => ({ ...p, count: 1 }));
+  const visitors = all.filter((p) => p.id !== state.hostId);
+  const total = visitors.filter((p) => p.count).length;
+  const markup =
+    '<h3>진행자 1명 · 참가자 ' +
+    total +
+    '명</h3><ul>' +
+    visitors
+      .map(
+        (p) =>
+          '<li class="' +
+          (!p.count ? 'offline' : '') +
+          '">' +
+          esc(p.name) +
+          (p.count > 1
+            ? ' <small>중복 접속 ' + p.count + '</small>'
+            : !p.count
+              ? ' <small>재연결 중</small>'
+              : '') +
+          '</li>',
+      )
+      .join('') +
+    '</ul>';
+  if (node.dataset.version !== markup) {
+    node.innerHTML = markup;
+    node.dataset.version = markup;
+  }
+}
+let screenLock,
+  requestingLock = false;
+async function maintainScreen() {
+  if (
+    !host() ||
+    soloPreview ||
+    !isSecureContext ||
+    document.hidden ||
+    state.closed ||
+    !navigator.wakeLock
+  ) {
+    screenLock?.release().catch(() => {});
+    return;
+  }
+  if (requestingLock || (screenLock && !screenLock.released)) return;
+  requestingLock = true;
+  try {
+    const lock = await navigator.wakeLock.request('screen');
+    screenLock = lock;
+    lock.addEventListener(
+      'release',
+      () => {
+        if (screenLock === lock) screenLock = null;
+      },
+      { once: true },
+    );
+    if (document.hidden || state.closed) await lock.release();
+  } catch {
+  } finally {
+    requestingLock = false;
+  }
+}
+document.addEventListener('visibilitychange', maintainScreen);
+window.addEventListener('pageshow', maintainScreen);
+window.addEventListener('pagehide', () => screenLock?.release().catch(() => {}));
 function projectInvite(url) {
   const sheet = document.createElement('dialog');
   sheet.className = 'event-projector';
@@ -1629,10 +1696,12 @@ function projectInvite(url) {
     esc(eventName()) +
     '</h2><p>휴대폰 카메라로 방에 입장하세요</p><p data-invite-warning hidden role="status"></p><div class="event-qr-image" aria-label="참가자 입장 QR 코드"></div><p>' +
     esc(room) +
-    ' · <span data-live-count></span>명 접속</p><button type="button">진행 화면으로</button></div>';
+    ' · <span data-live-count></span>명 접속</p><button type="button">진행 화면으로</button></div><aside class="event-guests"></aside>';
   sheet.querySelector('[data-live-count]').textContent = state.players.length;
   document.body.append(sheet);
   sheet.showModal();
+  updateInvitation();
+  maintainScreen();
   const box = sheet.querySelector('.event-qr-image');
   try {
     renderInviteQR(box, url, 800);
@@ -1903,6 +1972,12 @@ function areaCounts() {
     .join(' · ');
 }
 function visitJourney() {
+  if (
+    partyBridge?.isOpen() &&
+    gameSession &&
+    !confirm('지금 경기를 나가면 진행 중인 기록은 저장되지 않아요. 여정에 참여할까요?')
+  )
+    return;
   dismiss();
   dismissHint();
   if (partyBridge?.isOpen()) return openJourney();
@@ -1910,6 +1985,35 @@ function visitJourney() {
   world.go('journey', false);
 }
 $('journey-invite').onclick = visitJourney;
+// A modal makes the village and its controls inert. Keep the call inside the top dialog.
+const journeyCall = document.createElement('button');
+journeyCall.type = 'button';
+journeyCall.className = 'journey-call';
+journeyCall.textContent = '언약의 여정 참여하기 ›';
+journeyCall.onclick = visitJourney;
+function updateCall() {
+  const target = Array.from(document.querySelectorAll('dialog[open]')).at(-1);
+  if (!target || target.classList.contains('jy') || inJourney || $('journey-invite').hidden) {
+    if (journeyCall.parentNode) journeyCall.remove();
+  } else if (journeyCall.parentNode !== target) target.append(journeyCall);
+}
+new MutationObserver((records) => {
+  if (
+    !$('journey-invite').hidden &&
+    records.some(
+      (r) =>
+        r.type === 'attributes' ||
+        r.target === document.body ||
+        r.target === journeyCall.parentNode,
+    )
+  )
+    updateCall();
+}).observe(document.body, {
+  childList: true,
+  subtree: true,
+  attributes: true,
+  attributeFilter: ['open'],
+});
 function openJourney() {
   if (!partyBridge || (!host() && !soloPreview && !partyBridge.isOpen()))
     return toast('진행자가 여정관을 열면 입장할 수 있어요.');
@@ -2388,6 +2492,8 @@ function onState(next) {
     const count = String(next.players.length);
     if (el.textContent !== count) el.textContent = count;
   });
+  updateInvitation();
+  if (next.closed) maintainScreen();
   const me = self();
   avoidDuplicateName(me);
   const travel = next.travel;
@@ -2617,12 +2723,58 @@ $('travel-open').onclick = showTravel;
 function soundUI(enabled) {
   window.dispatchEvent(new CustomEvent('town:music', { detail: { enabled } }));
 }
+let audioKey;
 const music = createCarolAudio({
-  preference: read('town-music-preference', null),
+  preference: false,
   onChange: soundUI,
 });
+function setMusicRole(role) {
+  const settings = musicSettings(role, read);
+  audioKey = settings.key;
+  music.volume(settings.volume);
+  music.preference(settings.enabled);
+  pauseMusic();
+}
+function saveMusic() {
+  if (audioKey) save(audioKey, { enabled: music.enabled(), volume: music.volume() });
+}
+function mountMusic(container, withToggle = true) {
+  if (!container) return;
+  const group = document.createElement('div');
+  group.className = 'carol-level';
+  group.innerHTML =
+    (withToggle ? '<button type="button"></button>' : '<span>음악</span>') +
+    '<input aria-label="배경 음악 음량" type="range" min="0" max="100"><output></output>';
+  const slider = group.querySelector('input'),
+    button = group.querySelector('button');
+  function refresh() {
+    slider.value = Math.round(music.volume() * 100);
+    group.querySelector('output').textContent = slider.value + '%';
+    if (button) {
+      button.textContent = music.enabled() ? '음악 끄기' : '음악 켜기';
+      button.setAttribute('aria-pressed', String(music.enabled()));
+    }
+  }
+  if (button)
+    button.onclick = async () => {
+      await toggleMusic();
+      refresh();
+    };
+  slider.oninput = () => {
+    music.volume(+slider.value / 100);
+    if (!music.enabled() && slider.valueAsNumber > 0) {
+      music.preference(true);
+      const toggle = $('settings-music');
+      if (toggle) toggle.lastChild.textContent = '음악 끄기';
+    }
+    saveMusic();
+    refresh();
+  };
+  refresh();
+  container.append(group);
+}
 function pauseMusic() {
-  music.pause(document.hidden || !!gameSession || (inJourney && readingOnly));
+  music.pause(document.hidden || !!gameSession);
 }
 document.addEventListener('visibilitychange', pauseMusic);
 window.addEventListener('pageshow', pauseMusic);
@@ -2637,10 +2789,12 @@ window.addEventListener('pointerdown', unlockMusic, { capture: true, passive: tr
 window.addEventListener('keydown', unlockMusic, { capture: true });
 async function toggleMusic() {
   const enabled = !music.enabled();
+  if (enabled && !music.volume()) music.volume(0.65);
   music.preference(enabled);
-  save('town-music-preference', enabled);
+  saveMusic();
   if (enabled && !(await music.unlock())) toast('이 기기에서 음악을 재생할 수 없어요.');
   if (currentModal === 'menu') showTownMenu();
+  if (currentModal === 'settings') settings();
 }
 soundUI(music.enabled());
 icons();
@@ -2737,12 +2891,18 @@ while (!connection) {
   inviteChoice = 0;
   let deadline;
   try {
+    const timeout = (fallback) =>
+      townBackend() === 'firebase'
+        ? FIREBASE_JOIN_TIMEOUT_MS + 1000
+        : townBackend() === 'peer'
+          ? 16000
+          : fallback;
     let name = choice.createEvent?.name || '';
     if (!choice.createEvent && !soloPreview) {
       loadingStep('초대받은 모임을 확인하고 있어요…');
       name = (
         await getEventInfo(room, {
-          signal: AbortSignal.timeout(townBackend() === 'peer' ? 16000 : 9000),
+          signal: AbortSignal.timeout(timeout(9000)),
         })
       ).name;
     }
@@ -2751,12 +2911,20 @@ while (!connection) {
       !(choice.solo ? read('town-wardrobe-completed-v2', false) : read(key, false))
     ) {
       loadingStep('');
-      await showProfile(true, name);
+      document.body.classList.toggle(
+        'qr-entry',
+        !choice.createEvent && !soloPreview && townBackend() === 'firebase',
+      );
+      try {
+        await showProfile(true, name);
+      } finally {
+        document.body.classList.remove('qr-entry');
+      }
       choice.confirmed = true;
       performance.mark('town:profileConfirmed');
     }
     loadingStep(soloPreview ? '마을에 입장 중…' : name + ' · 입장 중…');
-    deadline = setTimeout(() => stop.abort(), townBackend() === 'peer' ? 16000 : 11000);
+    deadline = setTimeout(() => stop.abort(), timeout(11000));
     let first;
     const result = await connectTown({
       room,
@@ -2782,6 +2950,10 @@ while (!connection) {
       throw Error('입장이 지연되고 있어요. 연결을 확인하고 다시 시도해 주세요.');
     }
     connection = result;
+    if (result.restoredProfile) {
+      profile = result.restoredProfile;
+      save('town-appearance', profile);
+    }
     clearTimeout(deadline);
     performance.mark('town:roomJoined');
     save(key, true);
@@ -2797,6 +2969,8 @@ while (!connection) {
     } catch {}
     refreshProfile();
     onState(result.initialState || first || state);
+    setMusicRole(soloPreview ? 'solo' : host() ? 'host' : 'guest');
+    maintainScreen();
     partyBridge = journeySession({
       connection,
       solo: soloPreview,
@@ -2807,6 +2981,7 @@ while (!connection) {
       showError: toast,
       setGate(open) {
         $('journey-invite').hidden = !open || host() || soloPreview;
+        updateCall();
       },
       async invite(code) {
         const a = new URL(location.href);
@@ -2822,14 +2997,13 @@ while (!connection) {
         if (targets.reachable && code.isConnected && window.QRCode)
           renderInviteQR(code, targets.urls[inviteChoice] || targets.urls[0], 432);
       },
-      setReading(v) {
-        if (v !== readingOnly) {
-          readingOnly = v;
-          pauseMusic();
-        }
+      setMusicStage(stage) {
+        music.stage(stage);
       },
+      mountMusic,
       setScene(active) {
         inJourney = active;
+        updateCall();
         if (active) {
           journey = null;
           dismissHint();

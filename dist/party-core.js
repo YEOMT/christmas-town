@@ -237,7 +237,9 @@ function addNew(s, players, hostId) {
   for (const p of players) {
     if (s.retired?.[p.id] || p.id === hostId || s.spectators.includes(p.id) || s.participants[p.id])
       continue;
-    const i = counts.indexOf(Math.min(...counts));
+    const reserved = s.reserved?.[p.id];
+    const i = /^t[0-3]$/.test(reserved) ? Number(reserved[1]) : counts.indexOf(Math.min(...counts));
+    if (reserved) delete s.reserved[p.id];
     s.participants[p.id] = { name: p.name, look: normalizeLook(p), team: 't' + i };
     counts[i]++;
   }
@@ -595,6 +597,11 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
           },
         ]),
       );
+      // Offline seats do not enter a scoring denominator until a later chapter.
+      const reserved = Object.entries(cmd.teams).filter(
+        ([uid, team]) => uid !== hostId && !s.participants[uid] && /^t[0-3]$/.test(team),
+      );
+      if (reserved.length) s.reserved = Object.fromEntries(reserved);
       s.spectators = [hostId];
       era(s, players, hostId);
       break;

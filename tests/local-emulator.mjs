@@ -81,7 +81,12 @@ async function start() {
 }
 const emulator = await start();
 try {
-  if (process.env.PARTY_BROWSER_ONLY === '1') await import('./party-browser.mjs');
+  if (
+    process.argv.includes('--slow') ||
+    process.argv.includes('--crowd') ||
+    process.env.PARTY_BROWSER_ONLY === '1'
+  )
+    await import('./party-browser.mjs');
   else {
     await import('./host-ribbons-rules.emulator.mjs');
     await import('./tree-rules.emulator.mjs');

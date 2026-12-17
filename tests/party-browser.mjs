@@ -58,7 +58,7 @@ const errors = [],
   external = [];
 const screen = async (p, label) => {
   await p.waitForTimeout(450);
-  await p.screenshot({ path: 'test-results/405/net-' + label + '.jpg', quality: 91 });
+  await p.screenshot({ path: 'test-results/406/net-' + label + '.jpg', quality: 91 });
 };
 const openPage = async (uid, width, height) => {
   const p = await browser.newPage({
@@ -104,6 +104,7 @@ const openPage = async (uid, width, height) => {
     });
     ws.onClose(() => socket.terminate());
   });
+  let slow = process.argv.includes('--slow') && ['partyHost', 'partyGuest'].includes(uid);
   await p.route('**/*', async (r) => {
     const url = new URL(r.request().url());
     if (!url.href.startsWith(home)) {
@@ -112,10 +113,29 @@ const openPage = async (uid, width, height) => {
     }
     const rel = url.pathname.slice(new URL(home).pathname.length) || 'index.html';
     const file = new URL(rel, root);
+    if (process.argv.includes('--crowd') && rel === 'index.html' && uid !== 'partyHost')
+      return r.fulfill({
+        contentType: 'text/html',
+        body: '<!doctype html><title>QR guest</title>',
+      });
     if (!file.href.startsWith(root.href)) return r.abort();
     const js = (body) => r.fulfill({ body, contentType: 'text/javascript' });
+    if (process.argv.includes('--crowd') && rel === 'party-client.js')
+      return js(
+        (await readFile(file, 'utf8')).replace(
+          'const stop = net.subscribe',
+          'window.hostSnap=()=>snap; const stop = net.subscribe',
+        ),
+      );
     if (uid !== 'partyHost' && rel === 'covenant-host.js') errors.push('guest loaded private bank');
-    if (rel === 'mock-sdk.js') return js(sdk);
+    if (rel === 'mock-sdk.js') {
+      if (slow) {
+        slow = false;
+        await new Promise((resolve) => setTimeout(resolve, 11000));
+        console.log('Simulated 11s cold start', uid);
+      }
+      return js(sdk);
+    }
     if (rel === 'firebase-config.js') {
       const source = await readFile(file, 'utf8');
       return js(
@@ -148,8 +168,8 @@ const enter = async (p, name) => {
   await p.locator('.wardrobe-submit').tap();
   await p.waitForFunction(() => performance.getEntriesByName('town:sceneReady').length);
 };
-try {
-  await mkdir('test-results/405', { recursive: true });
+async function smallRoom() {
+  await mkdir('test-results/406', { recursive: true });
   const h = await openPage('partyHost', 1366, 768);
   await h.goto(home + '?via=firebase');
   await h.locator('[data-view=create]').tap();
@@ -164,17 +184,51 @@ try {
   const g = await openPage('partyGuest', 390, 844);
   await g.goto(invitation);
   assert.equal(await g.locator('#starting a').getAttribute('href'), invitation);
+  await g.locator('.wardrobe-name input').waitFor();
+  await screen(g, 'qr-first');
+  await g.locator('.wardrobe-tabs').waitFor({ state: 'hidden' });
   await enter(g, '은하별');
   await h.locator('#online').filter({ hasText: '2명' }).waitFor({ state: 'attached' });
+  await g.locator('#chat-open').tap();
   await h.locator('#host-party').tap();
   await screen(h, 'setup');
   await click(h, 'begin');
   await g.locator('#journey-invite').waitFor();
   assert.equal(await g.locator('dialog.jy[open]').count(), 0);
-  await g.locator('#journey-invite').tap();
+  await g.locator('#town-dialog[open] .journey-call').waitFor();
+  await screen(g, 'chat-invite');
+  await g.locator('.journey-call').tap();
   await text(g, '입장 완료');
   await text(h, '은하별');
   assert.equal(await h.locator('[data-player=partyGuest]').inputValue(), 't0');
+  await click(h, 'manage');
+  const control = h.locator('.jy-manage .carol-level button');
+  assert.equal(await control.innerText(), '음악 끄기');
+  await h.locator('.jy-manage [data-do=manage]').tap();
+  const guestAudio = g.locator('.carol-level button');
+  assert.equal(await guestAudio.innerText(), '음악 켜기');
+  await guestAudio.tap();
+  await g.locator('.carol-level input').fill('32');
+  await guestAudio.tap();
+  assert.deepEqual(await g.evaluate(() => JSON.parse(localStorage.getItem('town-carol:guest'))), {
+    enabled: false,
+    volume: 0.32,
+  });
+  if (process.argv.includes('--slow')) {
+    await h.evaluate(async () => {
+      const db = await import('./mock-sdk.js');
+      db.goOffline(db.getDatabase());
+    });
+    await h.waitForTimeout(1200);
+    await h.evaluate(async () => {
+      const db = await import('./mock-sdk.js');
+      db.goOnline(db.getDatabase());
+    });
+    await h.locator('[data-do=next]:enabled').waitFor();
+    await h.waitForTimeout(800);
+    assert.equal(await h.locator('[data-player=partyGuest]').inputValue(), 't0');
+    console.log('Host survived temporary transport loss');
+  }
   await screen(h, 'teams');
   await screen(g, 'lobby-guest');
   await click(h, 'next');
@@ -182,7 +236,7 @@ try {
   console.log('QR, host and guest OK');
   await screen(g, 'prologue');
   await click(h, 'next');
-  await text(g, '창세기 3:6');
+  await Promise.all([text(h, '창세기 3:6'), text(g, '창세기 3:6')]);
   assert.equal(
     await h.locator('section.cj-page').innerText(),
     await g.locator('section.cj-page').innerText(),
@@ -194,6 +248,10 @@ try {
   await screen(g, 'quiz-guest');
   await g.reload();
   await text(g, '답변 접수 완료');
+  assert.deepEqual(await g.evaluate(() => JSON.parse(localStorage.getItem('town-carol:guest'))), {
+    enabled: false,
+    volume: 0.32,
+  });
   assert.ok(await g.locator('[data-do=answer-0]').isDisabled());
   await h.reload();
   await text(h, '1 / 1명 응답');
@@ -334,8 +392,16 @@ try {
   console.log(
     'PASS party-browser: actual QR, three Chrome contexts, replacement approved, retired phone rejoined as viewer, shared text, quiz answers + reload, one roll + reload, in-play refresh, technical result, no second attempt, village return',
   );
+}
+try {
+  if (process.argv.includes('--crowd')) {
+    const { rehearsal } = await import('./crowd406.mjs');
+    await rehearsal({ browser, openPage, home, enter, click, text });
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+  } else await smallRoom();
 } catch (error) {
-  for (const c of browser.contexts())
+  for (const c of browser.contexts().slice(0, 1))
     for (const p of c.pages())
       console.error(
         (

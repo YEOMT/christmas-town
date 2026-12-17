@@ -604,6 +604,7 @@ function runWardrobe(profile, first, onSave, eventName) {
     if (first)
       footer.append(
         button('wardrobe-edit', '캐릭터 꾸미기', () => {
+          modal.classList.add('expanded');
           selectTab(0, true);
           fields.querySelector('button')?.focus();
         }),

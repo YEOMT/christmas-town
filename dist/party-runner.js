@@ -5,7 +5,8 @@ import { openSnowGame } from './snow-games.js';
 // The claim is written BEFORE the first frame. Never launch from an observed claim:
 // it can be a different tab or a refresh of an interrupted attempt.
 export function gameRunner(net, id, getProfile, notice) {
-  let active,
+  let practicing = false,
+    active,
     launching = '',
     retry,
     tryAfter = 0,
@@ -38,6 +39,7 @@ export function gameRunner(net, id, getProfile, notice) {
   function run(s, practice, done) {
     const g = activeGame(s);
     let completed = false;
+    practicing = practice;
     const options = {
       id: g.id,
       seed: s.seed ?? 1,
@@ -50,10 +52,12 @@ export function gameRunner(net, id, getProfile, notice) {
       round: { startsAt: s.startsAt, endsAt: s.endsAt, id: s.phaseId, layoutSeed: s.seed },
       onFinish: (result) => {
         completed = true;
+        practicing = false;
         return done(result);
       },
       onClose: () => {
         active = null;
+        if (practice && !completed && phase === s.phaseId) done();
         if (!practice && !completed && phase === s.phaseId)
           done({
             status: 'left',
@@ -177,12 +181,13 @@ export function gameRunner(net, id, getProfile, notice) {
       });
   }
   return {
+    practicing: () => !!active && practicing,
     sync,
     reset,
     practice(s, done) {
       if (!active)
-        run(s, true, () => {
-          done();
+        run(s, true, (result) => {
+          done(!!result);
           return { ok: true };
         });
     },
