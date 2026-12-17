@@ -1,113 +1,153 @@
-// Render both arrangements with Chrome's Web Audio engine. No speakers or microphone.
+// Real Chrome decode and native loop. Verify node lifetime without relying on system volume.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 const browser = await chromium.launch({ channel: 'chrome' });
 try {
-  const js = await readFile('dist/carol-audio.js', 'utf8');
-  await mkdir('test-results/406', { recursive: true });
   for (const role of ['host', 'guest']) {
     const p = await browser.newPage({
       viewport: role === 'host' ? { width: 1366, height: 768 } : { width: 390, height: 844 },
     });
-    await p.route('https://audio.test/**', (route) =>
-      route.request().url().endsWith('js')
-        ? route.fulfill({ contentType: 'text/javascript', body: js })
-        : route.fulfill({ contentType: 'text/html', body: '<button>Start</button>' }),
-    );
+    let downloads = 0;
+    await p.route('https://audio.test/**', async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/')
+        return route.fulfill({ contentType: 'text/html', body: '<button>Start</button>' });
+      if (!['/carol-audio.js', '/local-assets.js', '/assets/first-noel.m4a'].includes(path))
+        return route.abort();
+      const audio = path.endsWith('m4a');
+      if (audio) downloads++;
+      return route.fulfill({
+        contentType: audio ? 'audio/mp4' : 'text/javascript',
+        body: await readFile('dist' + path),
+      });
+    });
     await p.goto('https://audio.test/');
     await p.evaluate(async (role) => {
       const { createCarolAudio, musicSettings } = await import('./carol-audio.js');
-      const settings = musicSettings(role, (k, d) => JSON.parse(localStorage.getItem(k)) ?? d);
-      window.player = createCarolAudio({ preference: settings.enabled });
+      const settings = musicSettings(role, (k, d) => d);
+      window.records = [];
+      window.oscs = 0;
+      class Monitor extends AudioContext {
+        createBufferSource() {
+          const src = super.createBufferSource();
+          const entry = { src };
+          records.push(entry);
+          const connect = src.connect.bind(src),
+            stop = src.stop.bind(src),
+            start = src.start.bind(src);
+          src.connect = (bus) => {
+            entry.bus = bus;
+            return connect(bus);
+          };
+          src.stop = () => {
+            entry.stopped = true;
+            stop();
+          };
+          src.start = (when, offset) => {
+            entry.offset = offset;
+            start(when, offset);
+          };
+          return src;
+        }
+        createOscillator() {
+          window.oscs++;
+          return super.createOscillator();
+        }
+      }
+      window.player = createCarolAudio({ Audio: Monitor, preference: settings.enabled });
       document.querySelector('button').onclick = async () => {
         await player.unlock();
         window.started = true;
-      };
-      window.render = async (stage) => {
-        const rate = 24000,
-          duration = 76;
-        const engine = new OfflineAudioContext(1, duration * rate, rate);
-        let pump,
-          clock = 0;
-        class Audio {
-          constructor() {
-            return new Proxy(engine, {
-              get(target, k) {
-                if (k === 'currentTime') return clock;
-                if (k === 'state') return 'running';
-                const v = Reflect.get(target, k);
-                return typeof v === 'function' ? v.bind(target) : v;
-              },
-            });
-          }
-        }
-        const music = createCarolAudio({
-          Audio,
-          preference: true,
-          setTimer: (f) => ((pump = f), 1),
-        });
-        music.stage(stage);
-        await music.unlock();
-        for (clock = 0; clock < duration; clock += 0.09) pump();
-        const samples = (await engine.startRendering()).getChannelData(0);
-        let peak = 0,
-          quietest = 1;
-        for (let i = 0; i < samples.length; i += rate * 4) {
-          let energy = 0;
-          for (const v of samples.subarray(i, i + rate * 4)) {
-            peak = Math.max(peak, Math.abs(v));
-            energy += v * v;
-          }
-          quietest = Math.min(quietest, Math.sqrt(energy / (rate * 4)));
-        }
-        const slice = samples.slice(0, rate * 10);
-        const data = new Uint8Array(44 + slice.length * 2),
-          view = new DataView(data.buffer);
-        const str = (i, s) => data.set(new TextEncoder().encode(s), i);
-        const int = (i, v) => view.setUint32(i, v, true);
-        str(0, 'RIFF');
-        int(4, data.length - 8);
-        str(8, 'WAVEfmt ');
-        int(16, 16);
-        int(20, 65537);
-        int(24, rate);
-        int(28, 2 * rate);
-        int(32, 1048578);
-        str(36, 'data');
-        int(40, slice.length * 2);
-        slice.forEach((x, i) => view.setInt16(44 + i * 2, x * 32767, true));
-        const chunks = [];
-        for (let i = 0; i < data.length; i += 4096)
-          chunks.push(String.fromCharCode(...data.subarray(i, i + 4096)));
-        return { title: music.title, peak, quietest, clip: btoa(chunks.join('')) };
       };
     }, role);
     await p.click('button');
     await p.waitForFunction(() => window.started);
     assert.equal(await p.evaluate(() => player.enabled()), role === 'host');
-    const mix = await p.evaluate(async () => {
-      player.preference(true);
-      const titles = [player.title];
-      for (const phase of ['lobby', 'verse', 'quiz', 'game', 'awards', 'john', 'prayer', '']) {
-        player.stage(phase);
-        titles.push(player.title);
-      }
+    if (role === 'guest') {
+      assert.equal(downloads, 0);
+      await p.evaluate(() => player.preference(true));
+    }
+    await p.waitForFunction(() => records.length === 1);
+    const info = await p.evaluate(async () => {
+      const { src, bus } = records[0],
+        clip = src.buffer;
+      const test = new OfflineAudioContext(1, 48000, 24000);
+      const loop = test.createBufferSource();
+      loop.buffer = clip;
+      loop.loop = src.loop;
+      loop.connect(test.destination);
+      loop.start(0, clip.duration - 0.3);
+      const samples = (await test.startRendering()).getChannelData(0);
+      const peak = samples.slice(10000).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+      return [clip.duration, clip.numberOfChannels, src.loop, peak];
+    });
+    assert.ok(Math.abs(info[0] - 125.88) < 0.2 && info[1] === 2 && info[2] && info[3] > 0.001);
+    const level = () => p.evaluate(() => records[0].bus.gain.value);
+    await p.waitForTimeout(600);
+    const initial = await level();
+    assert.ok(initial > 0);
+    for (const stage of [
+      'lobby',
+      'verse',
+      'quiz',
+      'reveal',
+      'board',
+      'ready',
+      'game',
+      'result',
+      'awards',
+      'john',
+      'prayer',
+      'farewell',
+      '',
+    ]) {
+      await p.evaluate((stage) => {
+        player.area('cafe');
+        for (let i = 0; i < 10; i++) player.stage(stage);
+      }, stage);
+      await p.waitForTimeout(stage === 'john' ? 1650 : 530);
+      const factor = (await level()) / initial;
+      assert.ok(
+        Math.abs(
+          factor -
+            ({ verse: 0.2, ready: 0.68, game: 0, john: 0.055, prayer: 0, farewell: 0 }[stage] ?? 1),
+        ) < 0.015,
+        stage + ' ' + factor,
+      );
+    }
+    assert.deepEqual(await p.evaluate(() => [records.length, oscs, !!records[0].stopped]), [
+      1,
+      0,
+      false,
+    ]);
+    await p.evaluate(() => {
       player.pause(true);
       player.pause(false);
-      player.destroy();
-      return titles;
+      player.pause(false);
     });
-    assert.equal(mix[0], mix.at(-1));
-    assert.equal(new Set(mix.slice(1, -1)).size, 1);
-    assert.notEqual(mix[0], mix[1]);
-    const { title, peak, quietest, clip } = await p.evaluate(
-      (stage) => window.render(stage),
-      role === 'host' ? 'lobby' : '',
+    await p.waitForFunction(() => records.length === 2);
+    assert.ok(await p.evaluate(() => records[0].stopped && records[1].offset > 0));
+    await p.evaluate(() => player.area('church'));
+    await p.waitForFunction(() => oscs > 0);
+    assert.deepEqual(await p.evaluate(() => [player.title, records[1].stopped]), [
+      '고요한 밤 거룩한 밤',
+      true,
+    ]);
+    await p.evaluate(() => player.select('드럼'));
+    assert.equal(await p.evaluate(() => player.title), '기쁘다 구주 오셨네');
+    await p.evaluate(() => player.area('plaza'));
+    await p.waitForFunction(() => records.length === 3);
+    await p.evaluate(() => player.destroy());
+    assert.ok(await p.evaluate(() => records.every((r) => r.stopped)));
+    assert.equal(downloads, 1);
+    console.log(
+      'PASS',
+      role,
+      info,
+      'one fetch, continuous playback, scene gain, loop boundary, resume and chapel',
     );
-    assert.ok(peak < 0.94 && peak > 0.01 && quietest > 0.00001);
-    await writeFile('test-results/406/' + role + '.wav', Buffer.from(clip, 'base64'));
-    console.log('PASS', role, title, '76 s, peak', peak, 'minimum 4-second RMS', quietest);
+    await p.close();
   }
 } finally {
   await browser.close();

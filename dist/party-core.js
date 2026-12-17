@@ -382,10 +382,8 @@ export function teamNames(names) {
 export const SUBMISSION_GRACE = 15000;
 export function gameProgress(s, inputs = {}) {
   const all = Object.keys(s.roster);
-  const expected = all.filter(
-    (id) =>
-      s.attempts[id] && (s.gameId !== 'reaction' || s.readyIds == null || s.readyIds.includes(id)),
-  );
+  // Older active rooms may have a smaller set of issued attempts.
+  const expected = all.filter((id) => s.attempts[id]);
   const received = expected.filter((id) => inputs.results?.[id]?.attemptId === s.attempts[id]);
   return {
     expected,
@@ -398,10 +396,9 @@ export function beginGame(s, now) {
   change(s, 'game');
   s.startsAt = now + 4000;
   s.endsAt = s.startsAt + activeGame(s).seconds * 1000;
-  const eligible = Object.keys(s.roster).filter(
-    (id) => s.gameId !== 'reaction' || s.readyIds == null || s.readyIds.includes(id),
-  );
-  check(eligible.length, '준비한 참가자가 필요해요.');
+  const eligible = Object.keys(s.roster);
+  check(eligible.length, '참가자가 필요해요.');
+  s.readyIds = eligible; // Existing 404 clients read this field for reaction games.
   s.attempts = Object.fromEntries(eligible.map((u) => [u, key()]));
   s.seed = uint();
 }
@@ -536,7 +533,12 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
     s.review = false;
     for (const e of s.scoreEvents) if (e.roundId === s.roundId) e.void = true;
     if (s.stageKind !== 'bonus')
-      s.teams.forEach((t, i) => Object.assign(t, s.departure[i], { rollCount: 0 }));
+      s.teams.forEach((t, i) =>
+        Object.assign(t, s.departure[i], {
+          rollCount: 0,
+          shortcutReady: s.round < 5 && s.departure[i].shortcutReady,
+        }),
+      );
     recoverScores(s);
     audit(s.stageKind === 'bonus' ? '보너스 무효' : '이번 장 전체 무효');
     return s;
@@ -667,7 +669,6 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
       change(s, 'ready');
       break;
     case 'ready':
-      s.readyIds = Object.keys(s.roster).filter((u) => inputs.ready?.[u]?.ok === true);
       beginGame(s, now);
       break;
     case 'game':

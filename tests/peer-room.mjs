@@ -127,7 +127,6 @@ async function exerciseHall(host, guest) {
         command = 'process';
       } else assert.equal(p.travelTrace.at(-1), p.node);
     }
-    if (s.phase === 'ready') await submit('ready', { ok: true });
     if (s.phase === 'game') {
       games.push(s.gameId);
       const attemptId = s.attempts[visitor];

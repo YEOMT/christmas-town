@@ -140,18 +140,11 @@ try {
     await doIt(h, 'next');
   }
   await phase(g, 'ready');
-  await doIt(g, 'practice');
-  await g.locator('.snow-tap').tap();
-  await g.waitForTimeout(700);
-  await g.locator('.snow-tap').tap();
-  await g.getByText('돌아가기', { exact: true }).last().waitFor();
-  await g.waitForTimeout(720);
-  await g.locator('.snow-tap').tap();
-  await doIt(g, 'ready');
+  assert.equal(await g.locator('[data-do=practice],[data-do=ready]').count(), 0);
   await snap(h, 'pc-ready');
   await h.reload();
   await phase(h, 'ready');
-  await h.getByText('1 / 1명 준비됨', { exact: false }).first().waitFor();
+  await h.getByRole('button', { name: '게임 시작', exact: true }).waitFor();
   await doIt(h, 'manage');
   await doIt(h, 'abort');
   await g.locator('dialog.jy[open]').waitFor({ state: 'hidden' });

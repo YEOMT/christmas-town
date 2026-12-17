@@ -148,7 +148,6 @@ export function journeySession({
     personal = false,
     manage = false,
     timer,
-    practiceKey = '',
     sending = false,
     lastPlayers = '',
     closed = false,
@@ -243,7 +242,6 @@ export function journeySession({
       ownChoice: ownAnswer?.choice,
       personal,
       celebrate,
-      practiced: practiceKey === snap?.state?.phaseId,
       authLimited: connection.persistentAuth === false,
     };
   }
@@ -305,13 +303,7 @@ export function journeySession({
     } else {
       const reading = ['verse', 'prologue', 'epilogue'].includes(s.phase);
       setMusicStage(
-        s.phase === 'ready' && runner.practicing()
-          ? 'practice'
-          : s.phase === 'epilogue'
-            ? s.closingStep === 'verse'
-              ? 'john'
-              : s.closingStep
-            : s.phase,
+        s.phase === 'epilogue' ? (s.closingStep === 'verse' ? 'john' : s.closingStep) : s.phase,
       );
       const mode = reading ? 'story' : s.phase === 'board' ? 'board' : 'stage';
       if (lastKey !== s.phaseId) {
@@ -457,7 +449,7 @@ export function journeySession({
         btn('manage', '취소')
       );
     const online = present(),
-      kind = { quiz: 'answers', ready: 'ready', game: 'results' }[s.phase];
+      kind = { quiz: 'answers', game: 'results' }[s.phase];
     const absent = Object.keys(s.roster).filter((u) => !online.some((p) => p.id === u));
     const missing =
       s.phase === 'game'
@@ -471,7 +463,7 @@ export function journeySession({
       (absent.length ? '<p>연결 끊김 ' + absent.length + '명 · ' + list(absent) + '</p>' : '') +
       (missing.length
         ? '<p>' +
-          (s.phase === 'ready' ? '준비 전 ' : s.phase === 'game' ? '기록 대기 ' : '미응답 ') +
+          (s.phase === 'game' ? '기록 대기 ' : '미응답 ') +
           missing.length +
           '명 · ' +
           list(missing) +
@@ -615,6 +607,7 @@ export function journeySession({
     }
   }
   async function click(action) {
+    if (!host && active()) primeCountdown();
     const s = snap?.state;
     if (action === 'celebrate') {
       if (celebrate) stopShow();
@@ -702,22 +695,9 @@ export function journeySession({
       manage = !manage;
       return render();
     }
-    if (action === 'practice') {
-      setMusicStage('practice');
-      return runner.practice(s, (finished) => {
-        if (snap.state.phaseId === s.phaseId) {
-          if (finished) practiceKey = s.phaseId;
-          render();
-        }
-      });
-    }
     if (['route-normal', 'route-shortcut'].includes(action))
       return submit('rolls', { ok: true, route: action.slice(6) });
     if (action === 'roll') return submit('rolls', { ok: true });
-    if (action === 'ready') {
-      primeCountdown();
-      return submit('ready', { ok: true });
-    }
     if (action.startsWith('box-')) return submit('boxes', { box: +action.slice(4) });
     if (action.startsWith('answer-')) return submit('answers', { answer: +action.slice(7) });
     if (action.startsWith('proxy-'))
@@ -752,21 +732,6 @@ export function journeySession({
     };
     if (action === 'next' && s.phase === 'ready') primeCountdown();
     if (warning[action] && !confirm(warning[action])) return;
-    if (
-      action === 'next' &&
-      s.phase === 'ready' &&
-      Object.keys(snap.inputs.ready || {}).length < Object.keys(s.roster).length
-    ) {
-      if (s.gameId === 'reaction' && solo) throw Error('한 번 연습한 뒤 준비를 눌러 주세요.');
-      if (
-        !confirm(
-          '아직 준비하지 않은 분이 있어요.' +
-            (s.gameId === 'reaction' ? ' 준비하지 않은 분의 이번 기록은 0점이에요.' : '') +
-            ' 지금 시작할까요?',
-        )
-      )
-        return;
-    }
     return command({ type: action });
   }
   modal.addEventListener('keydown', (e) => {
@@ -896,6 +861,7 @@ export function journeySession({
   return {
     isOpen: canEnter,
     async open() {
+      if (!host && canEnter()) primeCountdown();
       if (!snap) return showError('행사 연결을 확인하고 있어요. 잠시 후 다시 눌러 주세요.');
       if (!host) {
         if (!canEnter()) return showError('다음 여정을 기다려 주세요.');

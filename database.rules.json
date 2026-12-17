@@ -1000,7 +1000,7 @@
                     ".validate": false
                   },
                   "shortcutReady": {
-                    ".validate": "newData.isBoolean() && (newData.parent().parent().parent().child('edition').val() === 403 || newData.parent().parent().parent().child('edition').val() === 404) && (newData.val() === false || newData.parent().child('position').val() === 8) && (newData.parent().parent().parent().child('edition').val() !== 404 || newData.val() === false || newData.parent().parent().parent().child('round').val() < 5)"
+                    ".validate": "newData.isBoolean() && (newData.parent().parent().parent().child('edition').val() === 403 || newData.parent().parent().parent().child('edition').val() === 404) && (newData.val() === false || newData.parent().child('position').val() === 8) && (newData.parent().parent().parent().child('edition').val() !== 404 || newData.val() === false || newData.parent().parent().parent().child('round').val() < 5 || (data.val() === true && data.parent().parent().parent().child('sessionId').val() === newData.parent().parent().parent().child('sessionId').val() && data.parent().parent().parent().child('round').val() >= 4 && newData.parent().parent().parent().child('stageKind').val() === 'chapter' && newData.parent().child('rollCount').val() === 0))"
                   }
                 }
               },

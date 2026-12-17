@@ -33,13 +33,7 @@ function validate(s, inputs, uid, type, v, now) {
           );
     case 'starts':
     case 'results': {
-      if (
-        s.phase !== 'game' ||
-        !s.attempts[uid] ||
-        s.attempts[uid] !== v.attemptId ||
-        (s.gameId === 'reaction' && !s.readyIds.includes(uid))
-      )
-        return false;
+      if (s.phase !== 'game' || !s.attempts[uid] || s.attempts[uid] !== v.attemptId) return false;
       if (type === 'starts') return now <= s.endsAt && same(v, { attemptId: v.attemptId });
       const g = activeGame(s);
       return (
