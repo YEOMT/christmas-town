@@ -99,7 +99,7 @@ export function standings4(s) {
       if (!ids.length) continue;
       for (const id of ids) {
         const score = r.individual[id].quiz + r.individual[id].game;
-        people[id].points += score;
+        people[successor(s, id)].points += score;
         if (!totals) team.points += score / ids.length;
       }
       if (!totals) team.points += r.paths[team.id]?.reward || 0;
@@ -217,12 +217,26 @@ function change(s, phase) {
   s.paused = false;
   delete s.pausedAt;
 }
+// Keep historical receipts and scores under their original UID. Only the next
+// roster changes. Resolve archived IDs to their current owner for standings.
+export function successor(s, id) {
+  return s.retired?.[id] ?? id;
+}
 function addNew(s, players, hostId) {
+  for (const { from, to, name, look } of s.transfers || []) {
+    const { team } = s.participants[from];
+    s.participants[to] = { team, name, look };
+    delete s.participants[from];
+    (s.retired ??= {})[from] = to;
+    for (const old of Object.keys(s.retired)) if (s.retired[old] === from) s.retired[old] = to;
+  }
+  delete s.transfers;
   const counts = s.teams.map(
     (t) => Object.values(s.participants).filter((p) => p.team === t.id).length,
   );
   for (const p of players) {
-    if (p.id === hostId || s.spectators.includes(p.id) || s.participants[p.id]) continue;
+    if (s.retired?.[p.id] || p.id === hostId || s.spectators.includes(p.id) || s.participants[p.id])
+      continue;
     const i = counts.indexOf(Math.min(...counts));
     s.participants[p.id] = { name: p.name, look: normalizeLook(p), team: 't' + i };
     counts[i]++;
@@ -277,7 +291,7 @@ function board(s, players, now) {
     const online = ids.filter((u) => players.some((p) => p.id === u));
     const pool = online.length ? online : ids;
     const last = s.ledger.at(-1)?.paths[id]?.rep;
-    const pivot = (ids.indexOf(last) + 1) % ids.length;
+    const pivot = (ids.indexOf(successor(s, last)) + 1) % ids.length;
     const rep = ids
       .slice(pivot)
       .concat(ids.slice(0, pivot))
@@ -363,27 +377,48 @@ export function teamNames(names) {
   );
   return clean;
 }
+export const SUBMISSION_GRACE = 15000;
+export function gameProgress(s, inputs = {}) {
+  const all = Object.keys(s.roster);
+  const expected = all.filter(
+    (id) =>
+      s.attempts[id] && (s.gameId !== 'reaction' || s.readyIds == null || s.readyIds.includes(id)),
+  );
+  const received = expected.filter((id) => inputs.results?.[id]?.attemptId === s.attempts[id]);
+  return {
+    expected,
+    received,
+    missing: expected.filter((id) => !received.includes(id)),
+    absent: all.filter((id) => !expected.includes(id)),
+  };
+}
 export function beginGame(s, now) {
   change(s, 'game');
   s.startsAt = now + 4000;
   s.endsAt = s.startsAt + activeGame(s).seconds * 1000;
-  s.attempts = Object.fromEntries(Object.keys(s.roster).map((u) => [u, key()]));
+  const eligible = Object.keys(s.roster).filter(
+    (id) => s.gameId !== 'reaction' || s.readyIds == null || s.readyIds.includes(id),
+  );
+  check(eligible.length, '준비한 참가자가 필요해요.');
+  s.attempts = Object.fromEntries(eligible.map((u) => [u, key()]));
   s.seed = uint();
 }
 function scoreRound(s, inputs) {
   const rule = activeGame(s),
     individual = {};
+  const { absent } = gameProgress(s, inputs);
   for (const id of Object.keys(s.roster)) {
     const quiz = s.stageKind === 'bonus' ? 0 : s.quizPoints[id] || 0;
     let v = inputs.results?.[id];
     if (v) {
       check(
-        v.attemptId === s.attempts[id] &&
+        !absent.includes(id) &&
+          v.attemptId === s.attempts[id] &&
           v.gameId === s.gameId &&
           v.rulesVersion === rule.version &&
           ['early', 'miss', 'ok', 'technical', 'left'].includes(v.status),
       );
-    } else v = { rawScore: 0, status: 'missing' };
+    } else v = { rawScore: 0, status: absent.includes(id) ? 'absent' : 'missing' };
     individual[id] = {
       quiz,
       game: normalizeGame(rule, v.rawScore, v.status) * (s.stageKind === 'bonus' ? 0.2 : 0.4),
@@ -418,7 +453,8 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
   const phase = s.phase;
   const audit = (action) =>
     s.audit.push({ at: now, by: hostId, phaseId: s.phaseId, round: s.round, action });
-  check(phase !== 'closed');
+  check(phase !== 'closed' && (!cmd.phaseId || cmd.phaseId === s.phaseId));
+  if (cmd.type === 'skip') check(phase === 'board' || phase === 'quiz');
   s.revision++;
   if (cmd.type === 'pause') {
     check(!s.paused && phase !== 'awards');
@@ -470,6 +506,27 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
     p.since = now;
     return s;
   }
+  if (phase === 'result' && cmd.type === 'replace') {
+    const { from, to } = cmd;
+    const p = players.find((v) => v.id === to);
+    check(
+      !s.review &&
+        s.stageKind !== 'bonus' &&
+        typeof from === 'string' &&
+        typeof to === 'string' &&
+        Object.hasOwn(s.participants, from) &&
+        p &&
+        to !== hostId &&
+        !s.spectators.includes(to) &&
+        !s.participants[to] &&
+        !s.retired?.[to] &&
+        !s.transfers?.some((t) => t.from === from || t.to === to),
+      '기기 교체 대상을 다시 확인해 주세요.',
+    );
+    (s.transfers ??= []).push({ from, to, name: p.name, look: normalizeLook(p) });
+    audit('다음 경기부터 기기 교체 ' + from + ' → ' + to);
+    return s;
+  }
   if (phase === 'result' && cmd.type === 'void') {
     const row = s.ledger.at(-1);
     check(!row.void);
@@ -493,6 +550,8 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
     s.audit.at(-1).invalidated = old.individual;
     change(s, 'ready');
     s.attempts = {};
+    s.readyIds = [];
+    delete s.seed;
     return s;
   }
   if (phase === 'result' && s.review && cmd.type === 'approve') {
@@ -601,28 +660,21 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
       change(s, 'ready');
       break;
     case 'ready':
-      if (cmd.type !== 'skip') {
-        s.readyIds = Object.keys(inputs.ready || {});
-        beginGame(s, now);
-        break;
-      }
-      s.ledger.push(scoreRound(s, {}));
-      gameCredit(s, s.ledger.at(-1), now);
-      change(s, 'result');
+      s.readyIds = Object.keys(s.roster).filter((u) => inputs.ready?.[u]?.ok === true);
+      beginGame(s, now);
+      break;
       break;
     case 'game':
       check(
-        cmd.type === 'skip' ||
-          now > s.endsAt + 15000 ||
-          Object.keys(s.roster).every((id) => inputs.results?.[id]),
+        now > s.endsAt + SUBMISSION_GRACE || !gameProgress(s, inputs).missing.length,
         '아직 들어오지 않은 기록이 있어요.',
       );
       s.ledger.push(scoreRound(s, inputs));
-      s.review = Object.values(s.ledger.at(-1).individual).some(
-        (i) => i.result.status === 'technical',
+      s.review = Object.values(s.ledger.at(-1).individual).some((i) =>
+        ['technical', 'missing'].includes(i.result.status),
       );
       if (!s.review) gameCredit(s, s.ledger.at(-1), now);
-      else audit('측정 중단 · 진행자 확인 대기');
+      else audit('미제출 또는 측정 중단 · 진행자 확인 대기');
       change(s, 'result');
       break;
     case 'result':

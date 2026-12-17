@@ -225,11 +225,28 @@ test('8 is the only crossing. A reservation costs exactly one pip, with no inter
 test('bonus has an isolated ledger, fresh attempts and a single capped credit even after review', () => {
   let s = fixture(6);
   s.round = s.chapter = 5;
+  s.gameId = 'gifts';
+  s.rulesVersion = s.config.games[4].version;
   roll(s);
   const act = (type, inputs = {}) =>
     (s = advance(s, { type }, { players, bank, now: 20000, inputs }));
   s.phase = 'ready';
-  act('skip');
+  assert.throws(() => act('skip'));
+  act('next', { ready: Object.fromEntries(players.map((p) => [p.id, { ok: true }])) });
+  act('next', {
+    results: Object.fromEntries(
+      players.map((p) => [
+        p.id,
+        {
+          gameId: s.gameId,
+          attemptId: s.attempts[p.id],
+          rulesVersion: s.rulesVersion,
+          status: 'miss',
+          rawScore: 0,
+        },
+      ]),
+    ),
+  });
   const fifth = structuredClone(s.ledger[0]),
     before = structuredClone(s.teams);
   act('next');

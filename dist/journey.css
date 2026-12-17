@@ -2172,3 +2172,54 @@ dialog.jy .jy-choices .picked:not(.good) {
 .jy-round:has([data-jy-count]:not([hidden])) > h1 {
   display: none;
 }
+
+.jy-transfer {
+  border: 1px solid #8f846c;
+  border-radius: 16px;
+  padding: 12px;
+  min-width: 0;
+}
+.jy-transfer legend {
+  font-weight: 800;
+  color: #ffe5a6;
+}
+.jy-transfer select {
+  min-width: 0;
+  flex: 1;
+  font: inherit;
+  font-size: 16px;
+  min-height: 44px;
+  padding: 0.3em;
+  border-radius: 8px;
+  color: #142442;
+  background: #fff7e9;
+}
+.jy-transfer button {
+  width: 100%;
+}
+.jy[data-phase='game'] .jy-rail-head {
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.jy .jy-review {
+  line-height: 1.45;
+  text-wrap: balance;
+}
+.jy .jy-review strong {
+  color: #fff1c7;
+}
+.jy[data-phase='result'] footer:has([data-do='approve']) button {
+  min-width: 0;
+  white-space: normal;
+  font-size: clamp(14px, 2.3vw, 20px);
+  line-height: 1.18;
+  padding: 0.5em 0.7em;
+  min-height: 44px;
+}
+@media (max-width: 480px) {
+  .jy[data-phase='result'] footer:has([data-do='approve']) {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.4fr;
+    gap: 5px;
+  }
+}

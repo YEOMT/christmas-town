@@ -177,10 +177,25 @@ try {
   await name.dispatchEvent('compositionstart');
   await name.press('Enter');
   assert.equal(joins, 0);
+  // The server accepts the first join, but the phone loses its response.
+  const ids = [];
+  await guest.route('**/join', async (r) => {
+    const ok = await r.fetch();
+    ids.push((await ok.json()).id);
+    if (ids.length === 1) await r.fulfill({ status: 503, json: { error: '응답 지연' } });
+    else await r.fulfill({ response: ok });
+  });
   await submit.tap();
+  await guest.getByRole('button', { name: '같은 방 다시 열기' }).tap();
+  assert.equal(
+    new URL(guest.url()).searchParams.get('room'),
+    new URL(poster).searchParams.get('room'),
+  );
   await guest.waitForFunction(() => performance.getEntriesByName('town:sceneReady').length > 0);
   assert.equal(await guest.locator('#host-btn').isVisible(), false);
-  assert.equal(joins, 1);
+  assert.equal(joins, 2);
+  assert.ok(ids[0]);
+  assert.equal(ids[0], ids[1]);
   await host.locator('.event-projector [data-live-count]').filter({ hasText: '2' }).waitFor();
   await host.locator('.event-projector button').tap();
   await host.keyboard.press('Escape');
@@ -249,7 +264,10 @@ try {
   await guest.reload();
   await guest.waitForFunction(() => performance.getEntriesByName('town:sceneReady').length > 0);
   assert.equal(await guest.locator('.wardrobe-dialog').count(), 0);
-  assert.equal(joins, 2);
+  assert.equal(joins, 3);
+  assert.equal(ids[2], ids[0]);
+  await guest.unroute('**/join');
+  console.log('PASS QR retry after lost join reply and refresh preserves the same ID');
   await guest.locator('#edit-avatar').tap();
   await name.fill('편집한 이름');
   await guest.route('**/action', async (route) => {

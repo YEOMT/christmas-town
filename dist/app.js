@@ -1871,6 +1871,7 @@ function areaCounts() {
 function visitJourney() {
   dismiss();
   dismissHint();
+  if (partyBridge?.isOpen()) return openJourney();
   if (activeArea !== 'plaza') return changeArea('plaza', 'journey');
   world.go('journey', false);
 }
@@ -2616,7 +2617,7 @@ function tryAgain(error) {
       'wifi-off',
       [
         [
-          '다시 시도',
+          choice?.room && !choice.solo ? '같은 방 다시 열기' : '다시 시도',
           'refresh-cw',
           () => {
             dismiss();
@@ -2653,6 +2654,18 @@ while (!connection) {
     });
   room = choice.room;
   soloPreview = !!choice.solo;
+  if (!soloPreview && !choice.createEvent) {
+    try {
+      const url = new URL(location.href);
+      url.searchParams.delete('solo');
+      url.searchParams.delete('mode');
+      url.searchParams.set('room', room);
+      history.replaceState(null, '', url);
+      const retry = loading.querySelector('a');
+      retry.href = url.href;
+      retry.textContent = '같은 방 다시 열기';
+    } catch {}
+  }
   const key = 'town-wardrobe-visited:' + room;
   const token = ++attempt;
   const stop = new AbortController();
@@ -2789,6 +2802,12 @@ while (!connection) {
         ? '연결 시간이 길어지고 있어요. 인터넷을 확인해 주세요.'
         : error.message || '모임에 연결할 수 없어요.';
     if (!(await tryAgain(entryError))) {
+      if (!soloPreview)
+        try {
+          const url = new URL(location.href);
+          url.searchParams.delete('room');
+          history.replaceState(null, '', url);
+        } catch {}
       choice = null;
       entryError = '';
     }

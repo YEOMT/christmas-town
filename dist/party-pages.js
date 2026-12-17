@@ -1,6 +1,6 @@
 import { cueSVG } from './party-demo.js';
 import { currentScene, ERAS, isFollowUp, afterAnswer } from './journey-readings.js';
-import { activeGame, GAMES4, standings4, pendingAction } from './party-core.js';
+import { activeGame, gameProgress, GAMES4, standings4, pendingAction } from './party-core.js';
 import { tileName } from './journey-tiles.js';
 export const safe = (x) =>
   String(x ?? '').replace(
@@ -300,6 +300,7 @@ const record = (r) =>
     ? ''
     : {
         missing: '미제출',
+        absent: '미참가',
         early: '너무 빨랐어요',
         miss: '시간 초과',
         technical: '측정 중단',
@@ -310,6 +311,26 @@ const record = (r) =>
         : r.gameId === 'starlight'
           ? r.rawScore / 10 + 'm'
           : r.rawScore + '점');
+function reviewMessage(s, row) {
+  const lines = [];
+  for (const [status, label] of [
+    ['missing', '미제출'],
+    ['technical', '측정 중단'],
+  ]) {
+    const ids = Object.keys(row.individual).filter(
+      (u) => row.individual[u].result.status === status,
+    );
+    if (!ids.length) continue;
+    const groups = s.teams
+      .map((t) => {
+        const n = ids.filter((id) => row.roster[id] === t.id).length;
+        return n ? safe(t.name) + ' ' + n + '명' : '';
+      })
+      .filter(Boolean);
+    lines.push('<strong>' + label + ' ' + ids.length + '명</strong> · ' + groups.join(' / '));
+  }
+  return '<div class="jy-review">' + lines.join('<br>') + '</div>';
+}
 function resultPage(s, ctx) {
   const r = s.ledger.at(-1);
   const all = standings4(s);
@@ -321,21 +342,12 @@ function resultPage(s, ctx) {
     '<h1>' +
     (r.void ? '이번 기록은 무효예요' : activeGame(s).name + ' 결과') +
     '</h1>' +
-    (s.review
-      ? '<p class="jy-review">측정 중단 · ' +
-        safe(
-          Object.keys(r.individual)
-            .filter((u) => r.individual[u].result.status === 'technical')
-            .map((u) => s.participants[u].name)
-            .join(', '),
-        ) +
-        ' · 진행자 확인 중</p>'
-      : '') +
+    (s.review ? reviewMessage(s, r) : '') +
     (individual && !r.void
       ? '<p>나의 기록 · ' +
         record(individual.result) +
         (r.kind === 'bonus' ? '　보너스 ' : '　퀴즈 ' + pts(individual.quiz) + '점 · 게임 ') +
-        (s.review && individual.result.status === 'technical'
+        (s.review && ['missing', 'technical'].includes(individual.result.status)
           ? '확인 중'
           : pts(individual.game) + '점') +
         '</p>'
@@ -383,16 +395,27 @@ function resultPage(s, ctx) {
   );
 }
 function scoreRail(s, ctx, kind) {
-  const ids = Object.keys(s.roster);
+  const game = kind === 'results' ? gameProgress(s, ctx.inputs) : null;
+  const ids = game?.expected ?? Object.keys(s.roster);
   const response = ctx.inputs[kind] || {};
-  const collected = ids.filter((uid) => response[uid]).length;
-  const text = kind === 'answers' ? '응답' : kind === 'ready' ? '준비됨' : '제출';
-  return `<aside class="jy-rail"><div class="jy-rail-head">${icon('users')} ${collected} / ${ids.length}명 ${text}</div>
+  const collected = game?.received.length ?? ids.filter((uid) => response[uid]).length;
+  const text = game
+    ? collected +
+      '/' +
+      ids.length +
+      ' 기록 도착' +
+      (game.absent.length ? ' · ' + game.absent.length + '명 미참가' : '')
+    : collected + ' / ' + ids.length + '명 ' + (kind === 'answers' ? '응답' : '준비됨');
+  return `<aside class="jy-rail"><div class="jy-rail-head">${icon('users')} ${text}</div>
  <div class="jy-meters">${s.teams
    .map((t) => {
      const members = ids.filter((uid) => s.roster[uid] === t.id);
-     if (!members.length) return '';
-     const n = members.filter((uid) => response[uid]).length;
+     if (!members.length && !Object.values(s.roster).includes(t.id)) return '';
+     if (!members.length)
+       return (
+         '<div class="jy-meter" style="--team:' + t.color + '">' + mark(t) + '<b>미참가</b></div>'
+       );
+     const n = members.filter((uid) => (game ? game.received.includes(uid) : response[uid])).length;
      const percent = n / members.length;
      return `<div class="jy-meter" style="--team:${t.color};--share:${100 * percent}%">${mark(t)}<b>${n + ' / ' + members.length}</b><i></i></div>`;
    })
@@ -696,7 +719,7 @@ export function footer(s, ctx) {
   const blocked =
     !!s.review ||
     (s.phase === 'board' && Object.values(s.paths).some((p) => pendingAction(p))) ||
-    (s.phase === 'game' && Object.keys(ctx.inputs.results || {}).length < total) ||
+    (s.phase === 'game' && gameProgress(s, ctx.inputs).missing.length > 0) ||
     (s.phase === 'lobby' && !ctx.players.length) ||
     (s.phase === 'ready' && !Object.keys(ctx.inputs.ready || {}).length) ||
     (s.phase === 'quiz' && Object.keys(ctx.inputs.answers || {}).length < total);
@@ -708,7 +731,8 @@ export function footer(s, ctx) {
     reveal: afterAnswer(s) ? '말씀 보기' : s.index + 1 < s.config.per ? '다음 문제' : '여행판 열기',
     board: '경기 준비',
     ready: '본경기 시작',
-    game: '기록 확정',
+    game:
+      s.phase === 'game' && gameProgress(s, ctx.inputs).missing.length ? '기록 확인' : '기록 확정',
     result:
       s.stageKind === 'bonus'
         ? '시상식 열기'
@@ -731,8 +755,17 @@ export function footer(s, ctx) {
       (s.phase === 'verse' && s.sceneIndex > 0 && !isFollowUp(s)))
       ? btn('back', '이전')
       : '') +
-    (s.paused
-      ? btn('resume', '진행 재개', 'primary')
-      : btn('next', label + icon('arrow-right'), 'primary', blocked))
+    (s.review && !s.paused
+      ? btn('rematch', '전원 다시') +
+        btn(
+          'approve',
+          Object.values(s.ledger.at(-1).individual).some((v) => v.result.status === 'missing')
+            ? '미제출 0점으로 확정'
+            : '중단 기록 0점 승인',
+          'primary',
+        )
+      : s.paused
+        ? btn('resume', '진행 재개', 'primary')
+        : btn('next', label + icon('arrow-right'), 'primary', blocked))
   );
 }

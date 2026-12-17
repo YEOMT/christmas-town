@@ -355,6 +355,11 @@ export function firebaseParty({ sdk, at, id, connectionId, host, now }) {
       (state.phase === 'board' && expected.boardTurnId !== state.boardTurnId)
     )
       throw stale();
+    if (
+      ['starts', 'results'].includes(type) &&
+      (!state.attempts[id] || state.attempts[id] !== value.attemptId)
+    )
+      throw stale();
     const entry = {
       sessionId: state.sessionId,
       phaseId: state.phaseId,

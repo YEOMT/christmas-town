@@ -27,13 +27,20 @@
     <script defer src="assets/lucide.min.js"></script>
     <script defer src="assets/qrcode.min.js"></script>
     <script type="module">
+      const entry=new URL(location.href);
+      if(entry.searchParams.has('room')){
+        const same=document.querySelector('#starting a');
+        same.href=entry.href;
+        same.textContent='같은 방 다시 열기';
+      }
       import('./app.js').catch(error => {
         const status = document.getElementById('starting');
         status.hidden = false;
         document.getElementById('load-step').textContent = '마을을 불러오지 못했어요. 파일을 브라우저로 열거나 다시 시도해 주세요.';
         const retry=document.createElement('button');
         retry.className='btn gold';
-        retry.textContent='다시 시도';
+        retry.textContent=entry.searchParams.has('room')?'같은 방 다시 열기':'다시 시도';
+        status.querySelector('a').hidden=true;
         retry.onclick=()=>location.reload();
         status.append(retry);
         console.error(error);

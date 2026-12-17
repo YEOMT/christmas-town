@@ -381,6 +381,21 @@ try {
       await assert.rejects(submit(b, 'results', { ...score(b), rawScore: 13 }));
       await assert.rejects(submit(b, 'results', { ...score(b), rulesVersion: 1 }));
     }
+    // Losing all submissions would require review, but never approve that stale
+    // snapshot after a receipt beats the host's compare-and-set transaction.
+    if (round === 2) {
+      const empty = structuredClone(h.live.inputs);
+      const stale = advance(
+        game,
+        { type: 'next' },
+        { inputs: empty, players, hostId: h.uid, bank, now: game.endsAt + 15001 },
+      );
+      assert.equal(stale.review, true);
+      await submit(b, 'results', score(b));
+      await wait('late receipt', () => h.live.inputs.results?.[b.uid]);
+      await assert.rejects(h.party.commit(game, stale, empty));
+      assert.equal(state().phase, 'game');
+    }
     await all('results', (g, i) =>
       game.gameId === 'reaction' && !i ? { ...score(g), status: 'early', rawScore: 0 } : score(g),
     );

@@ -296,8 +296,8 @@ export async function connectTown({
   const base = new URL('./api/town/' + encodeURIComponent(room) + '/', document.baseURI);
   const sessionKey = 'christmas-town:session:v1:' + base.href;
   const identity = await claimIdentity(sessionKey);
-  // Keep the same bearer if a successful create response is lost in transit.
-  if (createEvent && !identity.value) {
+  // Retain the same bearer if the first join or create response is lost in transit.
+  if (!identity.value) {
     const bytes = crypto.getRandomValues(new Uint8Array(32));
     identity.set(
       btoa(String.fromCharCode(...bytes))

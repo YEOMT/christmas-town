@@ -115,10 +115,16 @@ try {
     show('game');
     state = advance(
       state,
-      { type: 'skip' },
-      { inputs: {}, now: Date.now(), players, bank, hostId: 'host' },
+      { type: 'next' },
+      { inputs: {}, now: state.endsAt + 15001, players, bank, hostId: 'host' },
     );
     show('result');
+    state = advance(
+      state,
+      { type: 'approve' },
+      { inputs: {}, now: Date.now(), players, bank, hostId: 'host' },
+    );
+    show('confirmed');
     show('awards', { phase: 'awards', finalResults: standings4(state) });
     let handle, send;
     window.role = (host) => {
@@ -183,6 +189,7 @@ try {
       'bridge',
       'ready',
       'result',
+      'confirmed',
       'awards',
       ...(host ? ['game'] : []),
     ]) {
