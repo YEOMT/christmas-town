@@ -14,6 +14,7 @@
     "test:visual": "node tests/touch.mjs --visual",
     "check:firebase": "node scripts/check-firebase.mjs",
     "test:rules": "node scripts/check-firebase.mjs && node tests/local-emulator.mjs",
+    "test:carols": "node tests/carols-browser.mjs",
     "test:crowd": "node tests/local-emulator.mjs --crowd",
     "test:room": "node tests/online-room.mjs",
     "test:tree": "node tests/tree-editor.mjs",

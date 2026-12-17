@@ -397,3 +397,38 @@
   grid-template-columns: 1fr;
   grid-template-rows: minmax(0, 1fr) auto;
 }
+
+.carol-level {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: center;
+  padding: 6px 12px;
+  border-radius: 16px;
+  color: #ffeac0;
+  background: #142442;
+  max-width: 100%;
+  width: min(100%, 400px);
+  margin: 0.4em auto;
+  font-size: 16px;
+}
+.carol-level input[type='range'] {
+  min-width: 60px;
+  width: 100%;
+  flex: 1;
+  accent-color: #ffce80;
+  height: 44px;
+  cursor: pointer;
+}
+.carol-level output {
+  font-variant-numeric: tabular-nums;
+  width: 3em;
+  text-align: right;
+}
+.jy .carol-level button {
+  width: auto;
+  flex: none;
+  padding: 0 10px;
+  min-height: 44px;
+  font-size: 16px;
+}

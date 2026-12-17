@@ -193,6 +193,19 @@ async function smallRoom() {
   await text(g, '입장 완료');
   await text(h, '은하별');
   assert.equal(await h.locator('[data-player=partyGuest]').inputValue(), 't0');
+  await click(h, 'manage');
+  const control = h.locator('.jy-manage .carol-level button');
+  assert.equal(await control.innerText(), '음악 끄기');
+  await h.locator('.jy-manage [data-do=manage]').tap();
+  const guestAudio = g.locator('.carol-level button');
+  assert.equal(await guestAudio.innerText(), '음악 켜기');
+  await guestAudio.tap();
+  await g.locator('.carol-level input').fill('32');
+  await guestAudio.tap();
+  assert.deepEqual(await g.evaluate(() => JSON.parse(localStorage.getItem('town-carol:guest'))), {
+    enabled: false,
+    volume: 0.32,
+  });
   await screen(h, 'teams');
   await screen(g, 'lobby-guest');
   await click(h, 'next');
@@ -200,7 +213,7 @@ async function smallRoom() {
   console.log('QR, host and guest OK');
   await screen(g, 'prologue');
   await click(h, 'next');
-  await text(g, '창세기 3:6');
+  await Promise.all([text(h, '창세기 3:6'), text(g, '창세기 3:6')]);
   assert.equal(
     await h.locator('section.cj-page').innerText(),
     await g.locator('section.cj-page').innerText(),
@@ -212,6 +225,10 @@ async function smallRoom() {
   await screen(g, 'quiz-guest');
   await g.reload();
   await text(g, '답변 접수 완료');
+  assert.deepEqual(await g.evaluate(() => JSON.parse(localStorage.getItem('town-carol:guest'))), {
+    enabled: false,
+    volume: 0.32,
+  });
   assert.ok(await g.locator('[data-do=answer-0]').isDisabled());
   await h.reload();
   await text(h, '1 / 1명 응답');

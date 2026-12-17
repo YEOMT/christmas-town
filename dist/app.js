@@ -2,8 +2,7 @@ import { journeySession } from './party-client.js';
 import { GAMES4 } from './party-core.js';
 import { openSnowGame, snowThumbnail } from './snow-games.js';
 let partyBridge,
-  inJourney = false,
-  readingOnly = false;
+  inJourney = false;
 import { asset } from './local-assets.js';
 import { createWorld } from './walk-world.js';
 import { drawPortrait } from './avatar.js';
@@ -22,7 +21,7 @@ import {
   renderInviteQR,
   EVENT_ROOM,
 } from './room-entry.js';
-import { createCarolAudio, carolTitle } from './carol-audio.js';
+import { createCarolAudio, musicSettings, carolTitle } from './carol-audio.js';
 import { createTreeEditor, treeStudio } from './tree-decorations.js';
 import { TREE_LABELS as labels, TREE_COLORS as paints } from './tree-layout.js';
 import { recordPoints, isBetterRecord, ARCADE_SCORE_TARGETS, formatRecord } from './score-rules.js';
@@ -363,7 +362,7 @@ function settings() {
         settings();
       },
     ],
-    [music.enabled() ? '음악 끄기' : '음악 켜기', 'music', toggleMusic],
+    [music.enabled() ? '음악 끄기' : '음악 켜기', 'music', toggleMusic, 'settings-music'],
     ['이용 안내', 'circle-help', () => showHelp(true)],
   );
   showActions(
@@ -375,6 +374,7 @@ function settings() {
       ($('village').dataset.render === 'map' ? '간편 지도' : '3D 마을') +
       '로 보고 있어요.</p>',
   );
+  mountMusic($('dialog-body'), false);
 }
 function effectsMuted() {
   try {
@@ -2722,12 +2722,58 @@ $('travel-open').onclick = showTravel;
 function soundUI(enabled) {
   window.dispatchEvent(new CustomEvent('town:music', { detail: { enabled } }));
 }
+let audioKey;
 const music = createCarolAudio({
-  preference: read('town-music-preference', null),
+  preference: false,
   onChange: soundUI,
 });
+function setMusicRole(role) {
+  const settings = musicSettings(role, read);
+  audioKey = settings.key;
+  music.volume(settings.volume);
+  music.preference(settings.enabled);
+  pauseMusic();
+}
+function saveMusic() {
+  if (audioKey) save(audioKey, { enabled: music.enabled(), volume: music.volume() });
+}
+function mountMusic(container, withToggle = true) {
+  if (!container) return;
+  const group = document.createElement('div');
+  group.className = 'carol-level';
+  group.innerHTML =
+    (withToggle ? '<button type="button"></button>' : '<span>음악</span>') +
+    '<input aria-label="배경 음악 음량" type="range" min="0" max="100"><output></output>';
+  const slider = group.querySelector('input'),
+    button = group.querySelector('button');
+  function refresh() {
+    slider.value = Math.round(music.volume() * 100);
+    group.querySelector('output').textContent = slider.value + '%';
+    if (button) {
+      button.textContent = music.enabled() ? '음악 끄기' : '음악 켜기';
+      button.setAttribute('aria-pressed', String(music.enabled()));
+    }
+  }
+  if (button)
+    button.onclick = async () => {
+      await toggleMusic();
+      refresh();
+    };
+  slider.oninput = () => {
+    music.volume(+slider.value / 100);
+    if (!music.enabled() && slider.valueAsNumber > 0) {
+      music.preference(true);
+      const toggle = $('settings-music');
+      if (toggle) toggle.lastChild.textContent = '음악 끄기';
+    }
+    saveMusic();
+    refresh();
+  };
+  refresh();
+  container.append(group);
+}
 function pauseMusic() {
-  music.pause(document.hidden || !!gameSession || (inJourney && readingOnly));
+  music.pause(document.hidden || !!gameSession);
 }
 document.addEventListener('visibilitychange', pauseMusic);
 window.addEventListener('pageshow', pauseMusic);
@@ -2742,10 +2788,12 @@ window.addEventListener('pointerdown', unlockMusic, { capture: true, passive: tr
 window.addEventListener('keydown', unlockMusic, { capture: true });
 async function toggleMusic() {
   const enabled = !music.enabled();
+  if (enabled && !music.volume()) music.volume(0.65);
   music.preference(enabled);
-  save('town-music-preference', enabled);
+  saveMusic();
   if (enabled && !(await music.unlock())) toast('이 기기에서 음악을 재생할 수 없어요.');
   if (currentModal === 'menu') showTownMenu();
+  if (currentModal === 'settings') settings();
 }
 soundUI(music.enabled());
 icons();
@@ -2914,6 +2962,7 @@ while (!connection) {
     } catch {}
     refreshProfile();
     onState(result.initialState || first || state);
+    setMusicRole(soloPreview ? 'solo' : host() ? 'host' : 'guest');
     maintainScreen();
     partyBridge = journeySession({
       connection,
@@ -2941,12 +2990,10 @@ while (!connection) {
         if (targets.reachable && code.isConnected && window.QRCode)
           renderInviteQR(code, targets.urls[inviteChoice] || targets.urls[0], 432);
       },
-      setReading(v) {
-        if (v !== readingOnly) {
-          readingOnly = v;
-          pauseMusic();
-        }
+      setMusicStage(stage) {
+        music.stage(stage);
       },
+      mountMusic,
       setScene(active) {
         inJourney = active;
         updateCall();

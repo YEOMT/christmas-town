@@ -85,7 +85,8 @@ export function journeySession({
   setScene,
   setGate,
   invite,
-  setReading,
+  setMusicStage = () => {},
+  mountMusic = () => {},
   effects,
   showError,
 }) {
@@ -257,7 +258,7 @@ export function journeySession({
     board = null;
     modal.close();
     modal.replaceChildren();
-    setReading(false);
+    setMusicStage('');
     setScene(false);
   }
   function show(which) {
@@ -298,16 +299,19 @@ export function journeySession({
     const ctx = context();
     if (s?.phase === 'epilogue') stopShow();
     if (view === 'setup') {
+      setMusicStage('setup');
       lastPlayers = '';
       modal.innerHTML = setupPage(ctx) + '<div class="jy-notice" role="status"></div>';
     } else {
       const reading = ['verse', 'prologue', 'epilogue'].includes(s.phase);
-      setReading(
-        reading ||
-          s.phase === 'awards' ||
-          s.phase === 'closed' ||
-          (!!s.roster[id] && s.phase === 'game') ||
-          !host,
+      setMusicStage(
+        s.phase === 'ready' && runner.practicing()
+          ? 'practice'
+          : s.phase === 'epilogue'
+            ? s.closingStep === 'verse'
+              ? 'john'
+              : s.closingStep
+            : s.phase,
       );
       const mode = reading ? 'story' : s.phase === 'board' ? 'board' : 'stage';
       if (lastKey !== s.phaseId) {
@@ -362,7 +366,11 @@ export function journeySession({
       const drawer = q('.jy-manage');
       drawer.hidden = !manage || !ctx.control;
       q('main').inert = q('footer').inert = !drawer.hidden;
-      if (!drawer.hidden) drawer.innerHTML = managePanel(s);
+      if (!drawer.hidden) {
+        drawer.innerHTML = managePanel(s);
+        if (!editing) mountMusic(drawer);
+      }
+      if (!host && s.phase === 'lobby') mountMusic(q('.jy-wait'));
       if (s.paused)
         panel.insertAdjacentHTML(
           'afterbegin',
@@ -694,13 +702,15 @@ export function journeySession({
       manage = !manage;
       return render();
     }
-    if (action === 'practice')
-      return runner.practice(s, () => {
+    if (action === 'practice') {
+      setMusicStage('practice');
+      return runner.practice(s, (finished) => {
         if (snap.state.phaseId === s.phaseId) {
-          practiceKey = s.phaseId;
+          if (finished) practiceKey = s.phaseId;
           render();
         }
       });
+    }
     if (['route-normal', 'route-shortcut'].includes(action))
       return submit('rolls', { ok: true, route: action.slice(6) });
     if (action === 'roll') return submit('rolls', { ok: true });
