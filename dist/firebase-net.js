@@ -1,6 +1,11 @@
 import { normalizeLook } from './character-styles.js';
 import { firebaseParty } from './party-net.js';
-import { firebaseConfig, firebaseConfigured, PROTOCOL_VERSION } from './firebase-config.js';
+import {
+  firebaseConfig,
+  firebaseConfigured,
+  PROTOCOL_VERSION,
+  FIREBASE_JOIN_TIMEOUT_MS,
+} from './firebase-config.js';
 import {
   applyAction,
   freshState,
@@ -100,7 +105,7 @@ async function readMeta(sdk, at) {
   if (ended.val() === true) throw Error('이미 마감된 모임이에요.');
   return meta;
 }
-async function withDeadline(signal, start, ms = 10000) {
+async function withDeadline(signal, start, ms = FIREBASE_JOIN_TIMEOUT_MS) {
   const guard = new AbortController();
   const cancel = () => guard.abort();
   const timer = setTimeout(cancel, ms);

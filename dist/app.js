@@ -7,6 +7,7 @@ import { asset } from './local-assets.js';
 import { createWorld } from './walk-world.js';
 import { drawPortrait } from './avatar.js';
 import { GAMES, openGame } from './games.js';
+import { FIREBASE_JOIN_TIMEOUT_MS } from './firebase-config.js';
 import { connectTown, townBackend, getEventInfo } from './town-net.js';
 import { CHURCH_NAME, travelStops, WIDTH, HEIGHT } from './winter-map.js';
 import { openWardrobe } from './wardrobe.js';
@@ -2890,12 +2891,18 @@ while (!connection) {
   inviteChoice = 0;
   let deadline;
   try {
+    const timeout = (fallback) =>
+      townBackend() === 'firebase'
+        ? FIREBASE_JOIN_TIMEOUT_MS + 1000
+        : townBackend() === 'peer'
+          ? 16000
+          : fallback;
     let name = choice.createEvent?.name || '';
     if (!choice.createEvent && !soloPreview) {
       loadingStep('초대받은 모임을 확인하고 있어요…');
       name = (
         await getEventInfo(room, {
-          signal: AbortSignal.timeout(townBackend() === 'peer' ? 16000 : 9000),
+          signal: AbortSignal.timeout(timeout(9000)),
         })
       ).name;
     }
@@ -2917,7 +2924,7 @@ while (!connection) {
       performance.mark('town:profileConfirmed');
     }
     loadingStep(soloPreview ? '마을에 입장 중…' : name + ' · 입장 중…');
-    deadline = setTimeout(() => stop.abort(), townBackend() === 'peer' ? 16000 : 11000);
+    deadline = setTimeout(() => stop.abort(), timeout(11000));
     let first;
     const result = await connectTown({
       room,

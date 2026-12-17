@@ -23,7 +23,10 @@ npx --yes firebase-tools@14.15.2 setup:emulators:database
 npm run test:rules
 npm test
 npm run test:crowd
+npm run test:fb-ui
 ```
+
+브라우저 검사는 Chrome 설치 환경에서 한 번에 하나씩 실행합니다. `test:crowd`는 진행자와 독립된 참가자 브라우저 18개를 사용합니다. `test:fb-ui`는 처음 접속하는 진행자와 참가자의 SDK 다운로드를 11초씩 지연한 뒤 진행자 통신도 끊었다가 복구합니다. 최초 연결 제한은 20초이며 실패 시 같은 방으로 다시 시도합니다.
 
 3. 운영 확인 권한이 있는 신뢰된 PC에서 콘솔의 **규칙** 전체를 새 JSON 파일로 저장소 밖에 백업합니다. 또는 짧게 유효한 [OAuth 접근 토큰](https://firebase.google.com/docs/database/rest/auth)을 환경변수 `FIREBASE_RULES_TOKEN`으로 안전하게 공급하고 `npm run check:firebase -- --live --backup ../before.json`을 실행합니다. [관리 REST API](https://firebase.google.com/docs/reference/rest/database)의 지정 인스턴스 규칙만 읽습니다. 파일 비교는 `npm run check:firebase -- --file ../before.json`입니다. 키 순서와 들여쓰기만 무시합니다. 같으면 게시하지 않습니다.
 4. 불일치하면 **검증 대기**입니다. `git diff --no-index -- ../before.json database.rules.json`과 JSON 전체 비교로 운영 전용 경로와 제한을 검토하고 보존하세요. 검사를 다시 통과한 뒤 대상이 **dsclimb100-default-rtdb** 한 곳임을 확인합니다. 그때만 콘솔에서 검증한 전체 파일을 게시하거나 권한이 있는 CLI에서 `firebase deploy --only database --project dsclimb100`을 실행합니다. 데이터 탭으로 가져오지 않습니다.

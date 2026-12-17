@@ -4,6 +4,8 @@
 export const PUBLIC_APP_URL = 'https://yeomt.github.io/christmas-town/';
 export const BUILD_ID = '4.0.6';
 export const PROTOCOL_VERSION = 4;
+// Allow an initial SDK download and anonymous sign-in on congested mobile networks.
+export const FIREBASE_JOIN_TIMEOUT_MS = 20_000;
 // auto selects the LAN API for local addresses even if the hosted build has keys.
 export const BACKEND = 'auto'; // auto | solo | firebase | server
 export const firebaseConfig = Object.freeze({

@@ -104,6 +104,7 @@ const openPage = async (uid, width, height) => {
     });
     ws.onClose(() => socket.terminate());
   });
+  let slow = process.argv.includes('--slow') && ['partyHost', 'partyGuest'].includes(uid);
   await p.route('**/*', async (r) => {
     const url = new URL(r.request().url());
     if (!url.href.startsWith(home)) {
@@ -127,7 +128,14 @@ const openPage = async (uid, width, height) => {
         ),
       );
     if (uid !== 'partyHost' && rel === 'covenant-host.js') errors.push('guest loaded private bank');
-    if (rel === 'mock-sdk.js') return js(sdk);
+    if (rel === 'mock-sdk.js') {
+      if (slow) {
+        slow = false;
+        await new Promise((resolve) => setTimeout(resolve, 11000));
+        console.log('Simulated 11s cold start', uid);
+      }
+      return js(sdk);
+    }
     if (rel === 'firebase-config.js') {
       const source = await readFile(file, 'utf8');
       return js(
@@ -206,6 +214,21 @@ async function smallRoom() {
     enabled: false,
     volume: 0.32,
   });
+  if (process.argv.includes('--slow')) {
+    await h.evaluate(async () => {
+      const db = await import('./mock-sdk.js');
+      db.goOffline(db.getDatabase());
+    });
+    await h.waitForTimeout(1200);
+    await h.evaluate(async () => {
+      const db = await import('./mock-sdk.js');
+      db.goOnline(db.getDatabase());
+    });
+    await h.locator('[data-do=next]:enabled').waitFor();
+    await h.waitForTimeout(800);
+    assert.equal(await h.locator('[data-player=partyGuest]').inputValue(), 't0');
+    console.log('Host survived temporary transport loss');
+  }
   await screen(h, 'teams');
   await screen(g, 'lobby-guest');
   await click(h, 'next');
