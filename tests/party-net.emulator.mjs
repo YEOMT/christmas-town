@@ -118,6 +118,13 @@ try {
   let late;
   const teams = Object.fromEntries(guests.map((g, i) => [g.uid, 't' + (i % 4)]));
   const first = createParty(players, teams, bank, { sample: true, quizSeconds: 40 });
+  assert.equal(first.config.edition, 404);
+  assert.equal(first.sceneVersion, 404);
+  for (const edition of [401, 405, 406, 999]) {
+    const unsupported = createParty(players, teams, bank);
+    unsupported.config.edition = unsupported.sceneVersion = edition;
+    await assert.rejects(h.party.create(unsupported, bank), /permission_denied/i);
+  }
   await h.party.create(first, bank);
   const sync = async (s) =>
     wait('sync ' + s.phase + ' ' + s.revision, () =>
@@ -127,6 +134,13 @@ try {
   assert.deepEqual(h.live.bank, bank);
   assert.deepEqual(b.live.state, first);
   assert.equal(b.live.bank, null);
+  for (const patch of [{ sceneVersion: 403 }, { sceneVersion: 405 }, { sceneIndex: 2 }]) {
+    await assert.rejects(
+      h.party.commit(first, { ...first, ...patch, revision: first.revision + 1 }, h.live.inputs),
+      /permission_denied/i,
+    );
+  }
+  console.log('PASS only supported editions, current sceneVersion and legal prologue');
   await denied(data.set(path(b, 'party/visits/' + guests[1].uid), first.sessionId));
   await denied(data.set(path(b, 'party/visits/' + b.uid), 'old-session'));
   await b.party.enter(first);
@@ -270,6 +284,21 @@ try {
       }
       assert.equal(state().phase, 'board');
       if (round === 1) {
+        await assert.rejects(
+          h.party.commit(
+            state(),
+            { ...state(), quiz: [], revision: state().revision + 1 },
+            h.live.inputs,
+          ),
+          /permission_denied/i,
+        );
+        const duplicate = structuredClone(state());
+        duplicate.teams[0].rollCount = 2;
+        duplicate.revision++;
+        await assert.rejects(
+          h.party.commit(state(), duplicate, h.live.inputs),
+          /permission_denied/i,
+        );
         await assert.rejects(
           h.party.commit(
             state(),

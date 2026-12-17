@@ -58,16 +58,22 @@ function lobby(s, ctx) {
     const me = players.find((v) => v.id === id);
     return `<section class="jy-wait">${me ? portrait(me) : icon('compass')}<h1>${safe(me?.name)}님, 반가워요!</h1><p>모두 모이면 팀을 알려 드릴게요.</p><div class="jy-chain">말씀 ${icon('chevron-right')} 퀴즈 ${icon('chevron-right')} 여행판 ${icon('chevron-right')} 경기</div></section>`;
   }
+  const all = ctx.attendance || players.map((p) => ({ ...p, count: 1, entered: true }));
+  const seated = all.filter((p) => p.entered);
+  const waiting = all.filter((p) => !p.entered && p.count);
+  const offline = all.filter((p) => !p.count);
+  const status = (list) => list.map((p) => safe(p.name)).join(' · ');
   return `<section class="jy-lobby"><aside><div class="jy-code" aria-label="마을 입장 QR"></div><b>${safe(ctx.room)}</b><p>마을에서 ‘언약의 여정 입장’을 눌러요.</p></aside><div class="jy-admit">
- <div class="jy-roster-title"><h1>여정관 <strong>${players.length}명</strong></h1>${ctx.control ? btn('rename', icon('pencil') + '팀 이름') : ''}${btn('shuffle', icon('shuffle') + '팀 섞기', '', players.length < 2)}</div>
+ <div class="jy-roster-title"><h1>여정관 <strong>${players.length}명</strong></h1>${ctx.control ? btn('rename', icon('pencil') + '팀 이름') : ''}${btn('shuffle', icon('shuffle') + '팀 섞기', '', !ctx.control || seated.length < 2)}</div>
+ <div class="jy-attendance">참여 ${players.length}명 · 미배정 ${waiting.length}명 ${status(waiting)} · 재연결 중 ${offline.length}명 ${status(offline)}</div>
  <div class="jy-seats">${s.teams
    .map(
      (t) =>
-       `<div style="--team:${t.color}">${mark(t)}${players
+       `<div style="--team:${t.color}">${mark(t)}<small>접속 ${seated.filter((p) => p.count && draft.teams[p.id] === t.id).length} / ${seated.filter((p) => draft.teams[p.id] === t.id).length}명</small>${seated
          .filter((p) => draft.teams[p.id] === t.id)
          .map(
            (p) =>
-             `<label>${portrait(p)}<b>${safe(p.name)}</b>${icon('chevron-down')}<select aria-label="${safe(p.name)} 팀" data-player="${safe(p.id)}">${s.teams.map((other) => `<option value="${other.id}" ${other === t ? 'selected' : ''}>${safe(other.name)}</option>`).join('')}</select></label>`,
+             `<label>${p.count ? portrait(p) : icon('clock')}<b>${safe(p.name)}${!p.count ? '<small>재연결 중</small>' : p.count > 1 ? '<small>중복 접속</small>' : ''}</b>${icon('chevron-down')}<select ${ctx.control ? '' : 'disabled'} aria-label="${safe(p.name)} 팀" data-player="${safe(p.id)}">${s.teams.map((other) => `<option value="${other.id}" ${other === t ? 'selected' : ''}>${safe(other.name)}</option>`).join('')}</select></label>`,
          )
          .join('')}</div>`,
    )
@@ -289,7 +295,11 @@ export function boardPanel(s, ctx) {
           die +
           '<span>' +
           safe(name) +
-          (mine ? ' · 나' : '') +
+          (mine
+            ? ' · 나'
+            : ctx.control && !ctx.players.some((v) => v.id === p.rep)
+              ? ' · 재연결 중'
+              : '') +
           '</span><strong>' +
           (moving ? '접수 중' : message) +
           '</strong></div>' +

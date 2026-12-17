@@ -26,10 +26,51 @@
   width: 21px;
   height: 21px;
 }
-#stage:has(#walk-status:not([hidden])) #journey-invite,
-.photo-mode #journey-invite {
-  display: none;
+.photo-mode #journey-invite:not([hidden]),
+#stage:has(#walk-status:not([hidden])) #journey-invite:not([hidden]) {
+  display: flex;
+  bottom: calc(85px + env(safe-area-inset-bottom));
 }
+dialog[open] button.journey-call {
+  position: fixed;
+  inset: max(9px, env(safe-area-inset-top)) auto auto 50%;
+  transform: translateX(-50%);
+  background: linear-gradient(#ffedbd, #efbd70);
+  color: #352115;
+  z-index: 999;
+  border: 1px solid #fff1c9;
+  border-radius: 30px;
+  box-shadow: 0 4px 16px #120e3399;
+  white-space: nowrap;
+  min-height: 44px;
+  padding: 8px 15px;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+  width: auto;
+}
+.jy-attendance {
+  font-size: 0.84em;
+  color: #ffdfa5;
+  max-height: 4.5em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.jy-seats > div > small {
+  text-align: center;
+  display: block;
+  font-size: 0.75em;
+  color: #e3dbcb;
+}
+.jy-seats label b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.jy-seats label small {
+  display: block;
+  color: #ffde91;
+}
+
 .jy-open {
   width: 100%;
   margin: 10px 0;

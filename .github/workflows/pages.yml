@@ -4,18 +4,30 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      verified_rules_sha256:
+        description: "Authenticated console readback SHA256 from check:firebase -- --file (only if OIDC unavailable)"
+        required: false
+        type: string
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
+
 
 concurrency:
   group: github-pages
   cancel-in-progress: true
 
 jobs:
+  compatibility:
+    uses: ./.github/workflows/rules.yml
   deploy:
+    needs: compatibility
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -27,8 +39,21 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Check records, placement and physics
-        run: node --test tests/*.test.mjs
+      - name: Authenticate read-only production comparison
+        id: firebase
+        if: vars.FIREBASE_WIF_PROVIDER != ''
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.FIREBASE_WIF_PROVIDER }}
+          service_account: ${{ vars.FIREBASE_RULES_READER }}
+          token_format: access_token
+          create_credentials_file: false
+          access_token_scopes: 'https://www.googleapis.com/auth/firebase.database,https://www.googleapis.com/auth/userinfo.email'
+      - name: Verify production rules before Pages
+        env:
+          FIREBASE_RULES_TOKEN: ${{ steps.firebase.outputs.access_token }}
+          VERIFIED_SHA: ${{ inputs.verified_rules_sha256 }}
+        run: node scripts/check-firebase.mjs --release "$VERIFIED_SHA"
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload website
