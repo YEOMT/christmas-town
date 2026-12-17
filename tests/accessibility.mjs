@@ -79,6 +79,7 @@ try {
   assert.equal(saved.hat, 'santa');
   assert.equal(saved.frames, 'wire');
   assert.equal(saved.eyes, 'happy');
+  await tap('#town-menu');
   await tap('#edit-avatar');
   await tab(5);
   await btn('2번 코디 불러오기');

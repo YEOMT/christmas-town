@@ -27,13 +27,20 @@
     <script defer src="assets/lucide.min.js"></script>
     <script defer src="assets/qrcode.min.js"></script>
     <script type="module">
+      const entry=new URL(location.href);
+      if(entry.searchParams.has('room')){
+        const same=document.querySelector('#starting a');
+        same.href=entry.href;
+        same.textContent='같은 방 다시 열기';
+      }
       import('./app.js').catch(error => {
         const status = document.getElementById('starting');
         status.hidden = false;
         document.getElementById('load-step').textContent = '마을을 불러오지 못했어요. 파일을 브라우저로 열거나 다시 시도해 주세요.';
         const retry=document.createElement('button');
         retry.className='btn gold';
-        retry.textContent='다시 시도';
+        retry.textContent=entry.searchParams.has('room')?'같은 방 다시 열기':'다시 시도';
+        status.querySelector('a').hidden=true;
         retry.onclick=()=>location.reload();
         status.append(retry);
         console.error(error);
@@ -101,7 +108,7 @@
       </section>
       <nav class="town-dock" aria-label="마을 메뉴">
         <button id="travel-open"><i data-lucide="map-pin"></i><span>장소 이동</span></button>
-        <button id="edit-avatar"><i data-lucide="shirt"></i><span>꾸미기</span></button>
+        <button id="chat-open"><i data-lucide="messages-square"></i><span>대화</span></button>
         <button id="game-list"><i data-lucide="gamepad-2"></i><span>게임</span></button>
         <button id="daily">
           <i data-lucide="book-open"></i><span id="note-count">말씀 0/12</span>
@@ -118,6 +125,11 @@
           aria-label="마을 대화"
           aria-live="polite"
         ></div>
+        <div class="quick-chat" role="group" aria-label="빠른 대화">
+          <button type="button" data-greeting="안녕하세요! 👋">👋 인사</button>
+          <button type="button" data-greeting="짝짝짝! 👏">👏 박수</button>
+          <button type="button" data-greeting="힘내요! 🎉">🎉 응원</button>
+        </div>
         <form class="chat-form" id="chat-form">
           <input
             id="chat-input"

@@ -516,7 +516,7 @@ export function openGame(options) {
   if (timed) {
     eventTimer = setInterval(updateEventClock, 40);
     updateEventClock();
-  } else if (options.manualStart) arm();
+  } else if (options.manualStart || (options.party && mode === 'practice')) arm();
   else start();
   return {
     update() {

@@ -58,7 +58,7 @@ const errors = [],
   external = [];
 const screen = async (p, label) => {
   await p.waitForTimeout(450);
-  await p.screenshot({ path: 'test-results/403/net-' + label + '.jpg', quality: 91 });
+  await p.screenshot({ path: 'test-results/405/net-' + label + '.jpg', quality: 91 });
 };
 const openPage = async (uid, width, height) => {
   const p = await browser.newPage({
@@ -114,8 +114,7 @@ const openPage = async (uid, width, height) => {
     const file = new URL(rel, root);
     if (!file.href.startsWith(root.href)) return r.abort();
     const js = (body) => r.fulfill({ body, contentType: 'text/javascript' });
-    if (uid === 'partyGuest' && rel === 'covenant-host.js')
-      errors.push('guest loaded private bank');
+    if (uid !== 'partyHost' && rel === 'covenant-host.js') errors.push('guest loaded private bank');
     if (rel === 'mock-sdk.js') return js(sdk);
     if (rel === 'firebase-config.js') {
       const source = await readFile(file, 'utf8');
@@ -150,7 +149,7 @@ const enter = async (p, name) => {
   await p.waitForFunction(() => performance.getEntriesByName('town:sceneReady').length);
 };
 try {
-  await mkdir('test-results/403', { recursive: true });
+  await mkdir('test-results/405', { recursive: true });
   const h = await openPage('partyHost', 1366, 768);
   await h.goto(home + '?via=firebase');
   await h.locator('[data-view=create]').tap();
@@ -164,6 +163,7 @@ try {
   assert.equal(new URL(invitation).searchParams.get('via'), 'firebase');
   const g = await openPage('partyGuest', 390, 844);
   await g.goto(invitation);
+  assert.equal(await g.locator('#starting a').getAttribute('href'), invitation);
   await enter(g, '은하별');
   await h.locator('#online').filter({ hasText: '2명' }).waitFor({ state: 'attached' });
   await h.locator('#host-party').tap();
@@ -240,10 +240,27 @@ try {
       .waitFor();
     await click(h, 'next');
   }
+  const replacement = await openPage('newPhone', 320, 568);
+  await replacement.goto(invitation);
+  await enter(replacement, '겨울별');
+  await replacement.locator('#journey-invite').tap();
+  await text(replacement, '2장부터 참여해요');
+  assert.equal(await replacement.locator('[data-do=ready],[data-do=practice]').count(), 0);
   await click(g, 'practice');
   await g.locator('.snow-tap').tap();
   await g.waitForTimeout(640);
   await g.locator('.snow-tap').tap();
+  // Inspect the actual Web Audio start event alongside the live projection.
+  await h.evaluate(() => {
+    window.beats = [];
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (...args) {
+      const counter = document.querySelector('[data-jy-count]');
+      if (counter && !counter.hidden)
+        window.beats.push([counter.innerText, Math.round(this.frequency.value)]);
+      return start.apply(this, args);
+    };
+  });
   await g.getByText('돌아가기', { exact: true }).last().waitFor();
   await g.waitForTimeout(720);
   await g.locator('.snow-tap').tap();
@@ -256,7 +273,13 @@ try {
   // After reload the previous physics state is unavailable. Only a technical
   // result may be persisted; a new game must not be launched from the receipt.
   await g.reload();
-  await text(h, '1 / 1명 제출');
+  await text(h, '1/1 기록 도착');
+  assert.deepEqual(await h.evaluate(() => window.beats), [
+    ['3', 494],
+    ['2', 494],
+    ['1', 660],
+  ]);
+  console.log('PASS host visible 3 2 1 and exactly three Web Audio starts');
   await text(g, '접수 완료 · 측정 중단');
   assert.equal(await g.locator('.ct-game-dialog').count(), 0);
   await g.reload();
@@ -265,7 +288,41 @@ try {
   await click(h, 'next');
   await text(g, '나의 기록 · 측정 중단');
   await screen(g, 'interruption');
-  assert.ok(await h.locator('footer [data-do=next]').isDisabled());
+  await h.locator('footer [data-do=approve]').waitFor();
+  await click(h, 'approve');
+  await click(h, 'manage');
+  await h.selectOption('#jy-from', 'partyGuest');
+  await h.selectOption('#jy-to', 'newPhone');
+  await screen(h, 'transfer');
+  await click(h, 'replace');
+  await h.locator('.jy-manage').waitFor({ state: 'hidden' });
+  await h.reload();
+  await click(h, 'manage');
+  await text(h, '은하별 → 겨울별');
+  await h.locator('.jy-manage [data-do=manage]').tap();
+  await click(h, 'next');
+  await text(g, '창세기 3:15');
+  await click(h, 'next');
+  await text(g, '기기를 교체해 관람 중이에요');
+  assert.equal(await g.locator('[data-do^=answer-]').count(), 0);
+  await g.reload();
+  await text(g, '기기를 교체해 관람 중이에요');
+  await click(replacement, 'answer-0');
+  await text(h, '1 / 1명 응답');
+  await click(h, 'next');
+  await text(replacement, '맞혔어요');
+  await click(h, 'next');
+  await text(g, '창세기 7:17');
+  await text(replacement, '창세기 7:17');
+  await replacement.reload();
+  await text(replacement, '창세기 7:17');
+  await h.reload();
+  await text(h, '창세기 7:17');
+  assert.equal(
+    await h.locator('section.cj-page').innerText(),
+    await g.locator('section.cj-page').innerText(),
+  );
+  console.log('PASS chapter 2 Noah after reveal and reload');
   await click(h, 'manage');
   await click(h, 'abort');
   await g.locator('dialog.jy[open]').waitFor({ state: 'detached' });
@@ -275,7 +332,7 @@ try {
   assert.deepEqual(external, []);
   assert.deepEqual(errors, []);
   console.log(
-    'PASS party-browser: actual QR, two Chrome contexts, shared text, quiz answers + reload, one roll + reload, in-play refresh, technical result, no second attempt, village return',
+    'PASS party-browser: actual QR, three Chrome contexts, replacement approved, retired phone rejoined as viewer, shared text, quiz answers + reload, one roll + reload, in-play refresh, technical result, no second attempt, village return',
   );
 } catch (error) {
   for (const c of browser.contexts())

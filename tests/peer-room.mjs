@@ -257,8 +257,7 @@ try {
   assert.equal(await host.locator('#town-dialog [data-live-count]').textContent(), '2');
   await host.locator('#dialog-x').tap();
   for (const p of [host, guest]) {
-    await p.locator('#town-menu').tap();
-    await p.getByRole('button', { name: /마을 채팅/ }).tap();
+    await p.locator('#chat-open').tap();
   }
   const chat = async (a, b, text) => {
     await a.locator('#chat-input').fill(text);

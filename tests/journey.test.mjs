@@ -190,6 +190,9 @@ test('five chapters and bonus with frozen denominators, timed proxy, immutable d
     act();
     assert.equal(s.phase, 'result');
     if (i === 1) {
+      assert.equal(s.review, true);
+      assert.throws(() => act());
+      act('approve');
       const team = standings4(s).teams.find((t) => t.id === 't0');
       assert.equal(team.points, 60 + s.ledger[0].paths.t0.reward);
       assert.equal(s.ledger[0].individual.two.result.status, 'missing');

@@ -3,7 +3,16 @@ import { primeCountdown, releaseCountdown, countdownBeat } from './snow-games.js
 import { startLabel, showCountdown } from './arcade-start.js';
 import { drawPortrait, drawAvatar } from './avatar.js';
 import { parseBank, csv } from './party-content.js';
-import { createParty, advance, activeGame, pendingAction, boardPending } from './party-core.js';
+import {
+  createParty,
+  advance,
+  gameProgress,
+  successor,
+  SUBMISSION_GRACE,
+  activeGame,
+  pendingAction,
+  boardPending,
+} from './party-core.js';
 import { safe, setupPage, btn, topbar, mainContent, footer } from './party-pages.js';
 import { gameRunner } from './party-runner.js';
 import { mountBoard } from './journey-board.js';
@@ -32,13 +41,14 @@ export function resultCSV(s) {
   for (const p of people) {
     rows.push(['개인', p.rank, p.name, team(p.team), p.points]);
     for (const r of s.ledger) {
-      const i = r.individual[p.id];
+      const source = Object.keys(r.individual).find((id) => successor(s, id) === p.id);
+      const i = r.individual[source];
       if (i)
         rows.push([
           r.gameId,
           '',
           p.name,
-          team(r.roster[p.id]),
+          team(r.roster[source]),
           '',
           r.kind === 'bonus' ? '보너스' : r.round,
           i.quiz,
@@ -154,7 +164,12 @@ export function journeySession({
     present()
       .map((p) => p.id + p.name)
       .join('|');
-  const msg = (e) => (typeof e === 'string' ? e : e?.message || '다시 시도해 주세요.');
+  const msg = (e) =>
+    /permission[_ -]denied/i.test([e?.code, e?.message, e].join(' '))
+      ? '여정 권한을 확인할 수 없어요. 모임 설정을 확인해 주세요.'
+      : typeof e === 'string'
+        ? e
+        : e?.message || '다시 시도해 주세요.';
   function notice(e) {
     const el = q('#jy-saving') || q('.jy-notice');
     if (!modal.open || !el) {
@@ -247,6 +262,7 @@ export function journeySession({
     if (s?.phase === 'ready' && s.gameId === 'gifts') warmScenery('crane');
     modal.dataset.phase = view === 'setup' ? 'setup' : s.phase;
     modal.dataset.role = solo ? 'solo' : host ? 'host' : 'player';
+    if (s?.phase === 'result') lastPlayers = rosterTag();
     if (s?.phase === 'lobby') {
       fillTeams();
       rememberTeams();
@@ -359,6 +375,46 @@ export function journeySession({
     if (window.lucide) window.lucide.createIcons({ attrs: { 'aria-hidden': 'true' }, root: modal });
     updateTime();
   }
+  function devicePanel(s, online) {
+    if (solo || s.phase !== 'result' || s.stageKind === 'bonus' || s.review || s.paused) return '';
+    const swaps = s.transfers || [];
+    const current = Object.keys(s.roster).filter((id) => !swaps.some((v) => v.from === id));
+    const waiting = online.filter(
+      (p) =>
+        p.id !== id &&
+        !s.participants[p.id] &&
+        !s.retired?.[p.id] &&
+        !swaps.some((v) => v.to === p.id),
+    );
+    const pending = swaps
+      .map(
+        (v) =>
+          '<p>' + safe(s.participants[v.from].name) + ' → ' + safe(v.name) + ' · 다음 경기부터</p>',
+      )
+      .join('');
+    if (!current.length || !waiting.length) return pending;
+    const option = (u, name) => '<option value="' + safe(u) + '">' + safe(name) + '</option>';
+    return (
+      pending +
+      '<fieldset class="jy-transfer"><legend>다음 경기 기기 교체</legend><label>기존 참가자<select id="jy-from"><option value="">선택</option>' +
+      current
+        .map((u) =>
+          option(
+            u,
+            s.teams.find((t) => t.id === s.roster[u]).name +
+              ' · ' +
+              s.participants[u].name +
+              (online.some((p) => p.id === u) ? '' : ' (연결 끊김)'),
+          ),
+        )
+        .join('') +
+      '</select></label><label>새 기기<select id="jy-to"><option value="">선택</option>' +
+      waiting.map((p, i) => option(p.id, i + 1 + ' · ' + p.name)).join('') +
+      '</select></label>' +
+      btn('replace', '교체 승인') +
+      '</fieldset>'
+    );
+  }
   function managePanel(s) {
     if (editing)
       return (
@@ -381,21 +437,36 @@ export function journeySession({
     const online = present(),
       kind = { quiz: 'answers', ready: 'ready', game: 'results' }[s.phase];
     const absent = Object.keys(s.roster).filter((u) => !online.some((p) => p.id === u));
-    const missing = kind ? Object.keys(s.roster).filter((u) => !snap.inputs[kind]?.[u]) : [];
+    const missing =
+      s.phase === 'game'
+        ? gameProgress(s, snap.inputs).missing
+        : kind
+          ? Object.keys(s.roster).filter((u) => !snap.inputs[kind]?.[u])
+          : [];
     const list = (ids) => safe(ids.map((u) => s.participants[u].name).join(' · '));
     return (
       '<h2>진행 관리</h2>' +
       (absent.length ? '<p>연결 끊김 ' + absent.length + '명 · ' + list(absent) + '</p>' : '') +
-      (missing.length ? '<p>미제출 ' + missing.length + '명 · ' + list(missing) + '</p>' : '') +
+      (missing.length
+        ? '<p>' +
+          (s.phase === 'ready' ? '준비 전 ' : s.phase === 'game' ? '기록 대기 ' : '미응답 ') +
+          missing.length +
+          '명 · ' +
+          list(missing) +
+          '</p>'
+        : '') +
+      devicePanel(s, online) +
       (s.phase === 'quiz' && !s.paused ? btn('extend', '15초 연장') : '') +
-      (s.review && !s.paused ? btn('approve', '중단 기록 0점 승인') : '') +
-      btn(s.paused ? 'resume' : 'pause', s.paused ? '진행 재개' : '진행 일시정지') +
+      btn(
+        s.paused ? 'resume' : 'pause',
+        s.paused ? '진행 재개' : s.phase === 'game' ? '다음 단계 보류' : '진행 일시정지',
+      ) +
       (s.paused
         ? ''
-        : s.phase === 'result'
-          ? btn('rematch', '이 경기 무효 · 전원 재경기') +
-            btn('void', s.stageKind === 'bonus' ? '보너스만 무효' : '기술 장애 · 이번 장 무효')
-          : ['game', 'board', 'ready', 'quiz'].includes(s.phase)
+        : s.phase === 'result' && !s.ledger.at(-1).void
+          ? (!s.review ? btn('rematch', '전원 다시') : '') +
+            btn('void', s.stageKind === 'bonus' ? '보너스만 무효' : '이번 장 전체 무효')
+          : ['board', 'quiz'].includes(s.phase)
             ? btn('skip', '현재 단계 마감')
             : '') +
       btn('abort', s.phase === 'lobby' ? '여정관 닫기' : '여정 중단하기', 'danger') +
@@ -417,6 +488,11 @@ export function journeySession({
       if (counter) showCountdown(counter, label);
       if (clock) clock.closest('.jy-clock').hidden = !!label;
       countdownBeat(s.phaseId, label);
+      if (host)
+        for (const el of modal.querySelectorAll('[data-playing]')) {
+          const n = now >= s.startsAt && now < s.endsAt ? el.dataset.playing : '0';
+          if (el.textContent !== n) el.textContent = n;
+        }
     }
     if (clock) {
       const frozen = s.paused && s.phase === 'quiz' ? s.pausedAt : now;
@@ -443,7 +519,7 @@ export function journeySession({
         if (hint && !s.paused && hint.textContent !== '정답 공개를 기다려요')
           hint.textContent = '정답 공개를 기다려요';
       }
-      if (s.phase === 'game' && left < -15) {
+      if (s.phase === 'game' && now > s.endsAt + SUBMISSION_GRACE) {
         const b = !s.paused && q('[data-do=next]');
         if (b) b.disabled = false;
       }
@@ -461,7 +537,12 @@ export function journeySession({
     });
   }
   function tick() {
-    if (view === 'party' && snap?.state?.phase === 'lobby' && lastPlayers !== rosterTag()) render();
+    if (
+      view === 'party' &&
+      ['lobby', 'result'].includes(snap?.state?.phase) &&
+      lastPlayers !== rosterTag()
+    )
+      render();
     updateTime();
     const s = snap?.state;
     if (view !== 'party' || !s) return;
@@ -483,6 +564,7 @@ export function journeySession({
     const { state, bank, inputs } = snap;
     busy = true;
     try {
+      cmd.phaseId = state.phaseId;
       const next = advance(state, cmd, {
         bank,
         inputs,
@@ -493,6 +575,7 @@ export function journeySession({
       manage = false;
       await net.commit(state, next, inputs, cmd);
     } catch (e) {
+      if (view === 'party' && snap?.state) render();
       if (cmd.type !== 'process' || cmd.team) notice(e);
     } finally {
       busy = false;
@@ -601,8 +684,23 @@ export function journeySession({
     if (action.startsWith('answer-')) return submit('answers', { answer: +action.slice(7) });
     if (action.startsWith('proxy-'))
       return command({ type: 'process', team: action.split('-')[1], route: action.split('-')[2] });
+    if (action === 'replace') {
+      const from = q('#jy-from'),
+        to = q('#jy-to');
+      if (!from?.value || !to?.value) return notice('기존 참가자와 새 기기를 골라 주세요.');
+      if (
+        confirm(
+          from.selectedOptions[0].textContent +
+            ' → ' +
+            to.selectedOptions[0].textContent +
+            '\n다음 경기부터 같은 팀의 한 자리를 넘겨요. 기존 기기는 관람만 할 수 있어요.',
+        )
+      )
+        return command({ type: 'replace', from: from.value, to: to.value });
+      return;
+    }
     const warning = {
-      approve: '중단된 기록을 0점으로 확정할까요?',
+      approve: '받지 못했거나 중단된 기록을 0점으로 확정할까요?',
       skip:
         s.phase === 'board'
           ? '남은 팀의 차례만 대신 진행할까요?'
@@ -611,7 +709,7 @@ export function journeySession({
       void:
         s.stageKind === 'bonus'
           ? '보너스만 무효로 할까요?'
-          : '이번 장의 퀴즈, 보드, 게임을 모두 0점으로 처리할까요?',
+          : '이번 장 전체를 되돌릴까요? 퀴즈와 경기 점수, 주사위 이동과 칸 보상을 취소하고 이전 위치와 보호막을 복원해요.',
       abort: '시상 없이 모두 마을로 돌아갈까요? 지금 진행 중인 경기는 복구할 수 없어요.',
     };
     if (action === 'next' && s.phase === 'ready') primeCountdown();
@@ -651,7 +749,7 @@ export function journeySession({
   });
   modal.addEventListener('click', (e) => {
     const b = e.target.closest('[data-do]');
-    if (b && !b.disabled) click(b.dataset.do).catch(notice);
+    if (b && !b.disabled && modal.contains(b)) click(b.dataset.do).catch(notice);
   });
   modal.addEventListener('input', (e) => {
     if (editing && e.target.hasAttribute('data-name'))

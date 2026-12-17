@@ -864,6 +864,18 @@ export function drawCrane(g, m) {
   drawFront(g, m);
   if (m.phase === 'aim') {
     const [x, y] = shadow;
+    // Keep the floor target visible even when the prize pile covers its shadow.
+    g.save();
+    g.beginPath();
+    g.ellipse(x, y, 28, 9, 0, 0, Math.PI * 2);
+    g.strokeStyle = '#172b455c';
+    g.lineWidth = 5;
+    g.stroke();
+    g.strokeStyle = '#fff1a3';
+    g.lineWidth = 2;
+    g.setLineDash([8, 5]);
+    g.stroke();
+    g.restore();
     ellipse(g, x, y, 8, 5, '#142840c4');
     ellipse(g, x, y, 4, 2.8, '#fff1a3');
   }

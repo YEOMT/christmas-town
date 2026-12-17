@@ -1,4 +1,4 @@
-import { activeGame } from './party-core.js';
+import { activeGame, SUBMISSION_GRACE } from './party-core.js';
 import { openGame } from './games.js';
 import { openSnowGame } from './snow-games.js';
 
@@ -28,6 +28,7 @@ export function gameRunner(net, id, getProfile, notice) {
     phase = '';
     launching = '';
     clearTimeout(retry);
+    tryAfter = 0;
     posting = false;
     queue = null;
     const old = active;
@@ -84,7 +85,8 @@ export function gameRunner(net, id, getProfile, notice) {
     if (s.gameId === 'reaction' && !s.readyIds?.includes(id)) return;
     const current = () => phase === s.phaseId;
     const post = async () => {
-      if (posting || !queue || !current() || net.now() > s.endsAt + 15000) return { ok: false };
+      if (posting || !queue || !current() || net.now() > s.endsAt + SUBMISSION_GRACE)
+        return { ok: false };
       // A reload or early exit during the countdown creates a technical
       // receipt before RTDB opens the results window. Persist it now and
       // submit once after the synchronized start, just like an in-game finish.
@@ -167,7 +169,7 @@ export function gameRunner(net, id, getProfile, notice) {
       .catch(() => {
         if (current()) {
           if (net.now() >= s.startsAt) notice('경기 입장을 확인하고 있어요.');
-          if (!read(key)) {
+          if (read(key)?.attemptId !== attemptId) {
             launching = '';
             tryAfter = net.now() + 750;
           }

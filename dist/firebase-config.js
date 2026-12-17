@@ -2,7 +2,7 @@
 // service-account credential. Database rules and anonymous Auth protect writes.
 // Set ?via=peer explicitly to use the separate WebRTC room transport.
 export const PUBLIC_APP_URL = 'https://yeomt.github.io/christmas-town/';
-export const BUILD_ID = '4.0.4';
+export const BUILD_ID = '4.0.5';
 export const PROTOCOL_VERSION = 4;
 // auto selects the LAN API for local addresses even if the hosted build has keys.
 export const BACKEND = 'auto'; // auto | solo | firebase | server

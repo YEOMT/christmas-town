@@ -112,13 +112,23 @@ try {
     const ready = Object.fromEntries(players.map((p) => [p.id, { ok: true }]));
     show('ready', {}, { ready });
     next({ ready });
-    show('game');
+    const sample = (n) =>
+      Object.fromEntries(
+        players.slice(0, n).map(({ id }) => [id, { attemptId: state.attempts[id] }]),
+      );
+    show('game', {}, { starts: sample(20), results: sample(7) });
     state = advance(
       state,
-      { type: 'skip' },
-      { inputs: {}, now: Date.now(), players, bank, hostId: 'host' },
+      { type: 'next' },
+      { inputs: {}, now: state.endsAt + 15001, players, bank, hostId: 'host' },
     );
     show('result');
+    state = advance(
+      state,
+      { type: 'approve' },
+      { inputs: {}, now: Date.now(), players, bank, hostId: 'host' },
+    );
+    show('confirmed');
     show('awards', { phase: 'awards', finalResults: standings4(state) });
     let handle, send;
     window.role = (host) => {
@@ -145,7 +155,13 @@ try {
         invite: async () => {},
       });
     };
-    window.view = (name) => send(frames[name]);
+    window.unready = () => send({ ...frames.ready, inputs: {} });
+    window.view = (name) => {
+      const f = frames[name];
+      if (name === 'game')
+        Object.assign(f.state, { startsAt: Date.now() - 2300, endsAt: Date.now() + 6700 });
+      send(f);
+    };
   });
   let count = 0;
   for (const [width, height] of [
@@ -183,6 +199,7 @@ try {
       'bridge',
       'ready',
       'result',
+      'confirmed',
       'awards',
       ...(host ? ['game'] : []),
     ]) {
@@ -209,6 +226,23 @@ try {
           ),
         };
       }, name);
+      if (!host && name === 'ready') {
+        // Hold out one guest to exercise the actual ready-screen controls.
+        await p.evaluate(() => window.unready());
+        assert.equal(await p.locator('[data-do=practice]').textContent(), '연습');
+        assert.ok(await p.locator('[data-do=practice]').isEnabled());
+        assert.ok(await p.locator('[data-do=ready]').isDisabled());
+      }
+      if (name === 'game') {
+        assert.equal(await p.locator('.jy-meter small').count(), 4);
+        await p.waitForFunction(
+          () =>
+            [...document.querySelectorAll('[data-playing]')].reduce(
+              (sum, x) => sum + Number(x.textContent),
+              0,
+            ) === 13,
+        );
+      }
       count++;
       if (
         info.off ||
@@ -224,14 +258,44 @@ try {
             name,
           )) ||
         (width === 1366 &&
-          ['quiz', 'choices', 'verse', 'ready', 'result', 'awards'].includes(name)) ||
-        (width === 390 && ['four', 'choices'].includes(name))
+          ['quiz', 'choices', 'verse', 'ready', 'game', 'result', 'awards'].includes(name)) ||
+        ([390, 320, 844].includes(width) && ['ready', 'result', 'four', 'choices'].includes(name))
       ) {
         await p.waitForTimeout(
           name === 'awards' ? 2600 : /end-|prologue|verse|prophecy/.test(name) ? 1350 : 220,
         );
         await p.screenshot({ path: out + '/stage-' + width + '-' + name + '.jpg', quality: 89 });
       }
+    }
+  }
+  // The projector is the primary host. The same room controls must also
+  // remain reachable without horizontal scrolling on a backup phone.
+  await p.evaluate(() => window.role(true));
+  for (const [width, height] of [
+    [390, 844],
+    [320, 568],
+    [844, 390],
+  ]) {
+    await p.setViewportSize({ width, height });
+    for (const stage of ['ready', 'game', 'result', 'confirmed']) {
+      await p.evaluate((stage) => window.view(stage), stage);
+      const boxes = await p
+        .locator('footer [data-do]')
+        .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));
+      assert.ok(boxes.length > 0);
+      for (const [i, r] of boxes.entries()) {
+        const hit = boxes
+          .slice(i + 1)
+          .some(
+            (b) =>
+              Math.min(b.right, r.right) > Math.max(b.left, r.left) + 1 &&
+              Math.min(b.bottom, r.bottom) > Math.max(b.top, r.top) + 1,
+          );
+        if (hit || r.x < 0 || r.right > width + 1 || r.bottom > height + 1 || r.height < 43.9)
+          failures.push({ width, stage, r, hit });
+      }
+      if (stage === 'result') await p.screenshot({ path: out + '/host-review-' + width + '.jpg' });
+      count++;
     }
   }
   console.log('views', count, 'issues', JSON.stringify(failures), errors);

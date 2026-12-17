@@ -42,6 +42,14 @@ export function rehearsalGateway(id) {
       )
         throw Error('이미 접수됐거나 마감된 동작이에요.');
       if (
+        ['starts', 'results'].includes(type) &&
+        (state.phase !== 'game' ||
+          !state.attempts[id] ||
+          value.attemptId !== state.attempts[id] ||
+          (type === 'results' && inputs.starts?.[id]?.attemptId !== value.attemptId))
+      )
+        throw Error('지난 경기의 기록이에요.');
+      if (
         type === 'rolls' &&
         (state.phase !== 'board' ||
           state.paths[state.roster[id]]?.rep !== id ||

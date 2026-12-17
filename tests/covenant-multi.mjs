@@ -112,7 +112,7 @@ try {
     if (stats)
       await page
         .locator('.jy-rail-head')
-        .filter({ hasText: '16 / 16명 ' + stats })
+        .filter({ hasText: state().phase === 'game' ? '16/16 기록 도착' : '16 / 16명 ' + stats })
         .waitFor();
     await click('next');
     await wait(
@@ -194,6 +194,24 @@ try {
       );
     } else if (s.phase === 'awards') {
       assert.deepEqual(s.finalResults, standings4(s));
+      assert.equal(s.ledger.length, 6);
+      assert.equal(
+        s.ledger.reduce(
+          (n, row) =>
+            n + Object.values(row.individual).filter((v) => v.result.status === 'ok').length,
+          0,
+        ),
+        96,
+      );
+      assert.equal(new Set(s.scoreEvents.map((e) => e.eventId)).size, s.scoreEvents.length);
+      for (const t of s.teams) {
+        const sum = s.scoreEvents.reduce(
+          (n, e) => n + (e.void ? 0 : (e.deltaByTeam[t.id] ?? 0)),
+          0,
+        );
+        assert.equal(t.score, sum);
+        assert.equal(s.finalResults.teams.find((v) => v.id === t.id).points, sum);
+      }
       await page.screenshot({ path: out + '/four-team-awards.jpg' });
     } else if (s.phase === 'epilogue') {
       assert.ok(guests.every((g) => g.packet.state.closingStep === s.closingStep));

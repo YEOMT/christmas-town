@@ -55,6 +55,69 @@ function room(t) {
   };
 }
 
+test('separate room: three ready, late receipt, missing review, rematch and approved transfer', async (t) => {
+  const { state, clients, move, submit, open, teams, advanceClock, connect } = room(t);
+  await open();
+  for (const u of Object.keys(teams)) await clients[u].enter(state());
+  await move('next', { teams });
+  await move();
+  await move();
+  for (let i = 0; i < 4; i++) {
+    await move('skip');
+    await move();
+  }
+  await move('skip');
+  assert.equal(state().phase, 'ready');
+  await assert.rejects(move('skip'));
+  const ready = state();
+  for (const u of ['a', 'b', 'c']) await submit(u, 'ready', { ok: true });
+  await move();
+  const game = state();
+  await assert.rejects(clients.host.commit(ready, null, null, { type: 'skip' }));
+  assert.equal(Object.keys(game.attempts).length, 3);
+  await assert.rejects(submit('d', 'starts', {}));
+  for (const u of ['a', 'b', 'c']) await submit(u, 'starts', { attemptId: game.attempts[u] });
+  const receipt = (u) => ({
+    attemptId: game.attempts[u],
+    gameId: 'reaction',
+    rulesVersion: 1,
+    status: 'ok',
+    rawScore: 150,
+    seconds: 1,
+    detail: '',
+  });
+  advanceClock(5000);
+  await submit('a', 'results', receipt('a'));
+  await assert.rejects(move());
+  advanceClock(7500);
+  await submit('b', 'results', receipt('b'));
+  await assert.rejects(move());
+  advanceClock(30000);
+  await move();
+  assert.equal(state().review, true);
+  assert.equal(state().ledger[0].individual.c.result.status, 'missing');
+  assert.equal(state().ledger[0].individual.d.result.status, 'absent');
+  await move('rematch');
+  assert.deepEqual(state().paths, game.paths);
+  for (const u of Object.keys(teams)) await submit(u, 'ready', { ok: true });
+  await move();
+  assert.notEqual(state().attempts.a, game.attempts.a);
+  await assert.rejects(submit('a', 'results', receipt('a'), game));
+  advanceClock(50000);
+  await move();
+  assert.ok(state().review);
+  await move('approve');
+  await assert.rejects(move('approve'));
+  await clients.late.enter(state());
+  await move('replace', { from: 'b', to: 'late' });
+  await assert.rejects(move('replace', { from: 'b', to: 'late' }));
+  connect('b');
+  await move();
+  assert.deepEqual(state().roster, { a: 't0', late: 't1', c: 't2', d: 't3' });
+  await move();
+  await assert.rejects(submit('b', 'answers', { answer: 0 }));
+  await submit('late', 'answers', { answer: 0 });
+});
 test('the hall opens only for the host, admits visitors explicitly and keeps the quiz bank private', async (t) => {
   const { town, authority, clients, packets, open, bank, move, state, submit } = room(t);
   await assert.rejects(clients.a.create({ config: { quizSeconds: 15 } }, bank));

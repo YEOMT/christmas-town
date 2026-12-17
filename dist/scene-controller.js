@@ -350,6 +350,7 @@ export function createController(canvas, config, area, view) {
     if (intent?.phase === 'moving') follow(step);
     else if (steerX || steerY) moveByKeys(step);
     animate(local, x, y);
+    if (local.walking && !walking) config.onWalk?.();
     if (
       (local.walking && sinceSend >= 0.12) ||
       (walking && !local.walking) ||

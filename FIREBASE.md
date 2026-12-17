@@ -1,6 +1,8 @@
-# Firebase 연결과 검증 · v4.0.4
+# Firebase 연결과 검증 · v4.0.5
 
-공개 HTTPS 모임은 **dsclimb100**의 익명 인증과 [Realtime Database](https://console.firebase.google.com/project/dsclimb100/database/dsclimb100-default-rtdb/rules)를 사용합니다. 웹 앱 설정은 `dist/firebase-config.js`, 데이터베이스 주소는 `https://dsclimb100-default-rtdb.firebaseio.com`입니다. 2026년 12월 16일에 `yeomt.github.io`를 승인 도메인에 추가하고 402 규칙을 게시했습니다. 이전 판본의 운영 반영과 검증 결과는 [4.0.3 배포 기록](RELEASE-4.0.3.md)에서 확인하세요. **404 규칙은 에뮬레이터에서만 검증했습니다.** 새 규칙을 먼저 반영한 뒤 GitHub Pages를 전환하세요. [4.0.4 검증 기록](RELEASE-4.0.4.md)
+공개 HTTPS 모임은 **dsclimb100**의 익명 인증과 [Realtime Database](https://console.firebase.google.com/project/dsclimb100/database/dsclimb100-default-rtdb/rules)를 사용합니다. 웹 앱 설정은 `dist/firebase-config.js`, 데이터베이스 주소는 `https://dsclimb100-default-rtdb.firebaseio.com`입니다. 2026년 12월 17일 새 시험 방에서 익명 로그인, QR 판독과 마을 입장이 성공했습니다. 공개 4.0.4와 로컬 4.0.5 모두 여정관을 열 때 `permission_denied`가 발생했습니다.
+
+콘솔의 게시 규칙에서 `party/live/state/edition`이 402·403만 허용하는 조건을 확인했습니다. 저장소의 [규칙](database.rules.json)은 402·403·404를 허용합니다. 이 PR에서는 운영 규칙과 Pages를 변경하지 않았습니다. 운영 담당자가 규칙 변경 이력을 백업하고 현재 게시본과 전체 차이를 대조한 후 404 호환 규칙을 먼저 반영해야 합니다. 운영 중인 세션은 원래 버전으로 마치고 새 방을 만드세요. [배포 전 10분 확인과 복구](RELEASE-4.0.5.md)를 따르세요.
 
 ## 비용이 생기지 않도록 유지할 설정
 
@@ -45,6 +47,7 @@ firebase deploy --only database --project dsclimb100
 - 서버가 인증한 방 개설자의 UID와 현재 제어 탭이 일치해야 진행할 수 있습니다. 문제은행은 `partyPrivate`에 두고, 참여자는 공개 상태와 본인 입력만 구독합니다. 퀴즈 정답은 공개 단계에만 전송됩니다.
 - `party/live` 트랜잭션이 팀별 합계·거리·보호막·진행 단계와 점수 원장을 함께 저장합니다. 주사위, 선물, 점수 계산은 진행자 앱이 담당합니다. 서버 규칙은 다른 참가자의 직접 변경과 재제출을 차단합니다. 임의로 변조한 진행자 코드나 참가자 물리 계산을 서버에서 재실행해 판별하지 않습니다.
 - `edition=404`로 새 방을 여세요. 402·403 세션은 해당 클라이언트로 마칩니다. 진행 중인 판본을 바꾸지 않습니다. 404에서는 장마다 한 차례만 굴리며 진행 단계, 정답 공개 수, 장면 번호, 주사위 차례와 엔딩을 함께 검사합니다. 마을 통신 버전 4와 기존 공식 기록을 유지합니다.
+- 앱 4.0.5도 마을 통신 4와 여정 404를 사용합니다. 명단 승계 정보는 기존 진행 상태 JSON에 보존하고, 입력 자격은 명단과 시도 ID로 검사합니다. 4.0.4 진행자는 승계 정보를 처리할 수 없으므로 참여 기기 전체를 같은 버전으로 맞추세요.
 - 익명 계정은 브라우저 저장소에 묶입니다. 같은 프로필과 같은 주소로 다시 열고, 시크릿 창 또는 데이터 삭제를 피하세요. 행사 중에는 개설자 탭을 하나만 유지하세요. 운영 방을 마감해도 데이터는 남습니다.
 
 ## 로컬 검증
