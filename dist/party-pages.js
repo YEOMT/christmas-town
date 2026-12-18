@@ -32,12 +32,12 @@ function portrait(p) {
   return `<canvas class="jy-face" width="112" height="112" aria-hidden="true" data-face="${safe(p.id)}"></canvas>`;
 }
 export function setupPage(ctx) {
-  const { draft, solo, control, stored } = ctx;
+  const { draft, control, stored } = ctx;
   const bank = draft.bank;
   return `<header>${cap('compass', '언약의 여정')}${btn('dismiss', icon('door-open') + '마을로')}</header>
  <main class="jy-setup">
  <section class="jy-itinerary">
- ${cap('sparkles', solo ? '혼자 연습' : '함께 떠나는 성탄 여행')}
+ ${cap('sparkles', '함께 떠나는 성탄 여행')}
  <h1>언약의 여정</h1>
  <div class="jy-chain">말씀 ${icon('chevron-right')} 퀴즈 ${icon('chevron-right')} 여행판 ${icon('chevron-right')} 경기</div>
  <div class="jy-postcards">${GAMES4.map((g, i) => `<div><b>${i === 5 ? '★' : i + 1}</b>${cueSVG(g.id)}<span>${i === 5 ? '보너스 · ' : ''}${g.name}</span></div>`).join('')}</div>
@@ -50,7 +50,7 @@ export function setupPage(ctx) {
  ${ctx.authLimited ? '<p class="jy-warn">새로고침하면 연결이 끊겨요. 일반 브라우저로 열어 주세요.</p>' : ''}
  ${stored?.finalResults ? btn('last', '지난 시상 결과', 'full') : ''}
  </section>
- </main><footer>${!solo ? '<span>입장한 친구들과 팀을 나눠요</span>' : ''}${control ? btn('begin', icon(solo ? 'play' : 'door-open') + (solo ? '혼자 시작' : '여정관 열기'), 'primary') : btn('claim', '이 창에서 진행', 'primary')}</footer>`;
+ </main><footer><span>입장한 친구들과 팀을 나눠요</span>${control ? btn('begin', icon('door-open') + '여정관 열기', 'primary') : btn('claim', '이 창에서 진행', 'primary')}</footer>`;
 }
 function lobby(s, ctx) {
   const { players, draft, id } = ctx;

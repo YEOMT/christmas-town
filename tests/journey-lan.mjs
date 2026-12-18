@@ -70,6 +70,19 @@ try {
   await enter(h, '진행자');
   await g.goto(h.url());
   await enter(g, '은하별');
+  const checkMenu = async (p, host = false) => {
+    await p.locator('#town-menu').click();
+    const menu = await p.locator('#town-dialog[open]').innerText();
+    assert.doesNotMatch(menu, /성탄 여권|눈 던지기|행사 진행 연습/);
+    assert.equal(menu.includes('언약의 여정'), host);
+    assert.equal(menu.includes('진행자 메뉴'), host);
+    await p.locator('#dialog-x').click();
+  };
+  await checkMenu(h, true);
+  await checkMenu(g);
+  await g.locator('#travel-open').tap();
+  assert.doesNotMatch(await g.locator('#town-dialog[open]').innerText(), /언약의 여정/);
+  await g.locator('#dialog-x').tap();
   await h.locator('#host-btn').click();
   await h.locator('#host-party').click();
   await phase(h, 'setup');

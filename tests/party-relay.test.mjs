@@ -336,3 +336,15 @@ test('hall clients ignore stale frames and detach subscribers', (t) => {
   client.receive({ serial: 5, serverTime: 11000 });
   assert.deepEqual(seen, [1, 3, 4]);
 });
+
+test('only the event host can open the journey and start the lobby', async (t) => {
+  const { clients, bank, state, open, teams, move } = room(t);
+  await assert.rejects(clients.a.create({ config: { quizSeconds: 15 } }, bank));
+  assert.ok(!state());
+  await open();
+  await clients.a.enter(state());
+  await assert.rejects(clients.a.commit(state(), null, null, { type: 'next', teams }));
+  assert.equal(state().phase, 'lobby');
+  await move('next', { teams: { a: 't0' } });
+  assert.equal(state().phase, 'prologue');
+});
