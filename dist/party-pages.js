@@ -50,7 +50,7 @@ export function setupPage(ctx) {
  ${ctx.authLimited ? '<p class="jy-warn">새로고침하면 연결이 끊겨요. 일반 브라우저로 열어 주세요.</p>' : ''}
  ${stored?.finalResults ? btn('last', '지난 시상 결과', 'full') : ''}
  </section>
- </main><footer><span>입장한 친구들과 팀을 나눠요</span>${control ? btn('begin', icon('door-open') + '여정관 열기', 'primary') : btn('claim', '이 창에서 진행', 'primary')}</footer>`;
+ </main><footer><span>입장한 친구들과 팀을 나눠요</span>${control ? btn('begin', icon('door-open') + '여정관 열기', 'primary') : btn('claim', '진행 권한 가져오기', 'primary')}</footer>`;
 }
 function lobby(s, ctx) {
   const { players, draft, id } = ctx;
@@ -63,9 +63,9 @@ function lobby(s, ctx) {
   const waiting = all.filter((p) => !p.entered && p.count);
   const offline = all.filter((p) => !p.count);
   const status = (list) => list.map((p) => safe(p.name)).join(' · ');
-  return `<section class="jy-lobby"><aside><div class="jy-code" aria-label="마을 입장 QR"></div><b>${safe(ctx.room)}</b><p>마을에서 ‘언약의 여정 입장’을 눌러요.</p></aside><div class="jy-admit">
+  return `<section class="jy-lobby"><aside><div class="jy-code" aria-label="마을 입장 QR"></div><b>${safe(ctx.room)}</b><p>마을에 입장한 뒤 ‘여정 참여하기’를 눌러 주세요.</p></aside><div class="jy-admit">
  <div class="jy-roster-title"><h1>여정관 <strong>${players.length}명</strong></h1>${ctx.control ? btn('rename', icon('pencil') + '팀 이름') : ''}${btn('shuffle', icon('shuffle') + '팀 섞기', '', !ctx.control || seated.length < 2)}</div>
- <div class="jy-attendance">참여 ${players.length}명 · 미배정 ${waiting.length}명 ${status(waiting)} · 재연결 중 ${offline.length}명 ${status(offline)}</div>
+ <div class="jy-attendance">입장 완료 ${players.length}명 · <span class="${waiting.length ? 'jy-waiting' : ''}">입장 대기 ${waiting.length}명 ${status(waiting)}</span> · <span class="${offline.length ? 'jy-offline' : ''}">연결 끊김 ${offline.length}명 ${status(offline)}</span></div>
  <div class="jy-seats">${s.teams
    .map(
      (t) =>
@@ -73,7 +73,7 @@ function lobby(s, ctx) {
          .filter((p) => draft.teams[p.id] === t.id)
          .map(
            (p) =>
-             `<label>${p.count ? portrait(p) : icon('clock')}<b>${safe(p.name)}${!p.count ? '<small>재연결 중</small>' : p.count > 1 ? '<small>중복 접속</small>' : ''}</b>${icon('chevron-down')}<select ${ctx.control ? '' : 'disabled'} aria-label="${safe(p.name)} 팀" data-player="${safe(p.id)}">${s.teams.map((other) => `<option value="${other.id}" ${other === t ? 'selected' : ''}>${safe(other.name)}</option>`).join('')}</select></label>`,
+             `<label>${p.count ? portrait(p) : icon('clock')}<b>${safe(p.name)}${!p.count ? '<small>연결 끊김</small>' : p.count > 1 ? '<small>중복 접속</small>' : ''}</b>${icon('chevron-down')}<select ${ctx.control ? '' : 'disabled'} aria-label="${safe(p.name)} 팀" data-player="${safe(p.id)}">${s.teams.map((other) => `<option value="${other.id}" ${other === t ? 'selected' : ''}>${safe(other.name)}</option>`).join('')}</select></label>`,
          )
          .join('')}</div>`,
    )
@@ -275,7 +275,7 @@ export function boardPanel(s, ctx) {
         }
         if (control && type && !mine) {
           controls =
-            btn('proxy-' + t.id, '대신 선택', 'proxy', true) +
+            btn('proxy-' + t.id, type === 'boxes' ? '대신 뽑기' : '대신 굴리기', 'proxy', true) +
             (t.shortcutReady ? btn('proxy-' + t.id + '-shortcut', '지름길', 'proxy', true) : '') +
             (online.length
               ? '<select aria-label="대표 바꾸기" data-rep="' +
@@ -298,7 +298,7 @@ export function boardPanel(s, ctx) {
           (mine
             ? ' · 나'
             : ctx.control && !ctx.players.some((v) => v.id === p.rep)
-              ? ' · 재연결 중'
+              ? ' · 연결 끊김'
               : '') +
           '</span><strong>' +
           (moving ? '접수 중' : message) +
@@ -482,7 +482,7 @@ function quizPage(s, ctx) {
       spectator(s, ctx.id) +
       '</section>'
     );
-  const long = q.prompt.length > 54 || q.choices.some((c) => c.length > 18);
+  const long = q.prompt.length > 54 || q.choices.some((c) => c.length > 18) || q.choices.every((c) => c.length >= 7);
   const choices = q.choices
     .map((v, i) => {
       const inner =
@@ -515,7 +515,7 @@ function quizPage(s, ctx) {
     choices +
     '</div>' +
     (chosen != null
-      ? '<div class="jy-response" role="status">' + icon('check-circle') + '답변 접수 완료</div>'
+      ? '<div class="jy-response" role="status">' + icon('check-circle') + '답변 완료!</div>'
       : '') +
     '</div>' +
     (big ? scoreRail(s, ctx, 'answers') : '') +
@@ -528,7 +528,7 @@ function gamePage(s, ctx) {
     ready = s.phase === 'ready';
   const received = ctx.inputs.results?.[ctx.id];
   const detail = received
-    ? '접수 완료 · ' + record(received)
+    ? '<strong class="jy-final-record">' + safe(record(received)) + '</strong>기록 저장 완료'
     : ctx.inputs.starts?.[ctx.id]
       ? '경기 중'
       : '곧 시작해요';
@@ -538,7 +538,7 @@ function gamePage(s, ctx) {
       ? `<div class="jy-demo demo-${g.id}">${cueSVG(g.id)}</div><h2>${g.tip}</h2>`
       : '';
   return `<section class="jy-match ${big && !ready ? 'with-rail' : ''}"><div class="jy-round">
- ${ready ? '' : cap(g.icon, s.stageKind === 'bonus' ? '보너스 · 최대 20점' : '본경기')}<h1>${g.name}</h1>
+ ${!ready && s.stageKind === 'bonus' ? cap(g.icon, '최대 20점') : ''}<h1>${g.name}</h1>
  ${ready ? demo : '<strong class="arcade-count" data-jy-count role="status" hidden></strong>' + clockDial()}
  ${!big && !me ? spectator(s, ctx.id) : ''}${!ready && me ? `<p>${detail}</p><p id="jy-saving" role="status"></p>` : ''}</div>
  ${big && !ready ? scoreRail(s, ctx, 'results') : ''}</section>`;
@@ -695,7 +695,7 @@ export function topbar(s, ctx) {
         board: '여행판',
         quiz: '퀴즈',
         ready: '경기 준비',
-        game: '본경기',
+        game: s.stageKind === 'bonus' ? '' : '미니게임',
         awards: '시상식',
         result: '결과',
         reveal: '정답',
@@ -709,7 +709,7 @@ export function topbar(s, ctx) {
 }
 export function footer(s, ctx) {
   if (s.phase === 'closed') return btn('dismiss', '마을로', 'primary');
-  if (ctx.host && !ctx.control) return btn('claim', '이 창에서 진행하기');
+  if (ctx.host && !ctx.control) return btn('claim', '진행 권한 가져오기');
   const total = Object.keys(s.roster).length;
   if (!ctx.control) {
     if (['prologue', 'verse', 'epilogue'].includes(s.phase)) return '';
@@ -720,7 +720,7 @@ export function footer(s, ctx) {
     const msg = {
       lobby: '진행자가 시작하면 출발해요',
 
-      quiz: ctx.inputs.answers?.[ctx.id] ? '정답 공개를 기다려요' : '정답을 하나 골라요',
+      quiz: ctx.inputs.answers?.[ctx.id] ? '' : '정답을 하나 골라요',
       reveal: afterAnswer(s)
         ? ''
         : s.index + 1 < s.config.per
@@ -731,10 +731,10 @@ export function footer(s, ctx) {
         : !next
           ? '우리 팀 도착!'
           : !mine
-            ? safe(s.participants[path.rep].name) + '님을 응원해요'
+            ? safe(s.participants[path.rep].name) + (next === 'boxes' ? '님이 선물을 골라요' : s.teams.find(t => t.id === s.roster[ctx.id])?.shortcutReady ? '님이 길을 골라요' : '님이 주사위를 굴려요')
             : {
-                rolls: '우리 팀 대표예요',
-                boxes: '선물을 하나 골라요',
+                rolls: s.teams.find(t => t.id === s.roster[ctx.id])?.shortcutReady ? '길을 선택해 주세요!' : '주사위를 굴려 주세요!',
+                boxes: '선물을 하나 골라 주세요!',
               }[next],
       result: s.review
         ? '진행자가 기록을 확인하고 있어요.'
@@ -785,12 +785,12 @@ export function footer(s, ctx) {
       ? btn('back', '이전')
       : '') +
     (s.review && !s.paused
-      ? btn('rematch', '전원 다시') +
+      ? btn('rematch', '다시 경기하기') +
         btn(
           'approve',
           Object.values(s.ledger.at(-1).individual).some((v) => v.result.status === 'missing')
             ? '미제출 0점으로 확정'
-            : '중단 기록 0점 승인',
+            : '미완료 기록을 0점으로 처리',
           'primary',
         )
       : s.paused
