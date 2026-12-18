@@ -66,6 +66,15 @@ test('the 20 authored cards and templates match and use local art', () => {
       parseBank(readFileSync('Covenant_Journey_Quiz_20_Questions.' + ext, 'utf8')),
       sampleBank(),
     );
+  const bank = sampleBank();
+  assert.deepEqual(
+    bank.map((q) => q.answer + 1),
+    [1, 2, 3, 2, 1, 3, 2, 3, 2, 1, 3, 2, 2, 3, 4, 2, 1, 3, 2, 3],
+  );
+  assert.equal(bank[14].choices[3], '임마누엘');
+  assert.deepEqual(hostBank(parseBank(sampleCSV())), hostBank());
+  for (const ext of ['csv', 'json'])
+    assert.deepEqual(parseBank(readFileSync('docs/quiz-sample.' + ext, 'utf8')), bank);
   assert.deepEqual(
     CHAPTERS.map((c) => c.scenes[0].reference),
     ['창세기 1:1', '창세기 3:15', '사무엘하 7:13', '미가 5:2', '누가복음 2:11'],

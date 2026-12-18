@@ -1,5 +1,5 @@
 // PC UI from a real local server, 16 isolated mobile protocol clients from the QR.
-// Scores are synthetic here. party-tour drives all six games in Chrome separately.
+// Scores are synthetic here.
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';

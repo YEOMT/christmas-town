@@ -16,7 +16,6 @@ import {
 import { safe, setupPage, btn, topbar, mainContent, footer } from './party-pages.js';
 import { gameRunner } from './party-runner.js';
 import { mountBoard } from './journey-board.js';
-import { rehearsalGateway } from './party-preview.js';
 
 function exportFile(name, text) {
   const a = document.createElement('a');
@@ -90,15 +89,14 @@ export function journeySession({
   effects,
   showError,
 }) {
-  const id = solo ? 'rehearsal' : connection.id;
-  const net = solo ? rehearsalGateway(id) : connection.party;
-  if (!net) return null;
-  const host = solo || getTown().hostId === id;
+  if (solo || !connection.party || !connection.id) return null;
+  const { id, party: net } = connection;
+  const host = getTown().hostId === id;
   const modal = document.createElement('dialog');
   modal.className = 'jy';
   modal.setAttribute('aria-label', '언약의 여정');
   document.body.appendChild(modal);
-  const players = () => (solo ? [{ ...getProfile(), id }] : getTown().players);
+  const players = () => getTown().players;
   let content, ownAnswer;
   const answerKey = (s) => 'journey:my-answer:' + s.sessionId + ':' + id;
   const draft = { teams: {}, bank: [], sample: true, quizSeconds: 25 };
@@ -163,7 +161,7 @@ export function journeySession({
   function attendance() {
     const joined = new Map(present().map((p) => [p.id, p]));
     return (getTown().connections || players().map((p) => ({ ...p, count: 1 })))
-      .filter((p) => p.id !== id || solo)
+      .filter((p) => p.id !== id)
       .map((p) => ({
         ...p,
         ...joined.get(p.id),
@@ -196,7 +194,7 @@ export function journeySession({
   // starts, the authoritative party snapshot contains the assignments.
   const lobbyKey = 'christmas-town:seating:' + room;
   function rememberTeams() {
-    if (!host || solo || !snap?.control || snap?.state?.phase !== 'lobby') return;
+    if (!host || !snap?.control || snap?.state?.phase !== 'lobby') return;
     try {
       const cache = JSON.stringify({
         session: snap.state.sessionId,
@@ -226,14 +224,13 @@ export function journeySession({
       draft.teams[p.id] = 't' + slot;
       counts[slot]++;
     }
-    draft.teams[id] ??= solo ? 't0' : 't4';
+    draft.teams[id] ??= 't4';
   }
   function context() {
     return {
       ...snap,
       id,
       host,
-      solo,
       room,
       players: present(),
       attendance: host ? attendance() : [],
@@ -274,7 +271,7 @@ export function journeySession({
     const s = snap?.state;
     if (s?.phase === 'ready' && s.gameId === 'gifts') warmScenery('crane');
     modal.dataset.phase = view === 'setup' ? 'setup' : s.phase;
-    modal.dataset.role = solo ? 'solo' : host ? 'host' : 'player';
+    modal.dataset.role = host ? 'host' : 'player';
     if (['result', 'board'].includes(s?.phase)) lastPlayers = rosterTag();
     if (s?.phase === 'lobby') {
       fillTeams();
@@ -390,7 +387,7 @@ export function journeySession({
     updateTime();
   }
   function devicePanel(s, online) {
-    if (solo || s.phase !== 'result' || s.stageKind === 'bonus' || s.review || s.paused) return '';
+    if (s.phase !== 'result' || s.stageKind === 'bonus' || s.review || s.paused) return '';
     const swaps = s.transfers || [];
     const current = Object.keys(s.roster).filter((id) => !swaps.some((v) => v.from === id));
     const waiting = online.filter(
@@ -574,7 +571,7 @@ export function journeySession({
     }
   }
   async function command(cmd) {
-    if (busy || !snap?.control) return;
+    if (!host || busy || !snap?.control) return;
     const { state, bank, inputs } = snap;
     busy = true;
     try {
@@ -626,6 +623,7 @@ export function journeySession({
       return command({ type: 'rename', names: editing });
     }
     if (action === 'claim') {
+      if (!host) return;
       if (confirm('이 창에서 행사를 진행할까요? 다른 진행 창은 보기만 할 수 있어요.'))
         await net.claim();
       return;
@@ -633,17 +631,12 @@ export function journeySession({
     if (action === 'dismiss' && !active()) return leave();
     if (action === 'last') return show('archive');
     if (action === 'begin') {
-      if (busy) return;
+      if (!host || !snap?.control || busy || active()) return;
       draft.teams = {};
       draft.manual = false;
-      if (solo) fillTeams();
       busy = true;
       try {
-        const state = createParty(solo ? players() : [], draft.teams, draft.bank, {
-          ...draft,
-          solo,
-          gated: !solo,
-        });
+        const state = createParty([], draft.teams, draft.bank, { ...draft, gated: true });
         await net.create(state, draft.bank);
       } finally {
         busy = false;
@@ -799,7 +792,6 @@ export function journeySession({
     }
     if (
       host &&
-      !solo &&
       next.state?.phase === 'lobby' &&
       snap?.state?.sessionId !== next.state.sessionId
     ) {

@@ -530,7 +530,7 @@ function makeScene(area) {
     onAction: renderAction,
     touchMode: () => matchMedia('(pointer:coarse)').matches,
     openMap: showMap,
-    isJourneyOpen: () => soloPreview || !!partyBridge?.isOpen?.(),
+    isJourneyOpen: () => !!partyBridge?.isOpen(),
     interact: () => dismissHint(),
     onWalk: () => dismissHint(true),
     profile: { ...profile, id: getId() },
@@ -965,6 +965,7 @@ function goHost() {
   dismiss();
   world.go({ x: leader.x, y: leader.y });
 }
+const canVisitJourney = () => partyBridge && (host() || partyBridge.isOpen());
 function showTravel() {
   const items = [
     ['예배당', 'church', () => (activeArea === 'church' ? showSeats() : changeArea('church'))],
@@ -978,7 +979,7 @@ function showTravel() {
         world.go('tree');
       },
     ],
-    ['언약의 여정', 'compass', visitJourney],
+    ...(canVisitJourney() ? [['언약의 여정', 'compass', visitJourney]] : []),
     ['게임', 'gamepad-2', showCafeGames],
     ['말씀', 'book-open', showJournal],
     ['지도', 'map', showMap],
@@ -1041,7 +1042,7 @@ function showMap() {
     here.yaw,
     new Set(Object.keys(state.ribbons?.[getId()] || {})),
     true,
-    soloPreview || !!partyBridge?.isOpen?.(),
+    !!partyBridge?.isOpen(),
   );
   c.onclick = (e) => {
     const box = c.getBoundingClientRect(),
@@ -1076,7 +1077,7 @@ function showAllStops() {
   const quick = {
     plaza: [
       ['트리 꾸미기', 'tree-pine', 'tree'],
-      ['언약의 여정', 'compass', 'journey'],
+      ...(canVisitJourney() ? [['언약의 여정', 'compass', 'journey']] : []),
       ['눈길 스키', 'mountain-snow', 'ski'],
       ['펭귄 볼링', 'circle-dot', 'bowling'],
       ['번개 두더지', 'zap', 'reaction'],
@@ -1180,18 +1181,8 @@ function showTownMenu() {
     ],
     ['감정 표현', 'smile', showEmotions],
     ['말씀 수첩', 'book-open', showJournal],
-    ['성탄 여권', 'badge-check', showPassport],
     [music.enabled() ? '음악 끄기' : '음악 켜기', 'music', toggleMusic],
   ];
-  if (activeArea === 'plaza')
-    items.push([
-      '눈 던지기',
-      'snowflake',
-      () => {
-        dismiss();
-        gesture('눈송이 퐁!');
-      },
-    ]);
   if (activeArea === 'plaza')
     items.push([
       miniMap ? '미니맵 숨기기' : '미니맵 켜기',
@@ -1214,9 +1205,9 @@ function showTownMenu() {
     ]);
   if (inChurch())
     items.push(['예배 좌석', 'armchair', showSeats], ['악기 연주', 'music-2', showInstruments]);
-  items.unshift(['언약의 여정', 'compass', host() || soloPreview ? openJourney : visitJourney]);
-  if (host() || localOnly())
-    items.push([localOnly() ? '행사 진행 연습' : '진행자 메뉴', 'crown', showHost]);
+  if (canVisitJourney())
+    items.unshift(['언약의 여정', 'compass', host() ? openJourney : visitJourney]);
+  if (host() && !localOnly()) items.push(['진행자 메뉴', 'crown', showHost]);
   if (!localOnly()) items.push(['친구 초대', 'qr-code', showInvite]);
   items.push(
     ['이용 안내', 'circle-help', () => showHelp(true)],
@@ -2015,13 +2006,13 @@ new MutationObserver((records) => {
   attributeFilter: ['open'],
 });
 function openJourney() {
-  if (!partyBridge || (!host() && !soloPreview && !partyBridge.isOpen()))
+  if (!canVisitJourney())
     return toast('진행자가 여정관을 열면 입장할 수 있어요.');
   if (state.round) return toast('먼저 진행 중인 본경기를 마쳐 주세요.');
   partyBridge?.open();
 }
 function showHost() {
-  if (!host() && !localOnly()) return showPeople();
+  if (!host() || localOnly()) return showPeople();
   const r = state.round;
   const online = !localOnly();
   const refresh = currentModal === 'host' && dialog.open;
@@ -2081,16 +2072,14 @@ function showHost() {
     : '';
   show(
     'host',
-    online ? '진행자 메뉴' : '행사 진행 연습',
+    '진행자 메뉴',
     'crown',
     (online ? inviteContents(true) : '') +
       roster +
       (partyBridge
         ? '<button class="btn gold jy-open" id="host-party">' +
           icon('compass') +
-          '언약의 여정 · ' +
-          (soloPreview ? '혼자 연습' : '여정관 열기') +
-          '</button>'
+          '언약의 여정 · 여정관 열기</button>'
         : '') +
       '<div class="town-host-controls">' +
       round +
