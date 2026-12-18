@@ -174,7 +174,7 @@ export function journeySession({
       .join('|');
   const msg = (e) =>
     /permission[_ -]denied/i.test([e?.code, e?.message, e].join(' '))
-      ? '여정 권한을 확인할 수 없어요. 모임 설정을 확인해 주세요.'
+      ? '참여할 수 없어요. 진행자에게 알려 주세요.'
       : typeof e === 'string'
         ? e
         : e?.message || '다시 시도해 주세요.';
@@ -470,12 +470,12 @@ export function journeySession({
       (s.phase === 'quiz' && !s.paused ? btn('extend', '15초 연장') : '') +
       btn(
         s.paused ? 'resume' : 'pause',
-        s.paused ? '진행 재개' : s.phase === 'game' ? '다음 단계 보류' : '진행 일시정지',
+        s.paused ? '진행 재개' : s.phase === 'game' ? '다음 단계 일시정지' : '진행 일시정지',
       ) +
       (s.paused
         ? ''
         : s.phase === 'result' && !s.ledger.at(-1).void
-          ? (!s.review ? btn('rematch', '전원 다시') : '') +
+          ? (!s.review ? btn('rematch', '다시 경기하기') : '') +
             btn('void', s.stageKind === 'bonus' ? '보너스만 무효' : '이번 장 전체 무효')
           : ['board', 'quiz'].includes(s.phase)
             ? btn('skip', '현재 단계 마감')
@@ -527,7 +527,7 @@ export function journeySession({
       if (left <= 0 && s.phase === 'quiz') {
         modal.querySelectorAll('[data-do^=answer-]').forEach((b) => (b.disabled = true));
         const hint = q('footer > span');
-        if (hint && !s.paused && hint.textContent !== '정답 공개를 기다려요')
+        if (hint && !snap.inputs.answers?.[id] && !s.paused && hint.textContent !== '정답 공개를 기다려요')
           hint.textContent = '정답 공개를 기다려요';
       }
       if (s.phase === 'game' && now > s.endsAt + SUBMISSION_GRACE) {
@@ -543,7 +543,7 @@ export function journeySession({
         ? '지름길'
         : s.teams.find((t) => t.id === team).shortcutReady
           ? '일반길'
-          : '대신 선택';
+          : pendingAction(s.paths[team]) === 'boxes' ? '대신 뽑기' : '대신 굴리기';
       b.textContent = label + (seconds > 0 ? ' ' + seconds + '초' : '');
     });
   }

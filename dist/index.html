@@ -28,18 +28,21 @@
     <script defer src="assets/qrcode.min.js"></script>
     <script type="module">
       const entry=new URL(location.href);
+      const hosted = location.protocol !== 'file:';
+      if (hosted) document.querySelector('#starting small').hidden = true;
+      if (hosted && !entry.searchParams.has('room')) document.querySelector('#starting a').hidden = true;
       if(entry.searchParams.has('room')){
         const same=document.querySelector('#starting a');
         same.href=entry.href;
-        same.textContent='같은 방 다시 열기';
+        same.textContent='다시 입장하기';
       }
       import('./app.js').catch(error => {
         const status = document.getElementById('starting');
         status.hidden = false;
-        document.getElementById('load-step').textContent = '마을을 불러오지 못했어요. 파일을 브라우저로 열거나 다시 시도해 주세요.';
+        document.getElementById('load-step').textContent = hosted ? '연결을 확인하고 다시 시도해 주세요.' : '마을을 불러오지 못했어요. 파일을 브라우저로 열거나 다시 시도해 주세요.';
         const retry=document.createElement('button');
         retry.className='btn gold';
-        retry.textContent=entry.searchParams.has('room')?'같은 방 다시 열기':'다시 시도';
+        retry.textContent=entry.searchParams.has('room')?'다시 입장하기':'다시 시도';
         status.querySelector('a').hidden=true;
         retry.onclick=()=>location.reload();
         status.append(retry);
@@ -89,7 +92,7 @@
           >
             <i data-lucide="crown"></i><span>진행자 메뉴</span>
           </button>
-          <button id="journey-invite" hidden><i data-lucide="compass"></i><span>언약의 여정 입장</span><i data-lucide="chevron-right"></i></button>
+          <button id="journey-invite" hidden><i data-lucide="compass"></i><span>여정 참여하기</span><i data-lucide="chevron-right"></i></button>
           <div class="camera-tool" aria-label="시야 조절">
             <button id="camera-plus" aria-label="확대"><i data-lucide="plus"></i></button>
             <button id="camera-minus" aria-label="축소"><i data-lucide="minus"></i></button>

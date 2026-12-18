@@ -2,7 +2,7 @@
 // service-account credential. Database rules and anonymous Auth protect writes.
 // Set ?via=peer explicitly to use the separate WebRTC room transport.
 export const PUBLIC_APP_URL = 'https://yeomt.github.io/christmas-town/';
-export const BUILD_ID = '4.0.8';
+export const BUILD_ID = '4.0.9';
 export const PROTOCOL_VERSION = 4;
 // Allow an initial SDK download and anonymous sign-in on congested mobile networks.
 export const FIREBASE_JOIN_TIMEOUT_MS = 20_000;

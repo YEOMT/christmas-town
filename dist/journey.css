@@ -2301,3 +2301,13 @@ dialog.jy .jy-choices .picked:not(.good) {
     gap: 5px;
   }
 }
+
+.jy-final-record { display:block; font-size:1.5em; }
+.jy-attendance .jy-waiting { background:#fff0b5; color:#644400; border-radius:5px; padding:1px 4px; }
+.jy-attendance .jy-offline { background:#ffe1df; color:#8a251e; border-radius:5px; padding:1px 4px; }
+@media (prefers-reduced-motion: no-preference) {
+  #journey-invite:not([hidden]), .journey-call, .jy-team-list :is([data-do="roll"],[data-do^="route-"],[data-do^="box-"]):enabled {
+    animation: journey-invite-glow .75s ease-in-out 2;
+  }
+}
+@keyframes journey-invite-glow { 50% { filter: brightness(1.12) drop-shadow(0 0 7px #ffce62); } }

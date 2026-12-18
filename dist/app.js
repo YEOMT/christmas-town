@@ -463,7 +463,7 @@ const actionLabels = {
   tree: '꾸미기',
   instrument: '연주하기',
   ranking: '순위 보기',
-  journey: '입장하기',
+  journey: '여정 참여하기',
 };
 const action = $('near-action'),
   snack = $('town-food');
@@ -1549,7 +1549,7 @@ async function mountInvite(card, large = false) {
     qr = card.querySelector('.event-qr-image'),
     note = card.querySelector('.event-qr-note:not([data-invite-warning])');
   if (status === 'local')
-    note.textContent = '기기 연습 중이에요. 다른 휴대폰과 함께하려면 마을 서버를 실행하세요.';
+    note.textContent = '다른 휴대폰과 함께하려면 온라인 모임을 열어 주세요.';
   else if (!targets.reachable)
     note.textContent =
       '현재 주소는 이 컴퓨터에서 열려요. 같은 Wi-Fi에서 접속 가능한 서버 주소로 열어 주세요.';
@@ -1953,8 +1953,8 @@ function roundClockText(round) {
   const seconds = Math.max(0, Math.ceil((round.endsAt - now) / 1000));
   if (!seconds)
     return roundPhase(round, now) === 'settle'
-      ? '입력 마감 · 마지막 동작과 제출 처리 중'
-      : '공식 제출 마감';
+      ? '기록을 확인하고 있어요.'
+      : '경기 종료';
   return '남은 시간 ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
 }
 function areaCounts() {
@@ -1980,7 +1980,7 @@ $('journey-invite').onclick = visitJourney;
 const journeyCall = document.createElement('button');
 journeyCall.type = 'button';
 journeyCall.className = 'journey-call';
-journeyCall.textContent = '언약의 여정 참여하기 ›';
+journeyCall.textContent = '여정 참여하기';
 journeyCall.onclick = visitJourney;
 function updateCall() {
   const target = Array.from(document.querySelectorAll('dialog[open]')).at(-1);
@@ -2807,7 +2807,7 @@ let entryError =
   incoming && !choice
     ? onlineAvailable
       ? '초대 코드가 올바르지 않아요.'
-      : '온라인 모임은 Firebase 설정 후 열려요.'
+      : '지금은 온라인 모임을 이용할 수 없어요.'
     : '';
 function loadingStep(s) {
   loading.hidden = !s;

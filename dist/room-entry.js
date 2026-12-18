@@ -248,7 +248,7 @@ export function chooseRoom({
         message.textContent =
           view === 'create'
             ? '행사 이름을 입력하세요.'
-            : '호스트가 알려 준 초대 코드나 초대 링크를 입력하세요.';
+            : '진행자에게 받은 초대 코드나 링크를 입력해 주세요.';
         input.focus();
         return;
       }
