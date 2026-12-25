@@ -118,7 +118,7 @@ export function chooseRoom({
     dialog.className = 'event-entry';
     dialog.setAttribute('aria-labelledby', 'event-heading');
     dialog.innerHTML =
-      '<div class="event-entry-art" aria-hidden="true"></div><section class="event-entry-body"><span class="event-kicker">행복한제자교회　·　CHRISTMAS TOWN</span><h1 id="event-heading">크리스마스 타운</h1><p>눈 내리는 마을을 함께 거닐며 아기 예수님의 탄생을 축하해요.</p><div class="event-entry-choices"><button type="button" data-view="create">모임 만들기</button><button type="button" data-view="join">초대 코드로 입장</button></div><form class="event-entry-form" hidden><label></label><input required autocomplete="off" spellcheck="false"><div class="event-error" role="status"></div><button type="submit" class="event-submit"></button></form></section>';
+      '<div class="event-entry-art" aria-hidden="true"></div><section class="event-entry-body"><span class="event-kicker">예배당　·　CHRISTMAS TOWN</span><h1 id="event-heading">크리스마스 타운</h1><p>눈 내리는 마을을 함께 거닐며 아기 예수님의 탄생을 축하해요.</p><div class="event-entry-choices"><button type="button" data-view="create">모임 만들기</button><button type="button" data-view="join">초대 코드로 입장</button></div><form class="event-entry-form" hidden><label></label><input required autocomplete="off" spellcheck="false"><div class="event-error" role="status"></div><button type="submit" class="event-submit"></button></form></section>';
     const hero = document.createElement('img');
     hero.src = asset('art/welcome.jpg');
     hero.alt = '';
@@ -228,7 +228,7 @@ export function chooseRoom({
         b.setAttribute('aria-pressed', String(b.dataset.view === mode));
       label.textContent = create ? '행사 이름' : '초대 코드 또는 초대 링크';
       input.value = create ? '' : previous;
-      input.placeholder = create ? '예) 행복한제자교회 성탄 모임' : 'CT-ABCD-2345';
+      input.placeholder = create ? '예) 예배당 성탄 모임' : 'CT-ABCD-2345';
       input.maxLength = create ? 36 : 2048;
       submit.textContent = create ? '내 행사방 만들기' : '이 방에 입장';
       message.textContent = create ? '' : error;

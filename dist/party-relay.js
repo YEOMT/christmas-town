@@ -71,7 +71,10 @@ export function hallAuthority(town, notify) {
     const own = Object.fromEntries(
       Object.entries(inputs)
         .filter(([, rows]) => rows[uid])
-        .map(([type, rows]) => [type, { [uid]: rows[uid] }]),
+        .map(([type, rows]) => [
+          type,
+          { [uid]: type === 'answers' ? { answer: rows[uid].answer } : rows[uid] },
+        ]),
     );
     return {
       serial,
@@ -133,11 +136,14 @@ export function hallAuthority(town, notify) {
           );
           const old = Object.hasOwn(inputs, type) && inputs[type][uid];
           if (old) {
-            check(type !== 'starts' && same(old, value));
+            check(
+              type !== 'starts' && same(type === 'answers' ? { answer: old.answer } : old, value),
+            );
             return { ok: true };
           }
           check(validate(state, inputs, uid, type, value, now), '지금은 이 동작을 할 수 없어요.');
-          inputs = { ...inputs, [type]: { ...inputs[type], [uid]: value } };
+          const accepted = type === 'answers' ? { answer: value.answer, receivedAt: now } : value;
+          inputs = { ...inputs, [type]: { ...inputs[type], [uid]: accepted } };
         }
       }
       serial++;

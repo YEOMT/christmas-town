@@ -70,7 +70,10 @@ function unpack(state, inputs) {
   for (const type of phases[state?.phase] || []) {
     for (const [uid, entry] of Object.entries(inputs?.[type] || {})) {
       if (entry.sessionId === state.sessionId && entry.phaseId === state.phaseId)
-        (out[type] ||= {})[uid] = entry.value;
+        (out[type] ||= {})[uid] =
+          type === 'answers' && Number.isFinite(entry.receivedAt)
+            ? { ...entry.value, receivedAt: entry.receivedAt }
+            : entry.value;
     }
   }
   return out;
@@ -366,6 +369,9 @@ export function firebaseParty({ sdk, at, id, connectionId, host, now }) {
       roundId: state.roundId,
       ...(state.phase === 'board' ? { boardTurnId: state.boardTurnId } : {}),
       value,
+      ...(type === 'answers' && state.config.edition === 404
+        ? { receivedAt: sdk.serverTimestamp() }
+        : {}),
     };
     const receipt = await sdk.runTransaction(
       at('party/live/inputs/' + type + '/' + id),
@@ -374,7 +380,12 @@ export function firebaseParty({ sdk, at, id, connectionId, host, now }) {
     );
     // Two tabs cannot both acquire a single play attempt. Other acknowledgments
     // may be retried, but cannot replace what was actually received.
-    if (!receipt.committed && (type === 'starts' || !same(receipt.snapshot.val(), entry)))
+    const saved = receipt.snapshot.val();
+    if (
+      !receipt.committed &&
+      (type === 'starts' ||
+        !same(saved, { ...entry, ...(entry.receivedAt ? { receivedAt: saved?.receivedAt } : {}) }))
+    )
       throw stale();
     return receipt.snapshot.val().value;
   }

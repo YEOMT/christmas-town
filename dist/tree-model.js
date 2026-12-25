@@ -81,9 +81,8 @@ export function evergreen(kit, tree) {
   return dynamic(glow(tree, 0, 7.96, 0.26, 3.2, '#ffe8a3', 0.62));
 }
 
-// One static model pass per page. Keep only the pixels, never a second live
-// WebGL context. The interactive layer is drawn by the same code as the sprites.
-export function paintEvergreen(canvas) {
+// Cache pixels per viewing angle and release each temporary WebGL context.
+export function paintEvergreen(canvas, face = 0) {
   const surface = document.createElement('canvas');
   surface.width = canvas.width;
   surface.height = canvas.height;
@@ -93,7 +92,9 @@ export function paintEvergreen(canvas) {
     kit = createKit(scene);
   const { span, top } = TREE_VIEW;
   const camera = new T.OrthographicCamera(-span / 2, span / 2, top, top - span, 0.1, 26);
-  camera.position.set(0, 0, 14);
+  const angle = (face * Math.PI) / 4;
+  camera.position.set(14 * Math.sin(angle), 0, 14 * Math.cos(angle));
+  camera.rotation.y = angle;
   const backdrop = new T.CanvasTexture(canvas);
   backdrop.colorSpace = T.SRGBColorSpace;
   scene.background = backdrop;

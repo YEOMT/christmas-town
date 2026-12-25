@@ -30,7 +30,7 @@ test('landmarks, games, seats and notes all have distinct ids and accessible app
       assert.ok(distance(area, previous, at) < 1e-6, area + ' offset ' + id);
     }
   }
-  assert.equal(statusLabel(goals.plaza.get('church')), '행복한제자교회로 이동 중');
+  assert.equal(statusLabel(goals.plaza.get('church')), '예배당으로 이동 중');
   assert.equal(statusLabel(goals.plaza.get('gifts')), '예물 뽑기로 이동 중');
   assert.deepEqual(goals.plaza.get('tree').at, norm(1930, 1318));
   assert.ok(!clear(1930, 1220)); // The old stop is inside the lowest branches.
@@ -239,7 +239,7 @@ test('a mouse click holds the original hit, pauses behind a menu and completes e
   f.target('tree');
   f.pointer('pointerup', 5);
   f.pointer('lostpointercapture');
-  assert.equal(f.messages[0], '행복한제자교회로 이동 중');
+  assert.equal(f.messages[0], '예배당으로 이동 중');
   f.ticks(8);
   const before = f.controller.getPoint();
   f.pause(true);

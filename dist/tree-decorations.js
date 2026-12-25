@@ -26,6 +26,9 @@ export function treeStudio(count, selection) {
     <canvas id="tree-placement" class="tree-placement" tabindex="0" role="img" aria-label="장식할 가지를 누르거나 방향키로 위치를 정할 수 있어요."></canvas>
     <span class="tree-total">장식 <strong id="tree-count">${count}</strong>개</span>
     <button type="button" id="tree-zoom" aria-pressed="false">＋ 확대</button>
+    <button type="button" class="tree-turn" data-turn="-1" aria-label="트리 왼쪽으로 돌리기">‹</button>
+    <button type="button" class="tree-turn" data-turn="1" aria-label="트리 오른쪽으로 돌리기">›</button>
+    <span id="tree-face" aria-live="polite">앞면</span>
   </div>
   <section class="tree-palette" aria-label="장식 고르기">
     <div class="tree-choices" role="group" aria-label="모양">${types}</div>
@@ -46,23 +49,26 @@ const SIZE = 960;
 const { span, top, radius } = TREE_VIEW;
 const unit = SIZE / span;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-let cached;
-function backdrop() {
-  if (cached) return cached;
+const cached = new Map();
+const faces = ['앞면', '오른쪽 앞', '오른쪽', '오른쪽 뒤', '뒷면', '왼쪽 뒤', '왼쪽', '왼쪽 앞'];
+function backdrop(face) {
+  if (cached.has(face)) return cached.get(face);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = SIZE;
   const c = canvas.getContext('2d');
   winterNight(c, SIZE);
   const use3D =
-    document.getElementById('village')?.dataset.render !== 'map' && paintEvergreen(canvas);
+    document.getElementById('village')?.dataset.render !== 'map' && paintEvergreen(canvas, face);
   if (!use3D) flatEvergreen(c, SIZE / 2, unit * top, unit);
   canvas.dataset.render = use3D ? '3d' : 'map';
-  return (cached = canvas);
+  cached.set(face, canvas);
+  return canvas;
 }
 export function createTreeEditor(canvas, { decorations = [], selection, onPick = () => {} }) {
   const ctx = canvas.getContext('2d');
   const root = canvas.closest('.tree-studio');
-  const image = backdrop();
+  let face = 0,
+    image = backdrop(face);
   canvas.dataset.render = image.dataset.render;
   canvas.width = canvas.height = SIZE;
   let items = decorations,
@@ -88,8 +94,8 @@ export function createTreeEditor(canvas, { decorations = [], selection, onPick =
     }
   }
   const screen = (item, i) => {
-    const p = treeAnchor(item, i);
-    return { x: SIZE / 2 + p.x * unit, y: (top - p.y) * unit };
+    const p = treeAnchor(item, i, face);
+    return { x: SIZE / 2 + p.x * unit, y: (top - p.y) * unit, z: p.z };
   };
   function focus(item) {
     const { x, y } = item ? screen(item) : { x: SIZE / 2, y: SIZE / 2 };
@@ -104,6 +110,7 @@ export function createTreeEditor(canvas, { decorations = [], selection, onPick =
     ctx.drawImage(image, 0, 0);
     for (let i = 0; i < items.length; i++) {
       const p = screen(items[i], i);
+      if (p.z <= 0.01) continue;
       drawTreeOrnament(ctx, items[i], p.x, p.y, unit * radius);
     }
     if (preview || chosen) {
@@ -119,7 +126,8 @@ export function createTreeEditor(canvas, { decorations = [], selection, onPick =
       onPick(null, '초록 가지를 눌러 주세요.');
       return;
     }
-    const free = openBranch(items, point);
+    if (face) point.face = face;
+    const free = openBranch(items, point, face);
     chosen = free;
     const msg = auto
       ? '여기에 달아 볼까요?'
@@ -136,8 +144,18 @@ export function createTreeEditor(canvas, { decorations = [], selection, onPick =
     const y = ((e.clientY - r.top) * SIZE) / (r.height * zoom) + up;
     return branchAt((x - SIZE / 2) / unit, top - y / unit);
   }
+  for (const button of root.querySelectorAll('[data-turn]'))
+    listen(button, 'click', () => {
+      face = (face + Number(button.dataset.turn) + 8) % 8;
+      image = backdrop(face);
+      root.querySelector('#tree-face').textContent = faces[face];
+      chosen = preview = drag = null;
+      focus(null);
+      paint();
+      onPick(null, '장식을 고르고 가지를 눌러요.');
+    });
   listen(gap, 'click', () => {
-    const point = openBranch(chosen ? [...items, chosen] : items);
+    const point = openBranch(chosen ? [...items, chosen] : items, null, face);
     pick(point, true);
   });
   listen(zoomButton, 'click', () => {
@@ -173,13 +191,14 @@ export function createTreeEditor(canvas, { decorations = [], selection, onPick =
   listen(canvas, 'keydown', (e) => {
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter', ' '].includes(e.key)) return;
     e.preventDefault();
-    if (!chosen) return pick(openBranch(items), true);
-    const { x, y } = treeAnchor(chosen);
+    if (!chosen) return pick(openBranch(items, null, face), true);
+    const { x, y } = treeAnchor(chosen, 0, face);
     const p = branchAt(
       x + (e.key === 'ArrowLeft' ? -0.23 : e.key === 'ArrowRight' ? 0.23 : 0),
       y + (e.key === 'ArrowDown' ? -0.23 : e.key === 'ArrowUp' ? 0.23 : 0),
     );
     if (!p) return;
+    if (face) p.face = face;
     if (zoom > 1) focus(p);
     pick(p);
   });

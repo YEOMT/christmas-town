@@ -3,7 +3,7 @@ export const WIDTH = 3600,
   HEIGHT = 2300,
   SPEED = 198;
 export const START = { x: 0.477, y: 0.575 };
-export const CHURCH_NAME = '행복한제자교회';
+export const CHURCH_NAME = '예배당';
 export const norm = (x, y) => ({ x: x / WIDTH, y: y / HEIGHT });
 export const pixels = (p) => ({ x: p.x * WIDTH, y: p.y * HEIGHT });
 // Venue bases are the front edge. Their titles, landings and physical

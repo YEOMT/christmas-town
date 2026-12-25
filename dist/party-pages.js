@@ -160,7 +160,10 @@ function revealPage(s, ctx, item) {
       : s.roster[ctx.id]
         ? '<b>' +
           (mine === item.correct
-            ? '맞혔어요! +10 ★'
+            ? '맞혔어요! +' +
+              (10 + (item.speed?.[ctx.id] || 0)) +
+              ' ★' +
+              (item.speed?.[ctx.id] ? ' · 속도 +' + item.speed[ctx.id] + ' 포함' : '')
             : mine == null
               ? '정답을 확인해 보세요'
               : '내가 고른 답 · ' + 'ABCD'[mine]) +
@@ -355,6 +358,34 @@ function reviewMessage(s, row) {
   }
   return '<div class="jy-review">' + lines.join('<br>') + '</div>';
 }
+export function gameRanks(row) {
+  const rows = Object.entries(row.individual).map(([id, v]) => ({
+    id,
+    ...v,
+    valid: !row.void && v.result.status === 'ok',
+    raw: row.gameId === 'reaction' ? -v.result.rawScore : v.result.rawScore,
+  }));
+  rows.sort((a, b) => Number(b.valid) - Number(a.valid) || b.game - a.game || b.raw - a.raw);
+  let last;
+  return rows.map((v, i) => {
+    const rank = !v.valid ? null : last?.game === v.game && last.raw === v.raw ? last.rank : i + 1;
+    last = { ...v, rank };
+    return last;
+  });
+}
+function roundRanks(s, ctx, row) {
+  if (row.void) return '';
+  return (
+    '<section class="jy-places"><h2>이번 경기 개인 순위</h2><ol tabindex="0">' +
+    gameRanks(row)
+      .map(({ id, result, rank, game }) => {
+        const t = s.teams.find((t) => t.id === row.roster[id]);
+        return `<li class="${id === ctx.id ? 'mine' : ''}" style="--team:${t.color}"><strong>${rank ? rank + '위' : '–'}</strong><b>${safe(s.participants[id].name)}</b><span>${record(result)}</span><em>${rank ? pts(game) + '점' : '–'}</em></li>`;
+      })
+      .join('') +
+    '</ol></section>'
+  );
+}
 function resultPage(s, ctx) {
   const r = s.ledger.at(-1);
   const all = standings4(s);
@@ -376,6 +407,7 @@ function resultPage(s, ctx) {
           : pts(individual.game) + '점') +
         '</p>'
       : '') +
+    '<div class="jy-report">' +
     (r.kind === 'bonus'
       ? '<div class="jy-table cj-bonus"><div><b>팀</b><b>보너스</b><b>누적</b></div>'
       : '<div class="jy-table"><div><b>팀</b><b>퀴즈</b><b>보드</b><b>게임</b><b>누적</b></div>') +
@@ -384,37 +416,31 @@ function resultPage(s, ctx) {
         const people = Object.entries(r.individual).filter(([id]) => r.roster[id] === t.id);
         const mean = (k) =>
           r.void ? 0 : people.reduce((v, [, a]) => v + a[k], 0) / (people.length || 1);
+        return { t, quiz: Math.round(mean('quiz')), game: Math.round(mean('game')) };
+      })
+      .sort((a, b) => b.game - a.game || b.t.points - a.t.points)
+      .map(({ t, quiz, game }) => {
         return (
           '<div>' +
           mark(t) +
           (r.kind === 'bonus'
             ? ''
             : '<b>' +
-              pts(r.void ? 0 : Math.round(mean('quiz'))) +
+              pts(quiz) +
               '</b><b>' +
               signed(r.void ? 0 : r.paths[t.id]?.reward || 0) +
               '</b>') +
-          '<b>' +
-          (s.review ? '대기' : pts(r.void ? 0 : Math.round(mean('game')))) +
+          '<b class="jy-round-score">' +
+          (s.review ? '대기' : pts(game)) +
           '</b><strong>' +
           pts(t.points) +
           ' ★</strong></div>'
         );
       })
       .join('') +
-    '</div><details><summary>모두의 기록 확인</summary>' +
-    Object.entries(r.individual)
-      .map(
-        ([id, v]) =>
-          '<p>' +
-          safe(s.participants[id].name) +
-          ' · ' +
-          record(v.result) +
-          (v.result.detail === '환산 0점' ? '' : ' ' + safe(v.result.detail || '')) +
-          '</p>',
-      )
-      .join('') +
-    '</details></section>'
+    '</div>' +
+    roundRanks(s, ctx, r) +
+    '</div></section>'
   );
 }
 function scoreRail(s, ctx, kind) {
@@ -482,7 +508,10 @@ function quizPage(s, ctx) {
       spectator(s, ctx.id) +
       '</section>'
     );
-  const long = q.prompt.length > 54 || q.choices.some((c) => c.length > 18) || q.choices.every((c) => c.length >= 7);
+  const long =
+    q.prompt.length > 54 ||
+    q.choices.some((c) => c.length > 18) ||
+    q.choices.every((c) => c.length >= 7);
   const choices = q.choices
     .map((v, i) => {
       const inner =
@@ -643,31 +672,20 @@ export function mainContent(s, ctx) {
   return reading(s);
 }
 function scoreHUD(s, ctx, team) {
-  const teams = ctx.host && !ctx.solo ? s.teams : team ? [team] : s.teams;
+  const playing = new Set(Object.values(s.participants).map((p) => p.team));
+  const teams = s.teams
+    .slice()
+    .sort((a, b) => Number(playing.has(b.id)) - Number(playing.has(a.id)) || b.score - a.score);
   return (
-    '<div class="jy-hud">' +
+    '<div class="jy-hud" aria-label="팀 종합 순위">' +
     teams
       .map((t) => {
-        const playing = s.teams.filter((v) =>
-          Object.values(s.participants).some((p) => p.team === v.id),
-        );
-        const rank = playing.includes(t) ? 1 + playing.filter((v) => v.score > t.score).length : 0;
-        return (
-          '<section style="--team:' +
-          t.color +
-          '"><b>' +
-          safe(t.name) +
-          '</b><strong>' +
-          t.score +
-          '점</strong><span>' +
-          (rank ? rank + '위' : '–') +
-          '</span><small>' +
-          (t.shieldCharges ? icon('shield') : '') +
-          t.position +
-          '/20 · ' +
-          t.laps +
-          '회</small></section>'
-        );
+        const rank = playing.has(t.id)
+          ? 1 + teams.filter((v) => playing.has(v.id) && v.score > t.score).length
+          : 0;
+        return `<section data-rank="${rank}" class="${t.id === team?.id ? 'mine' : ''}" style="--team:${t.color}">
+    <span>${rank ? rank + '위' : '–'}</span><b>${safe(t.name)}</b><strong>${t.score}점</strong>
+    <small>${t.shieldCharges ? icon('shield') : ''}${t.position}/20 · ${t.laps}회</small></section>`;
       })
       .join('') +
     '</div>'
@@ -731,9 +749,16 @@ export function footer(s, ctx) {
         : !next
           ? '우리 팀 도착!'
           : !mine
-            ? safe(s.participants[path.rep].name) + (next === 'boxes' ? '님이 선물을 골라요' : s.teams.find(t => t.id === s.roster[ctx.id])?.shortcutReady ? '님이 길을 골라요' : '님이 주사위를 굴려요')
+            ? safe(s.participants[path.rep].name) +
+              (next === 'boxes'
+                ? '님이 선물을 골라요'
+                : s.teams.find((t) => t.id === s.roster[ctx.id])?.shortcutReady
+                  ? '님이 길을 골라요'
+                  : '님이 주사위를 굴려요')
             : {
-                rolls: s.teams.find(t => t.id === s.roster[ctx.id])?.shortcutReady ? '길을 선택해 주세요!' : '주사위를 굴려 주세요!',
+                rolls: s.teams.find((t) => t.id === s.roster[ctx.id])?.shortcutReady
+                  ? '길을 선택해 주세요!'
+                  : '주사위를 굴려 주세요!',
                 boxes: '선물을 하나 골라 주세요!',
               }[next],
       result: s.review

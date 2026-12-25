@@ -49,9 +49,8 @@ export function treeOrnamentPoint(item, index = 0) {
   return { x: TREE_CENTER + (v * 2 - 1) * (0.006 + (y - 0.12) * 0.18), y };
 }
 
-// The editor looks straight at the front of the 3D model. Its local x and
-// height are also used in the map. Depth follows the layered skirts in town.
-export function treeAnchor(item, index = 0) {
+// A saved face is a 45° turn from the old front view. Rotate back into the editor's frame.
+export function treeAnchor(item, index = 0, view = 0) {
   const p = treeOrnamentPoint(item, index);
   const t = (p.y - minY) / (maxY - minY);
   const x = (canopyWidth(t) * (p.x - TREE_CENTER)) / branchWidth(p.y);
@@ -62,7 +61,13 @@ export function treeAnchor(item, index = 0) {
     if (dy >= -0.27 && dy < 2.5)
       radius = Math.max(radius, (2.16 - j * 0.275) * (1.11 - Math.max(0, dy) * 0.387) + 0.34);
   }
-  return { x, y, z: Math.sqrt(radius * radius - x * x) };
+  const z = Math.sqrt(radius * radius - x * x);
+  const angle = (((item?.face || 0) - (Number.isFinite(view) ? view : 0)) * Math.PI) / 4;
+  return {
+    x: x * Math.cos(angle) + z * Math.sin(angle),
+    y,
+    z: z * Math.cos(angle) - x * Math.sin(angle),
+  };
 }
 
 export function branchAt(x, height, tolerance = 0.32) {
@@ -79,12 +84,12 @@ export function branchAt(x, height, tolerance = 0.32) {
   return p;
 }
 
-// Evenly spread suggested locations on the front. Prefer the nearest gap
-// when a tap lands on another player's decoration.
-export function openBranch(items, near = null) {
-  const used = items.map(treeAnchor);
-  const target = near ? treeAnchor(near) : { x: 0, y: 4.6 };
-  const clearance = (p) => used.reduce((r, o) => Math.min(r, Math.hypot(o.x - p.x, o.y - p.y)), 1);
+// Test clearance in 3D, including decorations near the seam of adjacent faces.
+export function openBranch(items, near = null, face = near?.face || 0) {
+  const used = items.map((item, i) => treeAnchor(item, i, face));
+  const target = near ? treeAnchor(near, 0, face) : { x: 0, y: 4.6 };
+  const clearance = (p) =>
+    used.reduce((r, o) => Math.min(r, Math.hypot(o.x - p.x, o.y - p.y, o.z - p.z)), 1);
   if (near && clearance(target) >= 0.59) return near;
   let best = null,
     score = -Infinity;
@@ -103,5 +108,6 @@ export function openBranch(items, near = null) {
       }
     }
   }
+  if (best && face) best.face = face;
   return best;
 }

@@ -73,7 +73,7 @@ let room = '',
 let treeEditor = null;
 let eventDeskTimer = null;
 const RANKED_GAMES = GAMES;
-const AREAS = { plaza: '별빛 마을', church: CHURCH_NAME + ' 예배당', cafe: '코코아 카페' };
+const AREAS = { plaza: '별빛 마을', church: CHURCH_NAME, cafe: '코코아 카페' };
 const chatPanel = $('chat-panel');
 
 let lastTravelId = null;
@@ -1893,7 +1893,7 @@ function rankRows() {
 }
 function showRanking(filter = 'total') {
   rankFilter =
-    gamesById[filter] || filter === 'ceremony' || filter === 'official' ? filter : 'total';
+    gamesById[filter] || filter === 'ceremony' || filter === 'official' || RANKED_GAMES.some(g=>filter==='official-'+g.id) ? filter : 'total';
   show(
     'ranking',
     '광장 순위 게시판',
@@ -2270,6 +2270,7 @@ async function play(id, mode = 'challenge') {
     id,
     mode,
     musicEnabled: music.enabled(),
+    ranking: mode === 'challenge' && !isSnow(id) ? () => scoreRows(id) : null,
     profile: {
       ...profile,
       id: getId(),
@@ -2409,7 +2410,7 @@ function renderChat() {
       entered,
       localOnly()
         ? '혼자 둘러보기에 오신 걸 환영해요! 캐릭터를 꾸미고 예배당과 게임을 즐겨 보세요. 기록은 이 브라우저에 남아요.'
-        : '행복한제자교회 마당에 오신 걸 환영해요! 친구들과 반갑게 인사해요.',
+        : '예배당 마당에 오신 걸 환영해요! 친구들과 반갑게 인사해요.',
       '',
       true,
     );
@@ -2559,7 +2560,7 @@ function onState(next) {
   treeEditor?.setDecorations(next.ornaments);
   const inside = next.players.filter((p) => p.area === 'church').length;
   if (inChurch())
-    $('scene-name').textContent = '행복한제자교회 예배당 · ' + inside + '/' + CHURCH_CAPACITY;
+    $('scene-name').textContent = '예배당 · ' + inside + '/' + CHURCH_CAPACITY;
   renderChat();
   connectionUI();
   const ms =
@@ -2649,9 +2650,9 @@ function onState(next) {
     !gameSession &&
     !dialog.open &&
     !wardrobeOpen &&
-    next.scores.length
+    (next.officialScores?.length || next.scores.length)
   )
-    showRanking(awarded ? 'ceremony' : 'official');
+    showRanking(awarded ? 'ceremony' : 'official-'+previousState.round.gameId);
 }
 $('game-list').onclick = showCafeGames;
 for (const [id, d] of [
