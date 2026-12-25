@@ -216,6 +216,7 @@ function change(s, phase) {
   s.startsAt = s.endsAt = 0;
   s.paused = false;
   delete s.pausedAt;
+  delete s.quizPauses;
 }
 // Keep historical receipts and scores under their original UID. Only the next
 // roster changes. Resolve archived IDs to their current owner for standings.
@@ -343,12 +344,23 @@ function acceptBoard(s, inputs, proxy, now, force = false, route = 'normal') {
   }
   check(changed, '아직 대표가 선택할 시간이에요.');
 }
+// A legacy receipt without a server timestamp earns base credit only.
+export function speedBonus(s, receivedAt) {
+  if (!Number.isFinite(receivedAt) || receivedAt < s.startsAt || receivedAt > s.endsAt) return 0;
+  let elapsed = receivedAt - s.startsAt;
+  for (const [from, to] of s.quizPauses || [])
+    elapsed -= Math.max(0, Math.min(receivedAt, to) - from);
+  return Math.round(5 * (1 - Math.min(1, Math.max(0, elapsed) / (1000 * s.config.quizSeconds))));
+}
 function quizCredit(s, q, now) {
   for (const { id } of s.teams) {
     const ids = members(s, id);
     if (!ids.length) continue;
-    const correct = (qs) => qs.reduce((n, v) => n + (v.byTeam[id] || 0), 0);
-    const total = (qs) => Math.round((40 * correct(qs)) / (s.config.per * ids.length));
+    const total = (qs) =>
+      Math.round(
+        qs.reduce((n, v) => n + 10 * (v.byTeam[id] || 0) + (v.bonusByTeam?.[id] || 0), 0) /
+          ids.length,
+      );
     book(s, 'q' + s.index + id, 'quiz', { [id]: total([...s.quiz, q]) - total(s.quiz) }, id, now);
   }
 }
@@ -464,7 +476,10 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
   }
   if (cmd.type === 'resume') {
     check(s.paused);
-    if (phase === 'quiz') s.endsAt += now - s.pausedAt;
+    if (phase === 'quiz') {
+      (s.quizPauses ??= []).push([s.pausedAt, now]);
+      s.endsAt += now - s.pausedAt;
+    }
     s.paused = false;
     delete s.pausedAt;
     audit('진행 재개');
@@ -626,7 +641,9 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
     case 'quiz': {
       const q = bank[(s.round - 1) * s.config.per + s.index];
       // Never place the participants' choice numbers into a public or archived snapshot.
-      const byTeam = {};
+      const byTeam = {},
+        bonusByTeam = {},
+        speed = {};
       let submitted = 0;
       for (const [uid, team] of Object.entries(s.roster)) {
         const v = inputs.answers?.[uid]?.answer;
@@ -634,12 +651,19 @@ export function advance(state, cmd, { now, bank, inputs = {}, players, hostId })
         submitted++;
         if (v === q.answer) {
           byTeam[team] = (byTeam[team] || 0) + 1;
-          s.quizPoints[uid] = (s.quizPoints[uid] || 0) + 10;
+          const extra = speedBonus(s, inputs.answers[uid].receivedAt);
+          if (extra) {
+            speed[uid] = extra;
+            bonusByTeam[team] = (bonusByTeam[team] || 0) + extra;
+          }
+          s.quizPoints[uid] = (s.quizPoints[uid] || 0) + 10 + extra;
         }
       }
       const revealed = {
         correct: q.answer,
         byTeam,
+        bonusByTeam,
+        speed,
         submitted,
         ...(q.explanation ? { explanation: q.explanation } : {}),
       };

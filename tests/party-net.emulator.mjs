@@ -242,6 +242,15 @@ try {
           assert.equal(quiz.roster[late.uid], undefined);
           await assert.rejects(submit(late, 'answers', { answer: 0 }));
           await assert.rejects(submit(b, 'answers', { answer: 4 }));
+          await denied(
+            data.set(path(b, 'party/live/inputs/answers/' + b.uid), {
+              sessionId: quiz.sessionId,
+              phaseId: quiz.phaseId,
+              roundId: quiz.roundId,
+              receivedAt: 1,
+              value: { answer: i },
+            }),
+          );
           await move('pause');
           await assert.rejects(submit(b, 'answers', { answer: 0 }));
           await move('resume');
@@ -255,9 +264,12 @@ try {
         }
         await all('answers', () => ({ answer: i }));
         if (round === 1 && !i) {
+          const stamp = h.live.inputs.answers[b.uid].receivedAt;
+          assert.ok(Number.isFinite(stamp) && stamp >= quiz.startsAt && stamp <= quiz.endsAt);
           await submit(b, 'answers', { answer: i });
           await assert.rejects(submit(b, 'answers', { answer: 1 }));
           await reload();
+          assert.equal(h.live.inputs.answers[b.uid].receivedAt, stamp);
           await assert.rejects(
             h.party.commit(state(), { ...state(), revision: state().revision + 1 }, {}),
           );

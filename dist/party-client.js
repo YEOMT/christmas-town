@@ -323,7 +323,9 @@ export function journeySession({
       const qr = q('.jy-code');
       const wasOpen = q('.jy-panel details[open]');
       const savedScroll = q('.jy-seats')?.scrollTop;
+      const listScroll = q('.jy-places ol')?.scrollTop;
       panel.innerHTML = mainContent(s, ctx);
+      if (listScroll && q('.jy-places ol')) q('.jy-places ol').scrollTop = listScroll;
       if (q('.jy-seats')) q('.jy-seats').scrollTop = savedScroll || 0;
       if (wasOpen && q('.jy-panel details')) q('.jy-panel details').open = true;
       if (q('.jy-code')) {
@@ -527,7 +529,12 @@ export function journeySession({
       if (left <= 0 && s.phase === 'quiz') {
         modal.querySelectorAll('[data-do^=answer-]').forEach((b) => (b.disabled = true));
         const hint = q('footer > span');
-        if (hint && !snap.inputs.answers?.[id] && !s.paused && hint.textContent !== '정답 공개를 기다려요')
+        if (
+          hint &&
+          !snap.inputs.answers?.[id] &&
+          !s.paused &&
+          hint.textContent !== '정답 공개를 기다려요'
+        )
           hint.textContent = '정답 공개를 기다려요';
       }
       if (s.phase === 'game' && now > s.endsAt + SUBMISSION_GRACE) {
@@ -543,7 +550,9 @@ export function journeySession({
         ? '지름길'
         : s.teams.find((t) => t.id === team).shortcutReady
           ? '일반길'
-          : pendingAction(s.paths[team]) === 'boxes' ? '대신 뽑기' : '대신 굴리기';
+          : pendingAction(s.paths[team]) === 'boxes'
+            ? '대신 뽑기'
+            : '대신 굴리기';
       b.textContent = label + (seconds > 0 ? ' ' + seconds + '초' : '');
     });
   }
@@ -790,11 +799,7 @@ export function journeySession({
       notice(next.error);
       return;
     }
-    if (
-      host &&
-      next.state?.phase === 'lobby' &&
-      snap?.state?.sessionId !== next.state.sessionId
-    ) {
+    if (host && next.state?.phase === 'lobby' && snap?.state?.sessionId !== next.state.sessionId) {
       draft.teams = {};
       draft.manual = false;
       try {

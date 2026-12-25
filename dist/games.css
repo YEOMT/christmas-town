@@ -670,3 +670,13 @@ dialog.ct-game-dialog[data-game] .ctg-controls {
 dialog.ct-game-dialog[data-game] .ctg-field :is(canvas, svg)[tabindex='-1']:focus-visible {
   outline: none;
 }
+
+.ctg-standings {
+  max-height: 23dvh;
+  overflow: auto;
+  padding: 8px 12px;
+  background: #122641;
+  color: white;
+  border-radius: 14px;
+  font-size: 14px;
+}

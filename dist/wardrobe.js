@@ -406,7 +406,7 @@ function runWardrobe(profile, first, onSave, eventName) {
     h2.id = 'wardrobe-title';
     h2.tabIndex = -1;
     if (first && eventName) {
-      captions.append(node('strong', 'wardrobe-event', '행복한제자교회'));
+      captions.append(node('strong', 'wardrobe-event', '예배당'));
       h2.textContent = cleanText(eventName, 36) + ' 입장';
     }
     captions.append(

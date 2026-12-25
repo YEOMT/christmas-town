@@ -400,6 +400,8 @@ export function applyAction(state, playerId, type, payload = {}, now = Date.now(
       const hasLocation = payload.x !== undefined || payload.y !== undefined;
       if (hasLocation && !isTreeBranch(payload.x, payload.y))
         throw Error('초록 가지 위에 장식을 달아 주세요.');
+      if(payload.face!==undefined && (!hasLocation || !Number.isInteger(payload.face) || payload.face<0 || payload.face>7))
+        throw Error('트리 방향을 다시 골라 주세요.');
       const last = state.ornaments.findLast((o) => o.playerId === playerId);
       if (last && now - last.time < 450) throw Error('잠시 뒤 다시 달아 주세요.');
       state.ornaments.push({
@@ -410,6 +412,7 @@ export function applyAction(state, playerId, type, payload = {}, now = Date.now(
         playerId,
         time: now,
         ...(hasLocation ? { x: payload.x, y: payload.y } : {}),
+        ...(payload.face ? {face:payload.face}:{}),
       });
       state.ornaments = state.ornaments.slice(-120);
       break;

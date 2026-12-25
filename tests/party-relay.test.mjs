@@ -292,7 +292,7 @@ test('five chapters + bonus freeze membership, accept one attempt, score once an
     assert.equal(state().phase, 'result');
     assert.equal(state().ledger.length, i + 1);
     const row = state().ledger.at(-1);
-    assert.equal(row.individual.a.quiz, i === 5 ? 0 : 40);
+    assert.equal(row.individual.a.quiz, i === 5 ? 0 : 60);
     assert.equal(row.individual.a.game, i === 5 ? 20 : 40);
     assert.equal(row.individual.b.quiz, 0);
     assert.equal(row.kind, i === 5 ? 'bonus' : 'chapter');
@@ -303,9 +303,9 @@ test('five chapters + bonus freeze membership, accept one attempt, score once an
   await assert.rejects(clients.outside.enter(state()));
   const awards = state().finalResults;
   const scores = Object.fromEntries(awards.people.map((p) => [p.id, p.points]));
-  assert.deepEqual(scores, { a: 420, b: 220, c: 420, d: 420, late: 340 });
+  assert.deepEqual(scores, { a: 520, b: 220, c: 520, d: 520, late: 420 });
   const boardTotal = state().ledger.reduce((sum, r) => sum + (r.paths.t0?.reward || 0), 0);
-  assert.equal(awards.teams.find((t) => t.id === 't0').points, boardTotal + 420);
+  assert.equal(awards.teams.find((t) => t.id === 't0').points, boardTotal + 520);
   assert.deepEqual(packets.a.state.finalResults, awards);
   for (const step of ['verse', 'prayer', 'farewell']) {
     await move();

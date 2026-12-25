@@ -60,6 +60,8 @@ try {
   await tap('#tree-placement');
   await tap('#hang');
   await p.waitForFunction(() => document.querySelector('#tree-count')?.textContent === '1');
+  for(let i=0;i<4;i++) await tap('[data-turn="1"]');
+  assert.equal(await p.locator('#tree-face').innerText(),'뒷면');
   await tap('.tree-piece[data-value="gift"]');
   await tap('#tree-gap');
   await tap('#tree-zoom');
@@ -68,6 +70,8 @@ try {
   await tap('#hang');
   await p.waitForFunction(() => document.querySelector('#tree-count')?.textContent === '2');
   await tap('#tree-zoom');
+  await tap('[data-turn="-1"]');
+  assert.equal(await p.locator('#tree-face').innerText(),'오른쪽 뒤');
   await tap('.tree-piece[data-value="angel"]');
   await tap('.tree-swatches button:nth-child(6)');
   await tap('#tree-gap');

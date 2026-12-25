@@ -420,6 +420,11 @@ export function openGame(options) {
                 ? ' 종목 최고 ' + formatRecord(result.bestScore, id)
                 : '');
             if (retryRun) retryRun.disabled = false;
+            if (options.ranking) {
+              const list = element('section', 'ctg-standings');
+              list.innerHTML = '<b>종목별 최고 기록</b>' + options.ranking();
+              box.append(list);
+            }
           }
         } catch (error) {
           if (!closed) {

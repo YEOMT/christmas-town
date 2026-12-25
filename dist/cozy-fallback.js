@@ -196,6 +196,7 @@ function pine(c, x, y, k, tree) {
     flatEvergreen(c, 0, 0, 43);
     tree.ornaments.forEach((o, i) => {
       const p = treeAnchor(o, i);
+      if (p.z <= 0.01) return;
       drawTreeOrnament(c, o, p.x * 43, -p.y * 43, TREE_VIEW.radius * 43);
     });
     c.restore();
